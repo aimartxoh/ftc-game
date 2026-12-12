@@ -1,0 +1,17 @@
+# Godot 4
+.godot/
+/android/
+*.translation
+
+# Exports
+/build/
+/export/
+
+# OS / editors
+.DS_Store
+*.tmp
+.vscode/
+.idea/
+
+# Logs from local runs
+*.log

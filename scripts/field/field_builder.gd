@@ -1,0 +1,291 @@
+class_name FieldBuilder
+extends RefCounted
+## Construye el campo de ABISAL por código a partir de FieldSpec.
+## Geometría simple (cajas y cilindros) para el prototipo; los modelos finales vendrán de Onshape.
+
+const FIELD_LAYER := 1
+const ROBOT_LAYER := 2
+const SAMPLE_LAYER := 4
+const LIFT_TIP_LAYER := 8
+
+var zones := {
+	"baskets": [] as Array[ScoringZone],
+	"net_zones": [] as Array[ScoringZone],
+	"observation": {},
+	"low_rungs": {},
+}
+
+var _root: Node3D
+var _materials := {}
+
+
+func build(root: Node3D) -> Dictionary:
+	_root = root
+	_make_materials()
+	_build_floor_and_walls()
+	_build_submersible()
+	for alliance: FieldSpec.Alliance in [FieldSpec.Alliance.RED, FieldSpec.Alliance.BLUE]:
+		_build_baskets(alliance)
+		_build_net_zone(alliance)
+		_build_observation_zone(alliance)
+		_build_ascent_zone(alliance)
+	return zones
+
+
+## Posiciones iniciales de las 80 muestras: [color, posición, giro en Y].
+## APROX: el manual marca 3 muestras de alianza frente a cada zona de observación y
+## 3 amarillas frente a cada zona de red; no dice dónde van las demás, así que
+## se colocan en una sola capa dentro de la zona del sumergible.
+static func sample_layout() -> Array:
+	var layout: Array = []
+	var y := FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.002
+	var half := FieldSpec.HALF
+	for alliance: FieldSpec.Alliance in [FieldSpec.Alliance.RED, FieldSpec.Alliance.BLUE]:
+		var own_color := FieldSpec.sample_color_for(alliance)
+		for i in 3:
+			var spike := Vector3(half - 0.30 - 0.26 * i, y, half - 1.0)
+			layout.append([own_color, FieldSpec.mirror(spike, alliance), PI * 0.5])
+			var yellow_spike := Vector3(half - 1.0, y, -half + 0.30 + 0.26 * i)
+			layout.append([FieldSpec.SampleColor.YELLOW, FieldSpec.mirror(yellow_spike, alliance), 0.0])
+
+	var pool: Array[FieldSpec.SampleColor] = []
+	for i in FieldSpec.YELLOW_SAMPLES - 6:
+		pool.append(FieldSpec.SampleColor.YELLOW)
+	for i in FieldSpec.ALLIANCE_SAMPLES - 3:
+		pool.append(FieldSpec.SampleColor.RED)
+		pool.append(FieldSpec.SampleColor.BLUE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2425
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp := pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+
+	var cols := 8
+	var spacing := Vector2(0.12, 0.065)
+	var origin := Vector2(-spacing.x * (cols - 1) * 0.5, -spacing.y * 4.0)
+	for i in pool.size():
+		var cell := Vector2(i % cols, i / cols)
+		var pos := origin + cell * spacing
+		layout.append([pool[i], Vector3(pos.x, y, pos.y), 0.0])
+	return layout
+
+
+func _make_materials() -> void:
+	_materials = {
+		"floor": _mat(Color(0.32, 0.33, 0.35), 0.9),
+		"seam": _mat(Color(0.2, 0.2, 0.22), 0.9),
+		"wall": _mat(Color(0.12, 0.13, 0.16), 0.6),
+		"metal": _mat(Color(0.62, 0.64, 0.68), 0.35),
+		"rung": _mat(Color(0.85, 0.75, 0.2), 0.4),
+		"red": _mat(Color(0.8, 0.15, 0.12), 0.6),
+		"blue": _mat(Color(0.12, 0.3, 0.8), 0.6),
+		"white": _mat(Color(0.92, 0.92, 0.9), 0.8),
+	}
+
+
+func _mat(color: Color, roughness: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	return material
+
+
+func _alliance_mat(alliance: FieldSpec.Alliance) -> Material:
+	return _materials["red"] if alliance == FieldSpec.Alliance.RED else _materials["blue"]
+
+
+func _build_floor_and_walls() -> void:
+	var size := FieldSpec.FIELD_SIZE
+	var t := FieldSpec.WALL_THICKNESS
+	var h := FieldSpec.WALL_HEIGHT
+	_static_box("Floor", Vector3(size + 2.0 * t, 0.02, size + 2.0 * t), Vector3(0, -0.01, 0), "floor")
+	var edge := FieldSpec.HALF + t * 0.5
+	_static_box("WallNorth", Vector3(size + 2.0 * t, h, t), Vector3(0, h * 0.5, -edge), "wall")
+	_static_box("WallSouth", Vector3(size + 2.0 * t, h, t), Vector3(0, h * 0.5, edge), "wall")
+	_static_box("WallWest", Vector3(t, h, size), Vector3(-edge, h * 0.5, 0), "wall")
+	_static_box("WallEast", Vector3(t, h, size), Vector3(edge, h * 0.5, 0), "wall")
+	# Juntas de las 36 losetas de 24 in.
+	var tile := 24.0 * FieldSpec.INCH
+	for i in range(1, 6):
+		var offset := -FieldSpec.HALF + tile * i
+		_visual_box(Vector3(0.006, 0.001, size), Vector3(offset, 0.0005, 0), "seam")
+		_visual_box(Vector3(size, 0.001, 0.006), Vector3(0, 0.0005, offset), "seam")
+
+
+func _build_submersible() -> void:
+	var length := FieldSpec.SUBMERSIBLE_ZONE.x
+	var width := FieldSpec.SUBMERSIBLE_ZONE.y
+	var bar := 0.025
+	var barrier_h := FieldSpec.BARRIER_HEIGHT
+	_static_box("BarrierRed", Vector3(length, barrier_h, bar), Vector3(0, barrier_h * 0.5, width * 0.5), "metal")
+	_static_box("BarrierBlue", Vector3(length, barrier_h, bar), Vector3(0, barrier_h * 0.5, -width * 0.5), "metal")
+	_static_box("BarrierEast", Vector3(bar, barrier_h, width), Vector3(length * 0.5, barrier_h * 0.5, 0), "metal")
+	_static_box("BarrierWest", Vector3(bar, barrier_h, width), Vector3(-length * 0.5, barrier_h * 0.5, 0), "metal")
+
+	var post_h := FieldSpec.HIGH_RUNG_TOP + 0.05
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var post_pos := Vector3(sx * length * 0.5, post_h * 0.5, sz * width * 0.5)
+			_static_box("Post", Vector3(0.04, post_h, 0.04), post_pos, "metal")
+
+	var pipe := 1.05 * FieldSpec.INCH
+	for sz: float in [-1.0, 1.0]:
+		for top: float in [FieldSpec.LOW_CHAMBER_TOP, FieldSpec.HIGH_CHAMBER_TOP]:
+			var chamber_pos := Vector3(0, top - pipe * 0.5, sz * width * 0.5)
+			_static_box("Chamber", Vector3(FieldSpec.CHAMBER_WIDTH, pipe, pipe), chamber_pos, "metal")
+
+	var r := FieldSpec.RUNG_DIAMETER * 0.5
+	var low_x := length * 0.5 + FieldSpec.OUTRIGGER_LENGTH
+	for sx: float in [-1.0, 1.0]:
+		_static_rung("HighRung", Vector3(sx * length * 0.5, FieldSpec.HIGH_RUNG_TOP - r, 0))
+		_static_rung("LowRung", Vector3(sx * low_x, FieldSpec.LOW_RUNG_TOP - r, 0))
+		for sz: float in [-1.0, 1.0]:
+			var z := sz * FieldSpec.RUNG_LENGTH * 0.5
+			var h := FieldSpec.LOW_RUNG_TOP - r
+			_static_box("OutriggerPost", Vector3(0.03, h, 0.03), Vector3(sx * low_x, h * 0.5, z), "metal")
+
+
+func _build_baskets(alliance: FieldSpec.Alliance) -> void:
+	var opening := FieldSpec.BASKET_OPENING
+	var wall_z := -FieldSpec.HALF + opening.y * 0.5 + 0.01
+	var specs := [
+		# APROX: posiciones sobre la pared; dejan sitio para que el chasis llegue debajo.
+		["low_basket", FieldSpec.LOW_BASKET_LIP, FieldSpec.HALF - 0.55],
+		["high_basket", FieldSpec.HIGH_BASKET_LIP, FieldSpec.HALF - 0.27],
+	]
+	for spec: Array in specs:
+		var lip: float = spec[1]
+		var center := FieldSpec.mirror(Vector3(spec[2], lip - FieldSpec.BASKET_DEPTH * 0.5, wall_z), alliance)
+		_build_open_box(center, Vector3(opening.x, FieldSpec.BASKET_DEPTH, opening.y), _alliance_mat(alliance))
+		# Soporte desde el suelo hasta el fondo de la canasta.
+		var mount_h := lip - FieldSpec.BASKET_DEPTH
+		var mount_pos := FieldSpec.mirror(Vector3(spec[2], mount_h * 0.5, -FieldSpec.HALF + 0.02), alliance)
+		_static_box("BasketMount", Vector3(0.03, mount_h, 0.03), mount_pos, "metal")
+
+		var inner := BoxShape3D.new()
+		inner.size = Vector3(opening.x - 0.015, FieldSpec.BASKET_DEPTH - 0.02, opening.y - 0.015)
+		var zone := ScoringZone.create(spec[0], alliance, inner, SAMPLE_LAYER)
+		zone.position = center + Vector3(0, -0.005, 0)
+		_root.add_child(zone)
+		(zones["baskets"] as Array[ScoringZone]).append(zone)
+
+
+func _build_net_zone(alliance: FieldSpec.Alliance) -> void:
+	var leg := FieldSpec.NET_ZONE_LEG
+	var corner := Vector3(FieldSpec.HALF, 0, -FieldSpec.HALF)
+	var a := corner
+	var b := corner + Vector3(-leg, 0, 0)
+	var c := corner + Vector3(0, 0, leg)
+	var points := PackedVector3Array()
+	for p: Vector3 in [a, b, c]:
+		var m := FieldSpec.mirror(p, alliance)
+		points.append(m)
+		points.append(m + Vector3(0, 0.3, 0))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	var zone := ScoringZone.create("net_zone", alliance, shape, SAMPLE_LAYER)
+	_root.add_child(zone)
+	(zones["net_zones"] as Array[ScoringZone]).append(zone)
+	# Cinta diagonal de la zona de red.
+	var mid := FieldSpec.mirror((b + c) * 0.5, alliance)
+	var tape_key := "red" if alliance == FieldSpec.Alliance.RED else "blue"
+	var tape := _visual_box(Vector3(leg * sqrt(2.0), 0.0015, 0.025), mid + Vector3(0, 0.001, 0), tape_key)
+	tape.rotation.y = -PI * 0.25
+
+
+func _build_observation_zone(alliance: FieldSpec.Alliance) -> void:
+	# APROX: el manual la describe como un polígono de 4 lados; aquí es un rectángulo.
+	var size := FieldSpec.OBSERVATION_ZONE
+	var center := FieldSpec.observation_zone_center(alliance)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(size.x, 0.4, size.y)
+	var zone := ScoringZone.create("park", alliance, shape, ROBOT_LAYER)
+	zone.position = center + Vector3(0, 0.2, 0)
+	_root.add_child(zone)
+	zones["observation"][alliance] = zone
+	var color_key := "red" if alliance == FieldSpec.Alliance.RED else "blue"
+	var inward := -1.0 if alliance == FieldSpec.Alliance.RED else 1.0
+	_visual_box(Vector3(size.x, 0.0015, 0.025), center + Vector3(0, 0.001, inward * size.y * 0.5), color_key)
+	_visual_box(Vector3(0.025, 0.0015, size.y), center + Vector3(inward * size.x * 0.5, 0.001, 0), color_key)
+
+
+func _build_ascent_zone(alliance: FieldSpec.Alliance) -> void:
+	# APROX: la alianza roja asciende por el lado +X del sumergible.
+	var low_x := FieldSpec.SUBMERSIBLE_ZONE.x * 0.5 + FieldSpec.OUTRIGGER_LENGTH
+	var r := FieldSpec.RUNG_DIAMETER * 0.5
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.08, 0.08, FieldSpec.RUNG_LENGTH)
+	var zone := ScoringZone.create("ascent_1", alliance, shape, LIFT_TIP_LAYER)
+	zone.position = FieldSpec.mirror(Vector3(low_x, FieldSpec.LOW_RUNG_TOP - r, 0), alliance)
+	_root.add_child(zone)
+	zones["low_rungs"][alliance] = zone
+
+
+func _build_open_box(center: Vector3, inner: Vector3, material: Material) -> void:
+	var t := 0.006
+	var h := inner.y
+	var key := "basket_%d" % _materials.size()
+	_materials[key] = material
+	_static_box("BasketBottom", Vector3(inner.x + 2 * t, t, inner.z + 2 * t), center - Vector3(0, h * 0.5, 0), key)
+	_static_box("BasketSide", Vector3(t, h, inner.z), center + Vector3(inner.x * 0.5 + t * 0.5, 0, 0), key)
+	_static_box("BasketSide", Vector3(t, h, inner.z), center - Vector3(inner.x * 0.5 + t * 0.5, 0, 0), key)
+	_static_box("BasketSide", Vector3(inner.x + 2 * t, h, t), center + Vector3(0, 0, inner.z * 0.5 + t * 0.5), key)
+	_static_box("BasketSide", Vector3(inner.x + 2 * t, h, t), center - Vector3(0, 0, inner.z * 0.5 + t * 0.5), key)
+
+
+func _static_box(node_name: String, size: Vector3, pos: Vector3, material_key: String) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.collision_layer = FIELD_LAYER
+	body.collision_mask = 0
+	body.position = pos
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = _materials[material_key]
+	body.add_child(mesh_instance)
+	_root.add_child(body)
+	return body
+
+
+func _static_rung(node_name: String, pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.collision_layer = FIELD_LAYER
+	body.collision_mask = 0
+	body.position = pos
+	body.rotation.x = PI * 0.5
+	var shape := CollisionShape3D.new()
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = FieldSpec.RUNG_DIAMETER * 0.5
+	cylinder.height = FieldSpec.RUNG_LENGTH
+	shape.shape = cylinder
+	body.add_child(shape)
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = cylinder.radius
+	mesh.bottom_radius = cylinder.radius
+	mesh.height = cylinder.height
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = _materials["rung"]
+	body.add_child(mesh_instance)
+	_root.add_child(body)
+
+
+func _visual_box(size: Vector3, pos: Vector3, material_key: String) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = _materials[material_key]
+	mesh_instance.position = pos
+	_root.add_child(mesh_instance)
+	return mesh_instance

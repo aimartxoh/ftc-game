@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  GODOT_VERSION: 4.7.1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint GDScript
+        run: |
+          pip install "gdtoolkit==4.*"
+          gdlint scripts tests
+
+      - name: Install Godot
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --version
+
+      - name: Import project (fresh checkout has no .godot/)
+        run: godot --headless --path . --import
+
+      - name: Run tests
+        timeout-minutes: 5
+        run: godot --headless --fixed-fps 60 --path . --script res://tests/test_runner.gd > test.log 2> test.err
+
+      - name: Smoke run of the match scene
+        timeout-minutes: 3
+        run: |
+          godot --headless --fixed-fps 60 --path . --quit-after 600 res://scenes/match/match.tscn > smoke.log 2>&1
+          if grep -nE "SCRIPT ERROR|^ERROR:" smoke.log; then exit 1; fi
+
+      - name: Show test output
+        if: always()
+        run: cat test.log test.err smoke.log 2>/dev/null || true
