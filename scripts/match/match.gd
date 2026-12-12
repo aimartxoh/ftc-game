@@ -1,0 +1,214 @@
+extends Node3D
+## Match de prueba: un robot rojo controlado por el driver en el campo de ABISAL.
+## Construye todo por código, lleva el reloj y suma los puntos.
+
+const RED := FieldSpec.Alliance.RED
+const BLUE := FieldSpec.Alliance.BLUE
+## Una muestra cuenta en la canasta cuando lleva este tiempo quieta dentro.
+const SETTLE_SECONDS := 0.5
+const MOUSE_SENSITIVITY := 0.003
+const MAX_HEAD_YAW := 0.7
+const MAX_HEAD_PITCH := 0.45
+
+var clock := MatchClock.new()
+var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
+var zones: Dictionary
+var robot: Robot
+var samples: Array[GameSample] = []
+
+var _hud: MatchHud
+var _driver_head: Node3D
+var _driver_camera: Camera3D
+var _overhead_camera: Camera3D
+var _head_yaw := 0.0
+var _head_pitch := 0.0
+
+
+func _ready() -> void:
+	_setup_environment()
+	zones = FieldBuilder.new().build(self)
+	_spawn_samples()
+	_spawn_robot()
+	_setup_cameras()
+	_hud = MatchHud.new()
+	add_child(_hud)
+	clock.phase_changed.connect(_on_phase_changed)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.PRE_MATCH:
+		clock.start()
+	elif event.is_action_pressed("restart") and clock.phase == MatchClock.Phase.ENDED:
+		get_tree().reload_current_scene()
+	elif event.is_action_pressed("toggle_camera"):
+		_overhead_camera.current = _driver_camera.current
+		_driver_camera.current = not _overhead_camera.current
+	elif event.is_action_pressed("toggle_language"):
+		I18n.toggle_language()
+	elif event.is_action_pressed("intake") and clock.driver_controls_enabled():
+		robot.try_intake()
+	elif event.is_action_pressed("release") and clock.driver_controls_enabled():
+		robot.release()
+	elif event is InputEventMouseButton and event.pressed:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("ui_cancel"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var motion := event as InputEventMouseMotion
+		_head_yaw = clampf(_head_yaw - motion.relative.x * MOUSE_SENSITIVITY, -MAX_HEAD_YAW, MAX_HEAD_YAW)
+		_head_pitch = clampf(_head_pitch - motion.relative.y * MOUSE_SENSITIVITY, -MAX_HEAD_PITCH, MAX_HEAD_PITCH)
+		_driver_camera.rotation = Vector3(_head_pitch, _head_yaw, 0)
+
+
+func _physics_process(delta: float) -> void:
+	clock.tick(delta)
+	_drive_robot()
+	if clock.phase != MatchClock.Phase.PRE_MATCH:
+		_score_baskets()
+
+
+func _process(_delta: float) -> void:
+	_hud.refresh(clock, scores[RED], scores[BLUE], robot)
+
+
+func _drive_robot() -> void:
+	match clock.phase:
+		MatchClock.Phase.AUTO:
+			_run_autonomous()
+		MatchClock.Phase.TELEOP:
+			robot.drive_input = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+			robot.turn_input = Input.get_axis("turn_left", "turn_right")
+			robot.lift_input = Input.get_axis("lift_down", "lift_up")
+		_:
+			robot.drive_input = Vector2.ZERO
+			robot.turn_input = 0.0
+			robot.lift_input = 0.0
+
+
+## Autónomo provisional: ir a estacionarse en la zona de observación.
+## Lo reemplazará el programa que escriba el rol de programador.
+func _run_autonomous() -> void:
+	var target := FieldSpec.observation_zone_center(RED)
+	var to_target := target - robot.global_position
+	to_target.y = 0.0
+	if to_target.length() < 0.03:
+		robot.drive_input = Vector2.ZERO
+		return
+	var command := Vector2(to_target.dot(robot.driver_right), to_target.dot(robot.driver_forward))
+	robot.drive_input = (command * 2.5).limit_length(0.6)
+	robot.turn_input = 0.0
+	robot.lift_input = 0.0
+
+
+func _score_baskets() -> void:
+	var in_auto := clock.phase == MatchClock.Phase.AUTO or clock.phase == MatchClock.Phase.TRANSITION
+	for zone: ScoringZone in zones["baskets"]:
+		for sample: GameSample in zone.settled_samples(SETTLE_SECONDS):
+			if sample.can_score_for(zone.alliance):
+				sample.scored = true
+				(scores[zone.alliance] as AllianceScore).add(zone.event, in_auto)
+
+
+func _on_phase_changed(new_phase: MatchClock.Phase) -> void:
+	if new_phase == MatchClock.Phase.TRANSITION:
+		_score_period_end(true)
+	elif new_phase == MatchClock.Phase.ENDED:
+		_score_period_end(false)
+
+
+## Simplificación: las muestras en la zona de red y la posición del robot se
+## evalúan al final del autónomo y al final del match.
+func _score_period_end(in_auto: bool) -> void:
+	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		var score: AllianceScore = scores[alliance]
+		for zone: ScoringZone in zones["net_zones"]:
+			if zone.alliance != alliance:
+				continue
+			for sample: GameSample in zone.settled_samples(0.0):
+				if sample.can_score_for(alliance):
+					score.add("net_zone", in_auto)
+	if robot.alliance == RED:
+		var rung: ScoringZone = zones["low_rungs"][RED]
+		var observation: ScoringZone = zones["observation"][RED]
+		if rung.overlaps_area(robot.lift_tip):
+			scores[RED].add("ascent_1", in_auto)
+		elif observation.contains(robot):
+			scores[RED].add("park", in_auto)
+
+
+func _spawn_samples() -> void:
+	var materials := {}
+	for color: FieldSpec.SampleColor in GameSample.COLORS:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = GameSample.COLORS[color]
+		material.roughness = 0.55
+		materials[color] = material
+	for entry: Array in FieldBuilder.sample_layout():
+		var sample := GameSample.create(entry[0], materials[entry[0]])
+		sample.position = entry[1]
+		sample.rotation.y = entry[2]
+		add_child(sample)
+		samples.append(sample)
+
+
+func _spawn_robot() -> void:
+	robot = Robot.new()
+	robot.name = "RedRobot"
+	robot.alliance = RED
+	robot.position = Vector3(0.6, 0.0, FieldSpec.HALF - FieldSpec.ROBOT_START_CUBE * 0.5 - 0.02)
+	robot.driver_forward = Vector3.FORWARD
+	robot.driver_right = Vector3.RIGHT
+	add_child(robot)
+
+
+func _setup_cameras() -> void:
+	# Cabeza del driver: de pie pegado al muro del área de alianza roja, como en el
+	# video de referencia del usuario (vista baja, en diagonal y hacia abajo).
+	_driver_head = Node3D.new()
+	_driver_head.position = Vector3(0.55, 1.35, FieldSpec.HALF + 0.35)
+	add_child(_driver_head)
+	_driver_head.look_at(Vector3(-0.1, 0.0, -0.1))
+	_driver_camera = Camera3D.new()
+	_driver_camera.fov = 70.0
+	_driver_head.add_child(_driver_camera)
+	_driver_camera.current = true
+
+	_overhead_camera = Camera3D.new()
+	_overhead_camera.position = Vector3(0, 4.6, 2.6)
+	_overhead_camera.fov = 60.0
+	add_child(_overhead_camera)
+	_overhead_camera.look_at(Vector3.ZERO)
+
+
+func _setup_environment() -> void:
+	var environment := Environment.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.18, 0.2, 0.26)
+	sky_material.sky_horizon_color = Color(0.35, 0.36, 0.4)
+	sky_material.ground_horizon_color = Color(0.2, 0.2, 0.22)
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var world := WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
+
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-55, 30, 0)
+	light.shadow_enabled = true
+	light.light_energy = 1.1
+	add_child(light)
+
+	# Suelo del pabellón alrededor del campo (solo visual).
+	var hall := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(16, 16)
+	hall.mesh = plane
+	hall.position.y = -0.021
+	var hall_material := StandardMaterial3D.new()
+	hall_material.albedo_color = Color(0.16, 0.16, 0.18)
+	hall.material_override = hall_material
+	add_child(hall)

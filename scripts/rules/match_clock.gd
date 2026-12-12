@@ -1,0 +1,68 @@
+class_name MatchClock
+extends RefCounted
+## Reloj del match: 30 s de autónomo, 8 s de transición y 2:00 de manual
+## (Competition Manual INTO THE DEEP, sección 10.1). Los últimos 30 s del manual son el final.
+
+signal phase_changed(new_phase: Phase)
+
+enum Phase { PRE_MATCH, AUTO, TRANSITION, TELEOP, ENDED }
+
+const AUTO_SECONDS := 30.0
+const TRANSITION_SECONDS := 8.0
+const TELEOP_SECONDS := 120.0
+const ENDGAME_SECONDS := 30.0
+
+var phase: Phase = Phase.PRE_MATCH
+var time_left := 0.0
+
+
+func start() -> void:
+	if phase == Phase.PRE_MATCH:
+		_enter(Phase.AUTO)
+
+
+func tick(delta: float) -> void:
+	if phase == Phase.PRE_MATCH or phase == Phase.ENDED:
+		return
+	time_left -= delta
+	while time_left <= 0.0 and phase != Phase.ENDED:
+		var overflow := -time_left
+		_enter(_next(phase))
+		if phase != Phase.ENDED:
+			time_left -= overflow
+
+
+func is_endgame() -> bool:
+	return phase == Phase.TELEOP and time_left <= ENDGAME_SECONDS
+
+
+func driver_controls_enabled() -> bool:
+	return phase == Phase.TELEOP
+
+
+func _enter(new_phase: Phase) -> void:
+	phase = new_phase
+	time_left = _duration(new_phase)
+	phase_changed.emit(new_phase)
+
+
+func _next(current: Phase) -> Phase:
+	match current:
+		Phase.AUTO:
+			return Phase.TRANSITION
+		Phase.TRANSITION:
+			return Phase.TELEOP
+		_:
+			return Phase.ENDED
+
+
+func _duration(of_phase: Phase) -> float:
+	match of_phase:
+		Phase.AUTO:
+			return AUTO_SECONDS
+		Phase.TRANSITION:
+			return TRANSITION_SECONDS
+		Phase.TELEOP:
+			return TELEOP_SECONDS
+		_:
+			return 0.0

@@ -1,0 +1,70 @@
+class_name FieldSpec
+extends RefCounted
+## Medidas del campo de ABISAL en metros.
+## Fuente: Competition Manual de INTO THE DEEP (2024-2025), sección 9.
+## Las marcadas APROX no vienen en el texto del manual: hay que verificarlas con los
+## dibujos oficiales del campo antes de darlas por buenas.
+
+enum Alliance { RED, BLUE }
+enum SampleColor { YELLOW, RED, BLUE }
+
+const INCH := 0.0254
+
+const FIELD_SIZE := 144.0 * INCH
+const HALF := FIELD_SIZE * 0.5
+const WALL_HEIGHT := 12.0 * INCH  # APROX
+const WALL_THICKNESS := 1.0 * INCH  # APROX
+
+const SAMPLE_SIZE := Vector3(3.5 * INCH, 1.5 * INCH, 1.5 * INCH)
+const SAMPLE_MASS := 0.03  # kg, APROX
+const YELLOW_SAMPLES := 40
+const ALLIANCE_SAMPLES := 20
+
+## Zona del sumergible: largo en X, ancho en Z.
+const SUBMERSIBLE_ZONE := Vector2(42.75 * INCH, 27.5 * INCH)
+const BARRIER_HEIGHT := 2.0 * INCH
+const OUTRIGGER_LENGTH := 9.25 * INCH
+const LOW_RUNG_TOP := 20.0 * INCH
+const HIGH_RUNG_TOP := 36.0 * INCH
+const RUNG_LENGTH := 44.5 * INCH
+const RUNG_DIAMETER := 1.0 * INCH
+const LOW_CHAMBER_TOP := 13.0 * INCH
+const HIGH_CHAMBER_TOP := 26.0 * INCH
+const CHAMBER_WIDTH := 26.5 * INCH
+
+const LOW_BASKET_LIP := 25.75 * INCH
+const HIGH_BASKET_LIP := 43.0 * INCH
+const BASKET_OPENING := Vector2(8.85 * INCH, 5.5 * INCH)
+const BASKET_DEPTH := 8.0 * INCH  # APROX
+
+const NET_ZONE_LEG := 22.75 * INCH
+const OBSERVATION_ZONE := Vector2(36.6 * INCH, 13.1 * INCH)
+
+const ROBOT_START_CUBE := 18.0 * INCH
+const ROBOT_MAX_FOOTPRINT := Vector2(20.0 * INCH, 42.0 * INCH)
+
+
+## Las alianzas son simétricas por un giro de 180° alrededor del centro del campo.
+## La roja juega desde +Z mirando hacia -Z; la azul, al revés.
+static func mirror(point: Vector3, alliance: Alliance) -> Vector3:
+	if alliance == Alliance.RED:
+		return point
+	return Vector3(-point.x, point.y, -point.z)
+
+
+## APROX: esquina de las canastas rojas. El texto del manual no dice qué esquina es;
+## se asume la esquina lejana del mismo lado (+X) que la zona de observación roja,
+## junto al área de la alianza azul. Así cada esquina tiene una sola zona.
+static func net_corner(alliance: Alliance) -> Vector3:
+	return mirror(Vector3(HALF, 0.0, -HALF), alliance)
+
+
+static func observation_zone_center(alliance: Alliance) -> Vector3:
+	var center := Vector3(
+		HALF - OBSERVATION_ZONE.x * 0.5, 0.0, HALF - OBSERVATION_ZONE.y * 0.5
+	)
+	return mirror(center, alliance)
+
+
+static func sample_color_for(alliance: Alliance) -> SampleColor:
+	return SampleColor.RED if alliance == Alliance.RED else SampleColor.BLUE
