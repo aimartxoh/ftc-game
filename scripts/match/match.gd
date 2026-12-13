@@ -197,16 +197,28 @@ func _score_baskets() -> void:
 ## Human player (IA): la muestra de su color que queda quieta en la zona de observación
 ## se convierte en espécimen y queda colgada en la pared de esa zona, lista para que un robot
 ## la tome. Si un robot le pega rápido con la garra, se cae al piso.
+## El human player convierte en espécimen (clip) la muestra de su color que toca el muro del
+## fondo de su zona de observación (al instante) o que queda quieta 3 s dentro de la zona.
 func _human_player_clips() -> void:
 	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		var color := FieldSpec.sample_color_for(alliance)
+		var ready: Array[GameSample] = []
+		for sample: GameSample in samples:
+			# Un espécimen que la garra tiró de la pared no vuelve al instante (sí tras 3 s quieto).
+			if sample.color == color and not sample.is_specimen \
+					and not (sample.held or sample.scored or sample.on_wall or sample.hung) \
+					and FieldSpec.touches_observation_wall(sample.global_position, alliance):
+				ready.append(sample)
 		var zone: ScoringZone = zones["observation"][alliance]
 		for sample: GameSample in zone.settled_samples(FieldSpec.SPECIMEN_CLIP_SECONDS):
-			if sample.color == FieldSpec.sample_color_for(alliance) and not sample.on_wall:
-				var slot := _free_wall_slot(alliance)
-				if slot < 0:
-					continue
-				sample.make_specimen()
-				hang_on_wall(sample, alliance, slot)
+			if sample.color == color and not sample.on_wall and not ready.has(sample):
+				ready.append(sample)
+		for sample: GameSample in ready:
+			var slot := _free_wall_slot(alliance)
+			if slot < 0:
+				break
+			sample.make_specimen()
+			hang_on_wall(sample, alliance, slot)
 	_knock_wall_specimens()
 
 

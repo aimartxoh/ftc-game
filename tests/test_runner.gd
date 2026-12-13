@@ -31,6 +31,7 @@ func _initialize() -> void:
 		"test_samples_stay_still_at_start", "test_example_survives_editor",
 		"test_arm_cannot_pass_through_basket", "test_lift_stages_stay_joined", "test_arm_extension",
 		"test_ai_keeps_playing_whole_match", "test_winner_announced",
+		"test_sample_touching_observation_wall_becomes_clip",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -702,6 +703,49 @@ func test_winner_announced() -> bool:
 	check_eq(winner.headline, "IT'S A TIE", "empate")
 	winner.show_result(90, 12, [], "")
 	check_eq(winner.headline, "RED ALLIANCE WINS", "gana la roja")
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+## Una muestra roja que toca el muro del fondo de la zona de observación roja, dentro del ancho
+## del cuadrado, se convierte en clip al instante (también en el autónomo). Fuera del cuadrado,
+## o de la otra alianza, no.
+func test_sample_touching_observation_wall_becomes_clip() -> bool:
+	var match_node := await _load_match()
+	match_node._audio.muted = true
+	var center := FieldSpec.observation_zone_center(RED)
+	var wall_z := FieldSpec.HALF - FieldSpec.SAMPLE_SIZE.z * 0.5 - 0.005
+	var y := FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.002
+	var picks := {}
+	for sample: GameSample in match_node.samples:
+		if sample.held or sample.is_specimen:
+			continue
+		var key := "red_in" if sample.color == FieldSpec.SampleColor.RED else "blue_in"
+		if key == "red_in" and picks.has("red_in"):
+			key = "red_out"
+		if not picks.has(key):
+			picks[key] = sample
+		if picks.size() == 3:
+			break
+	var spots := {
+		"red_in": Vector3(center.x + 0.2, y, wall_z),
+		"blue_in": Vector3(center.x - 0.2, y, wall_z),
+		"red_out": Vector3(center.x - FieldSpec.OBSERVATION_ZONE.x * 0.5 - 0.3, y, wall_z),
+	}
+	for key: String in picks:
+		var sample: GameSample = picks[key]
+		sample.freeze = true
+		sample.global_position = spots[key]
+		sample.freeze = false
+	match_node.clock.start()  # autónomo
+	await _frames(20)
+	var red_in: GameSample = picks["red_in"]
+	check(red_in.on_wall and red_in.is_specimen, "la roja que toca el muro del cuadrado se vuelve clip en la pared")
+	check(not (picks["blue_in"] as GameSample).on_wall, "una azul en el cuadrado rojo no")
+	check(not (picks["red_out"] as GameSample).on_wall, "una roja fuera del ancho del cuadrado no")
+	check(FieldSpec.touches_observation_wall(FieldSpec.mirror(spots["red_in"], FieldSpec.Alliance.BLUE),
+		FieldSpec.Alliance.BLUE), "lo mismo vale en la zona azul")
 	match_node.queue_free()
 	await _frames(2)
 	return true

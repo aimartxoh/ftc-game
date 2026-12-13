@@ -83,6 +83,17 @@ static func chamber_z(alliance: Alliance) -> float:
 	return SUBMERSIBLE_ZONE.y * 0.5 if alliance == Alliance.RED else -SUBMERSIBLE_ZONE.y * 0.5
 
 
+## Si una muestra en `pos` toca el muro del fondo de la zona de observación de `alliance`,
+## dentro del ancho del cuadrado (pedido del usuario: así se convierte en clip al instante).
+static func touches_observation_wall(pos: Vector3, alliance: Alliance) -> bool:
+	var local := mirror(pos, alliance)  # la vista de la roja: su muro es z = +HALF
+	var center := observation_zone_center(Alliance.RED)
+	var inside_x := absf(local.x - center.x) <= OBSERVATION_ZONE.x * 0.5
+	# Media muestra (puede estar girada) + 2 cm de margen hasta la cara del muro.
+	var near_wall := local.z >= HALF - SAMPLE_SIZE.x * 0.5 - 0.02
+	return inside_x and near_wall and pos.y < WALL_HEIGHT
+
+
 ## Posición del espécimen colgado en el lugar `index` de la pared de su alianza.
 static func wall_specimen_slot(alliance: Alliance, index: int) -> Vector3:
 	var center := observation_zone_center(Alliance.RED)
