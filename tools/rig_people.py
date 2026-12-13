@@ -307,11 +307,18 @@ def clip_idle(t, length):
 
 
 def clip_drive(t, length):
+    """Driver holding the gamepad: wrists close together in front of the belly (a gamepad is
+    ~15 cm wide), palms toward each other and down on the grips, thumbs moving a little."""
     pose = {}
-    sym(pose, "upper_arm", [("Y", 12.0), ("X", -30.0 + 2.0 * wave(t, 1.3))])
-    sym(pose, "forearm", [("X", -75.0), ("Z", -25.0)])
-    pose["hand.L"] = [("Z", 8.0 * wave(t, 0.7))]
-    pose["hand.R"] = [("Z", -8.0 * wave(t, 0.9, 0.3))]
+    pose["ik"] = {}
+    for side, sgn in ((".L", LEFT), (".R", RIGHT)):
+        thumb = 0.004 * wave(t, 0.7 if side == ".L" else 0.9, 0.0 if side == ".L" else 0.3)
+        pose["ik"][side] = {
+            "wrist": (-sgn * 0.01, -0.15 + thumb, -0.15),
+            "pole": (sgn * 0.5, 0.4, -1.0),
+            "hand": (-sgn * 0.05, -0.95, -0.3),
+            "palm": (-sgn * 0.7, 0.0, -0.7),
+        }
     pose["spine"] = [("X", 6.0), ("Z", 4.0 * wave(t, length))]
     pose["head"] = [("X", 12.0), ("Z", 15.0 * wave(t, length, 0.2))]
     breathe(pose, t, 2.0)
@@ -467,7 +474,7 @@ def clip_wait(t, length):
 
 def drive_pose():
     """clip_drive at t = 0: the pickup ends exactly here so it blends into "drive" without a jump."""
-    return clip_drive(0.0, 4.0)
+    return resolve_ik(clip_drive(0.0, 4.0))
 
 
 def wait_pose():
@@ -494,6 +501,35 @@ def squat_pose():
     return pose
 
 
+def _fk_quat(rotations):
+    q = Quaternion()
+    for axis, deg in rotations:
+        vec = {"X": Vector((1, 0, 0)), "Y": Vector((0, 1, 0)), "Z": Vector((0, 0, 1))}[axis]
+        q = Quaternion(vec, math.radians(deg)) @ q
+    return q
+
+
+# Armature being baked: resolve_ik() needs it to turn an IK pose into plain rotations.
+ARM = [None]
+
+
+def resolve_ik(pose):
+    """Same pose with the IK solved into per-bone rotations ("Q"), so it can be blended."""
+    if "ik" not in pose or ARM[0] is None:
+        return pose
+    arm = ARM[0]
+    apply_pose(arm, pose)
+    bpy.context.view_layer.update()
+    out = {k: v for k, v in pose.items() if k != "ik"}
+    for side in pose["ik"]:
+        for name in ("upper_arm", "forearm", "hand"):
+            pb = arm.pose.bones[name + side]
+            rest = pb.bone.matrix_local.to_quaternion()
+            q = rest @ pb.rotation_quaternion @ rest.inverted()
+            out[name + side] = [("Q", (q.w, q.x, q.y, q.z))]
+    return out
+
+
 def blend_pose(a, b, w):
     """Per-axis linear blend of two poses (missing rotations count as 0)."""
     out = {}
@@ -501,6 +537,17 @@ def blend_pose(a, b, w):
         if bone == "loc":
             la, lb = a.get("loc", (0.0, 0.0, 0.0)), b.get("loc", (0.0, 0.0, 0.0))
             out["loc"] = tuple(x + (y - x) * w for x, y in zip(la, lb))
+            continue
+        if bone == "ik":
+            continue
+        qa = [v for axis, v in a.get(bone, []) if axis == "Q"]
+        qb = [v for axis, v in b.get(bone, []) if axis == "Q"]
+        if qa or qb:
+            # Huesos resueltos con IK: se mezclan como cuaterniones (el resto de ejes se ignora).
+            q0 = Quaternion(qa[0]) if qa else _fk_quat(a.get(bone, []))
+            q1 = Quaternion(qb[0]) if qb else _fk_quat(b.get(bone, []))
+            q = q0.slerp(q1, w)
+            out[bone] = [("Q", (q.w, q.x, q.y, q.z))]
             continue
         axes = {}
         for axis, deg in a.get(bone, []):
@@ -557,6 +604,9 @@ def apply_pose(arm, pose):
         rest = pb.bone.matrix_local.to_quaternion()
         q = Quaternion()
         for axis, deg in pose.get(pb.name, []):
+            if axis == "Q":
+                q = Quaternion(deg) @ q
+                continue
             vec = {"X": Vector((1, 0, 0)), "Y": Vector((0, 1, 0)), "Z": Vector((0, 0, 1))}[axis]
             q = Quaternion(vec, math.radians(deg)) @ q
         pb.rotation_mode = "QUATERNION"
@@ -571,6 +621,7 @@ def apply_pose(arm, pose):
 
 
 def bake_clips(arm):
+    ARM[0] = arm
     for side in (".L", ".R"):
         REACH[side] = arm_reach(arm, side)
     arm.animation_data_create()

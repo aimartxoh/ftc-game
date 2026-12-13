@@ -34,6 +34,8 @@ const PICKUP_LENGTH := 1.8
 ## Control en las manos: cara hacia arriba y el borde de los gatillos lejos del driver,
 ## inclinado hacia su cara. En el piso: igual, sin inclinar.
 const HELD_TILT := -0.5
+## Del hueso de la muñeca al centro de la palma (modelos de 1 de alto, antes de escalar).
+const PALM_FROM_WRIST := 0.035
 
 var role := Role.AUDIENCE_STANDING
 var player: AnimationPlayer
@@ -189,10 +191,13 @@ func _add_controller() -> void:
 	player.play("drive")
 
 
+## Punto de agarre: el centro de las dos palmas (no las muñecas), donde va el control.
 func _hands_local() -> Vector3:
-	var left := _skeleton.get_bone_global_pose(_hand_l).origin
-	var right := _skeleton.get_bone_global_pose(_hand_r).origin
-	return to_local(_skeleton.global_transform * ((left + right) * 0.5))
+	var left := _skeleton.get_bone_global_pose(_hand_l)
+	var right := _skeleton.get_bone_global_pose(_hand_r)
+	var palm_l := left.origin + left.basis.y.normalized() * PALM_FROM_WRIST
+	var palm_r := right.origin + right.basis.y.normalized() * PALM_FROM_WRIST
+	return to_local(_skeleton.global_transform * ((palm_l + palm_r) * 0.5))
 
 
 func _place_controller() -> void:
