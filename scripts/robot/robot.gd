@@ -177,7 +177,7 @@ func _return_to_field(state: PhysicsDirectBodyState3D) -> void:
 ## siguiente paso lo metería en una, se anula la parte que lo mete (avance, lado o giro).
 ## `motion` = (velocidad x, velocidad z, giro).
 func _arm_stops_at_baskets(xform: Transform3D, motion: Vector3, dt: float) -> Vector3:
-	if arm_hits_basket(xform, lift_height, extension):
+	if arm_hits_field(xform, lift_height, extension, hook.extension):
 		return motion  # ya estaba dentro (no debería pasar): se deja salir
 	var lookahead := dt * 2.0
 	var candidates := [
@@ -194,7 +194,7 @@ func _arm_stops_at_baskets(xform: Transform3D, motion: Vector3, dt: float) -> Ve
 			Basis(Vector3.UP, candidate.z * lookahead) * xform.basis,
 			xform.origin + Vector3(candidate.x, 0.0, candidate.y) * lookahead
 		)
-		if not arm_hits_basket(next, lift_height, extension):
+		if not arm_hits_field(next, lift_height, extension, hook.extension):
 			return candidate
 	return Vector3.ZERO
 
@@ -202,24 +202,52 @@ func _arm_stops_at_baskets(xform: Transform3D, motion: Vector3, dt: float) -> Ve
 ## Si con el robot en `xform`, el elevador en `lift` y la corredera en `ext`, la garra o el
 ## poste del elevador tocan una canasta.
 func arm_hits_basket(xform: Transform3D, lift: float, ext: float) -> bool:
-	var claw_y := CLAW_BASE_HEIGHT + lift
-	var reach := stats.intake_reach
-	var probes := [
-		[xform * Vector3(0, 0, stats.claw_side * (reach + ext)), claw_y - 0.035, claw_y + 0.06, CLAW_HALF_WIDTH],
-		[xform * Vector3(0, 0, stats.claw_side * (reach - COLUMN_BEHIND_CLAW)), 0.075, claw_y + 0.06, COLUMN_HALF_WIDTH],
-	]
-	for solid: AABB in FieldSpec.basket_solids():
-		for probe: Array in probes:
-			var p: Vector3 = probe[0]
-			var half: float = probe[3]
-			var y_min: float = probe[1]
-			var y_max: float = probe[2]
-			if y_max < solid.position.y or y_min > solid.end.y:
-				continue
-			if p.x + half > solid.position.x and p.x - half < solid.end.x \
-					and p.z + half > solid.position.z and p.z - half < solid.end.z:
+	return arm_hits_field(xform, lift, ext, hook.extension)
+
+
+## Si algún mecanismo (garra, poste del elevador, corredera, gancho) toca la estructura del campo
+## con el robot en `xform`: canastas, postes y marco del sumergible, barras de ascenso, chambers y
+## muros. Excepciones a propósito (las maneja la lógica de juego): la garra con un espécimen no
+## choca con las barras de los chambers (así se cuelga) ni la garra con los muros (se detiene antes
+## y toma los clips de la pared); la punta del gancho no choca con las barras de ascenso (así se
+## engancha), pero su tubo sí.
+func arm_hits_field(xform: Transform3D, lift: float, ext: float, hook_ext: float) -> bool:
+	for probe: Array in _mechanism_probes(xform, lift, ext, hook_ext):
+		var p: Vector3 = probe[0]
+		var half: float = probe[3]
+		var box := AABB(Vector3(p.x - half, probe[1], p.z - half), Vector3(half * 2.0, probe[2] - probe[1], half * 2.0))
+		for solid: AABB in FieldSpec.basket_solids():
+			if box.intersects(solid):
+				return true
+		var skip: Array = probe[4]
+		for item: Array in FieldSpec.structure_solids():
+			if not skip.has(item[1]) and box.intersects(item[0]):
 				return true
 	return false
+
+
+## Volúmenes de los mecanismos: [centro en el piso, y mínima, y máxima, medio ancho, tipos que ignora].
+func _mechanism_probes(xform: Transform3D, lift: float, ext: float, hook_ext: float) -> Array:
+	var probes := []
+	var reach := stats.intake_reach
+	var side := float(stats.claw_side)
+	var claw_y := CLAW_BASE_HEIGHT + lift
+	if stats.has_claw or stats.extension_max > 0.0 or stats.lift_stages > 0:
+		var claw_skip := ["wall"]
+		if held_sample != null and held_sample.is_specimen:
+			claw_skip.append("chamber")
+		var claw_at := xform * Vector3(0, 0, side * (reach + ext))
+		probes.append([claw_at, claw_y - 0.035, claw_y + 0.06, CLAW_HALF_WIDTH, claw_skip])
+		if ext > 0.12:
+			probes.append([xform * Vector3(0, 0, side * (reach + ext * 0.5)), claw_y + 0.0, claw_y + 0.05, 0.03, claw_skip])
+	if stats.lift_stages > 0:
+		# El poste mide lo que mide su pieza de abajo, o más cuando las etapas salen.
+		var column_top := maxf(RobotVisual.SLIDE_BOTTOM + stats.stage_length, claw_y + RobotVisual.CLAW_TOP)
+		probes.append([xform * Vector3(0, 0, side * (reach - COLUMN_BEHIND_CLAW)), 0.075, column_top, COLUMN_HALF_WIDTH, []])
+	if stats.hook_side != 0:
+		var hook_top := RobotHook.BASE_HEIGHT + hook_ext
+		probes.append([xform * Vector3(0, 0, stats.hook_side * RobotHook.BACK), 0.05, hook_top, 0.018, []])
+	return probes
 
 
 ## La garra no atraviesa los muros del campo: si ya los toca, el robot no avanza hacia afuera

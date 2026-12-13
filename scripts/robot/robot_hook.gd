@@ -97,7 +97,12 @@ func update(delta: float) -> void:
 		_pull_up(delta)
 		_update_visual()
 		return
-	extension = clampf(extension + input * SPEED * _robot.stats.hook_speed * delta, 0.0, max_extension())
+	var next := clampf(extension + input * SPEED * _robot.stats.hook_speed * delta, 0.0, max_extension())
+	# El tubo del gancho no atraviesa las barras ni el marco del sumergible.
+	var xform := _robot.global_transform
+	if not _robot.arm_hits_field(xform, _robot.lift_height, _robot.extension, next) \
+			or _robot.arm_hits_field(xform, _robot.lift_height, _robot.extension, extension):
+		extension = next
 	_update_visual()
 	var tip := tip_position()
 	var level := _crossed_rung(_last_tip_y, tip)

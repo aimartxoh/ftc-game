@@ -54,6 +54,7 @@ const ROBOT_MAX_FOOTPRINT := Vector2(20.0 * INCH, 42.0 * INCH)
 
 ## Caché de basket_solids().
 static var _basket_solids: Array[AABB] = []
+static var _structure_solids: Array = []
 
 
 ## Las alianzas son simétricas por un giro de 180° alrededor del centro del campo.
@@ -143,4 +144,39 @@ static func basket_solids() -> Array[AABB]:
 		for basket: Array in baskets(alliance):
 			var center: Vector3 = basket[1] - Vector3(0, 0.003, 0)
 			result.append(AABB(center - size * 0.5, size))
+	return result
+
+
+## Estructura del campo contra la que chocan los mecanismos de los robots (elevador, garra, gancho;
+## el chasis ya choca por física): postes y marco del sumergible, barras de ascenso, barras de los
+## chambers y muros. Cada elemento: [AABB, tipo] con tipo "post", "top", "rung", "chamber" o "wall".
+## Medidas como en FieldBuilder._build_submersible.
+static func structure_solids() -> Array:
+	if not _structure_solids.is_empty():
+		return _structure_solids
+	var result := _structure_solids
+	var half_x := SUBMERSIBLE_ZONE.x * 0.5
+	var half_z := SUBMERSIBLE_ZONE.y * 0.5
+	var post := 0.035
+	var top := HIGH_RUNG_TOP
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var corner := Vector3(sx * half_x - post * 0.5, 0.0, sz * half_z - post * 0.5)
+			result.append([AABB(corner, Vector3(post, top, post)), "post"])
+	for sz: float in [-1.0, 1.0]:
+		result.append([AABB(Vector3(-half_x, top - 0.03, sz * half_z - 0.015), Vector3(half_x * 2.0, 0.03, 0.03)), "top"])
+		for chamber_top: float in [LOW_CHAMBER_TOP, HIGH_CHAMBER_TOP]:
+			result.append([AABB(Vector3(-half_x, chamber_top - CHAMBER_PIPE, sz * half_z - CHAMBER_PIPE * 0.5),
+				Vector3(half_x * 2.0, CHAMBER_PIPE, CHAMBER_PIPE)), "chamber"])
+	var d := RUNG_DIAMETER
+	for sx: float in [-1.0, 1.0]:
+		for rung_top: float in [LOW_RUNG_TOP, HIGH_RUNG_TOP]:
+			var start := Vector3(sx * half_x - d * 0.5, rung_top - d, -RUNG_LENGTH * 0.5)
+			result.append([AABB(start, Vector3(d, d, RUNG_LENGTH)), "rung"])
+	var wall_h := WALL_HEIGHT
+	var length := HALF * 2.0 + 2.0
+	for s: float in [-1.0, 1.0]:
+		var edge := s * HALF + (0.0 if s > 0 else -0.5)
+		result.append([AABB(Vector3(-HALF - 1.0, 0.0, edge), Vector3(length, wall_h, 0.5)), "wall"])
+		result.append([AABB(Vector3(edge, 0.0, -HALF - 1.0), Vector3(0.5, wall_h, length)), "wall"])
 	return result

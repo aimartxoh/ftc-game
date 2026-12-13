@@ -308,3 +308,43 @@ func test_unlocks_and_numbers() -> bool:
 	r.check_eq(state.get("season").team_number, "77777", "reiniciar la temporada conserva el equipo")
 	state.set("season", saved)
 	return true
+
+
+## Los mecanismos chocan con la estructura del campo: con la garra a la altura de la barra de
+## ascenso, no la atraviesa; con el brazo abajo, la garra pasa por debajo de la barra (como un
+## robot real que toma muestras del sumergible).
+func test_mechanisms_hit_structure() -> bool:
+	var match_node: Node3D = await r._load_match()
+	match_node._audio.muted = true
+	match_node.ais.clear()
+	match_node.clock.start()
+	match_node.clock._enter(MatchClock.Phase.TELEOP)
+	# Un robot que no maneja ni el jugador ni la IA (al del jugador lo mueve la entrada del teclado).
+	var robot: Robot = match_node.robots[1]
+	var rung_x := FieldSpec.SUBMERSIBLE_ZONE.x * 0.5
+	for raised: bool in [true, false]:
+		if robot.held_sample:
+			robot.release()
+			robot.held_sample = null
+		robot.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(rung_x + 0.75, 0.0, 0.0))
+		robot.linear_velocity = Vector3.ZERO
+		robot.lift_height = 0.42 if raised else 0.0  # 0.42: garra justo a la altura de la barra baja
+		robot.extension = 0.0
+		robot.driver_forward = Vector3.LEFT
+		robot.driver_right = Vector3.BACK
+		for i in 150:
+			robot.drive_input = Vector2(0, 1)
+			await r.physics_frame
+		robot.drive_input = Vector2.ZERO
+		var claw := robot.claw_position()
+		if raised:
+			r.check(claw.x > rung_x + 0.05, "la garra a la altura de la barra no la atraviesa (x=%.2f)" % claw.x)
+		else:
+			r.check(claw.x < rung_x, "con el brazo abajo la garra pasa por debajo de la barra (x=%.2f)" % claw.x)
+	# El tubo del gancho no sube a través de una barra.
+	var structure_hit := robot.arm_hits_field(
+		Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(rung_x + RobotHook.BACK, 0.0, 0.0)), 0.0, 0.0, 0.6)
+	r.check(structure_hit, "el tubo del gancho debajo de la barra choca al subir")
+	match_node.queue_free()
+	await r._frames(2)
+	return true

@@ -24,8 +24,8 @@ extends Resource
 @export var claw_side := -1
 ## Caja donde la garra puede tomar una muestra (ancho, alto, largo).
 @export var intake_size := Vector3(0.26, 0.3, 0.22)
-@export var lift_stages := 3
-@export var stage_length := 0.52
+@export var lift_stages := 4
+@export var stage_length := 0.38
 ## Gancho de ascenso: lado (-1 adelante, 1 atrás, 0 sin gancho) y cuánto sube el tubo.
 @export var hook_side := 1
 @export var hook_max_extension := 0.85

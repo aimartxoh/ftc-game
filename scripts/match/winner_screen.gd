@@ -127,6 +127,8 @@ func _show_points(title: String, red: AllianceScore, blue: AllianceScore, final_
 				"TELEOP  %d" % (score.teleop_points - score.endgame_points()),
 				"ENDGAME  %d" % score.endgame_points(),
 				"PENALTY  +%d" % score.foul_points,
+				# Faltas que cometió esta alianza: sus puntos se los lleva la rival (regla de FTC).
+				"FOULS  %d PTS TO RIVAL" % scores[1 - i].foul_points,
 			]
 			_side_rows[i].text = "\n".join(lines)
 		else:

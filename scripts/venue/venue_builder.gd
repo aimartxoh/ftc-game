@@ -17,6 +17,19 @@ const CLOTHES_GREEN_FROM_NAVY := {
 const CLOTHES_RED_FROM_YELLOW := {
 	"hue_min": 0.1, "hue_max": 0.17, "sat_min": 0.6, "target_hue": 0.0, "value_scale": 0.85,
 }
+const CLOTHES_TEAL_FROM_YELLOW := {
+	"hue_min": 0.1, "hue_max": 0.17, "sat_min": 0.6, "target_hue": 0.48, "value_scale": 0.8,
+}
+const CLOTHES_PURPLE_FROM_YELLOW := {
+	"hue_min": 0.1, "hue_max": 0.17, "sat_min": 0.6, "target_hue": 0.78, "value_scale": 0.75,
+}
+## Dos tipos de uniforme en los modelos de TRELLIS: sudadera azul marino (0-5) y jersey amarillo
+## (6-11). Un equipo usa un solo tipo y un solo color: así sus 3 integrantes se ven del mismo equipo.
+const FAMILIES := {
+	"hoodie": {"models": [2, 1, 5, 0, 3, 4], "palettes": [CLOTHES_ORIGINAL, CLOTHES_MAROON, CLOTHES_GREEN_FROM_NAVY]},
+	"jersey": {"models": [6, 7, 8, 9, 10, 11],
+		"palettes": [CLOTHES_ORIGINAL, CLOTHES_RED_FROM_YELLOW, CLOTHES_TEAL_FROM_YELLOW, CLOTHES_PURPLE_FROM_YELLOW]},
+}
 
 const HALL_HALF_X := 7.0
 const HALL_BACK_Z := -5.0
@@ -143,30 +156,35 @@ func _build_event_dressing() -> void:
 ## del usuario) alrededor del campo. Equipos ficticios: `teams` = {RED: [número, número], BLUE: [...]}.
 ## Nuestro equipo usa siempre los mismos modelos (2, 1 y el coach 5) con la sudadera azul marino.
 ## Los drivers empiezan con el control en el piso (autónomo) y lo recogen con pick_up_controllers().
+## Drive teams (pedido del usuario, 2026-12-13): cada alianza son 2 equipos; cada equipo (2 drivers
+## y su coach) va junto, detrás de su robot, con el mismo uniforme y color. Los 4 equipos del partido
+## tienen colores distintos. Cada alianza tiene un solo human player (lo pone uno de sus equipos y
+## lleva su uniforme), junto a su zona de observación y a ese equipo.
 func _build_people() -> void:
 	var near := FieldSpec.HALF + 0.55
 	var seed_value := 0
-	var used: Array[int] = []
+	var looks := _match_looks()
 	for alliance: FieldSpec.Alliance in [FieldSpec.Alliance.RED, FieldSpec.Alliance.BLUE]:
 		var side := 1.0 if alliance == FieldSpec.Alliance.RED else -1.0
 		var yaw := PI if side > 0.0 else 0.0
 		var numbers: Array = teams.get(alliance, [])
 		for slot in numbers.size():
 			var number := String(numbers[slot])
-			var look := _team_look(number, used)
-			# Slot 0 de cada alianza = el robot que sale del lado de la zona de observación.
-			var x := -0.75 * side if slot == 0 else 0.75 * side
+			var look: Dictionary = looks[number]
+			# Cada equipo detrás de su robot: el lugar 0 sale del lado de la zona de observación.
+			var x := 0.75 * side if slot == 0 else -0.75 * side
 			for i in 2:
 				var pos := Vector3(x + (i - 0.5) * 0.45 * side, 0, near * side)
-				_add(look["drivers"][i], Person.Role.DRIVER_WAITING, look["clothes"], pos, yaw, seed_value)
+				_add(look["models"][i], Person.Role.DRIVER_WAITING, look["clothes"], pos, yaw, seed_value)
 				if number == player_number and i == 1:
 					player_driver = people[-1]
 				seed_value += 1
-			_add(look["coach"], Person.Role.COACH, look["coach_clothes"], Vector3(x, 0, (near + 0.55) * side), yaw, seed_value)
+			_add(look["models"][2], Person.Role.COACH, look["clothes"], Vector3(x, 0, (near + 0.55) * side), yaw, seed_value)
 			seed_value += 1
-	# Human players junto a su zona de observación (roja en +X,+Z; azul en -X,-Z).
-	_add(3, Person.Role.HUMAN_PLAYER, CLOTHES_ORIGINAL, Vector3(1.75, 0, near + 0.1), PI - 0.4, 40)
-	_add(7, Person.Role.HUMAN_PLAYER, CLOTHES_ORIGINAL, Vector3(-1.75, 0, -near - 0.1), -0.4, 41)
+			# El human player de la alianza lo pone el equipo del lugar 0 (junto a su zona de observación).
+			if slot == 0:
+				var hp_pos := Vector3(1.75 * side, 0, (near + 0.1) * side)
+				_add(look["models"][3], Person.Role.HUMAN_PLAYER, look["clothes"], hp_pos, yaw + 0.4 * side, 40 + slot)
 	# Árbitros: dos en el lado del fondo, uno en el lado del público y el árbitro principal
 	# en la esquina de la mesa de puntuación.
 	var ref_x := FieldSpec.HALF + 0.45
@@ -176,26 +194,52 @@ func _build_people() -> void:
 	_add(15, Person.Role.REFEREE, CLOTHES_ORIGINAL, Vector3(-ref_x - 0.5, 0, 0.0), PI * 0.5, 53)
 
 
-## Modelos y ropa de un equipo. El nuestro es fijo; los demás salen de su número (siempre se
-## ven igual) sin repetir modelos en el mismo match.
-func _team_look(number: String, used: Array[int]) -> Dictionary:
-	if number == player_number:
-		used.append_array([2, 1, 5])
-		return {"drivers": [2, 1], "coach": 5, "clothes": CLOTHES_ORIGINAL, "coach_clothes": CLOTHES_ORIGINAL}
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(number)
-	var pool: Array[int] = []
-	for model in [0, 4, 6, 8, 9, 10, 11, 2, 1, 5]:
-		if not used.has(model):
-			pool.append(model)
-	var picks: Array[int] = []
-	for i in 3:
-		var model: int = pool.pop_at(rng.randi_range(0, pool.size() - 1)) if not pool.is_empty() else rng.randi_range(0, 11)
-		picks.append(model)
-		used.append(model)
-	var palette := [CLOTHES_ORIGINAL, CLOTHES_MAROON, CLOTHES_GREEN_FROM_NAVY, CLOTHES_RED_FROM_YELLOW]
-	var clothes: Dictionary = palette[rng.randi_range(0, palette.size() - 1)]
-	return {"drivers": [picks[0], picks[1]], "coach": picks[2], "clothes": clothes, "coach_clothes": clothes}
+## Uniforme de cada equipo del partido: {número: {"models": [driver, driver, coach, human player],
+## "clothes": paleta}}. Nuestro equipo: sudadera azul marino de siempre. En cada alianza un equipo
+## de sudadera y otro de jersey; ningún color se repite en el partido; el resto sale del número del
+## equipo (siempre se ve igual).
+func _match_looks() -> Dictionary:
+	var looks := {}
+	var used_palettes := {"hoodie": [], "jersey": []}
+	var used_models := {"hoodie": [], "jersey": []}
+	var ordered: Array = []
+	for alliance: FieldSpec.Alliance in [FieldSpec.Alliance.RED, FieldSpec.Alliance.BLUE]:
+		var numbers: Array = teams.get(alliance, [])
+		for slot in numbers.size():
+			ordered.append([String(numbers[slot]), alliance, slot])
+	# Nuestro equipo primero, para que se quede con la sudadera azul y sus modelos.
+	ordered.sort_custom(func(a: Array, b: Array) -> bool: return a[0] == player_number and b[0] != player_number)
+	var player_alliance := -1
+	var player_slot := 0
+	for entry: Array in ordered:
+		if entry[0] == player_number:
+			player_alliance = entry[1]
+			player_slot = entry[2]
+	for entry: Array in ordered:
+		var number: String = entry[0]
+		# Sudadera para el lugar del jugador (o el 0 si no juega) y jersey para su compañero.
+		var hoodie_slot := player_slot if player_alliance == entry[1] or player_alliance < 0 else 1 - player_slot
+		var family := "hoodie" if entry[2] == hoodie_slot else "jersey"
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(number)
+		var palettes: Array = FAMILIES[family]["palettes"]
+		var palette_index := 0 if number == player_number else rng.randi_range(0, palettes.size() - 1)
+		while used_palettes[family].has(palette_index):
+			palette_index = (palette_index + 1) % palettes.size()
+		used_palettes[family].append(palette_index)
+		var models: Array = FAMILIES[family]["models"].duplicate()
+		var picks: Array = []
+		for model: int in models:
+			if picks.size() < 3 and not used_models[family].has(model):
+				picks.append(model)
+		used_models[family].append_array(picks)
+		# El human player: otro modelo del mismo uniforme (puede repetirse del otro lado, con otro color).
+		for model: int in models:
+			if not picks.has(model):
+				picks.append(model)
+				break
+		looks[number] = {"models": picks, "clothes": palettes[palette_index]}
+	return looks
 
 
 ## "Drivers, pick up your controllers": cada driver se agacha por su control, no todos a la vez.
