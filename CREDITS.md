@@ -20,5 +20,12 @@ Referencias consultadas (no se incluyen en el juego): Competition Manuals de FIR
 
 | Archivo | Origen | Licencia | Uso |
 | --- | --- | --- | --- |
-| `assets/audio/*.ogg` | Cortados de una grabación de un timer de match de FIRST Tech Challenge DECODE que dio el usuario (sonidos oficiales de FIRST, publicados por el equipo Electric Quahogs) | © FIRST. Sin licencia para redistribuir: solo uso personal hasta tener permiso | Señales del match |
+| `assets/audio/*.ogg` (salvo `crowd_cheer.ogg`) | Cortados de una grabación de un timer de match de FIRST Tech Challenge DECODE que dio el usuario (sonidos oficiales de FIRST, publicados por el equipo Electric Quahogs) | © FIRST. Sin licencia para redistribuir: solo uso personal hasta tener permiso | Señales del match |
 | `assets/audio/match_stopped_foghorn.wav` | Sintetizado por código (`tools/make_match_sounds.py`) | Propio del proyecto | Match detenido |
+| `assets/audio/crowd_cheer.ogg` | Sintetizado por código (`tools/make_crowd_cheer.py`): voces por síntesis aditiva con formantes, aplausos, silbidos y reverberación; sin grabaciones | Propio del proyecto | Público festejando al anunciar al ganador |
+
+## Fuentes
+
+| Archivo | Autor | Licencia | Uso |
+| --- | --- | --- | --- |
+| `assets/fonts/barlow-condensed-latin-{700,900}-italic.woff2` | The Barlow Project Authors (Jeremy Tribby), vía el paquete npm `@fontsource/barlow-condensed` 5.3.1 | SIL Open Font License 1.1 (`assets/fonts/OFL-barlow-condensed.txt`); uso comercial permitido | Anuncio del ganador |

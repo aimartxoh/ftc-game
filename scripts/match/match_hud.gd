@@ -4,14 +4,14 @@ extends CanvasLayer
 
 ## Texto del aviso durante el autónomo (cambia si corre el programa del jugador).
 var auto_note := "AUTO_NOTE"
+## Anuncio del ganador a pantalla completa.
+var winner: WinnerScreen
 var _red_score: Label
 var _blue_score: Label
 var _phase: Label
 var _note: Label
 var _status: Label
 var _controls: Label
-var _final_panel: PanelContainer
-var _final_text: Label
 
 
 func _ready() -> void:
@@ -57,17 +57,9 @@ func _ready() -> void:
 	_controls.offset_top = -56
 	_controls.offset_bottom = -12
 
-	_final_panel = PanelContainer.new()
-	_final_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_final_panel.offset_left = -260
-	_final_panel.offset_right = 260
-	_final_panel.offset_top = -170
-	_final_panel.offset_bottom = 170
-	_final_panel.visible = false
-	root.add_child(_final_panel)
-	_final_text = _label(_final_panel, 24, Color.WHITE)
-	_final_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_final_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Anuncio del ganador a pantalla completa, encima de todo lo demás.
+	winner = WinnerScreen.new()
+	root.add_child(winner)
 
 
 func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: Robot) -> void:
@@ -92,17 +84,19 @@ func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: 
 	_status.text = "%s\n%s" % [tr("HOLDING") % holding, tr("LIFT") % robot.lift_height]
 	_controls.text = "%s\n%s" % [tr("CONTROLS_KB"), tr("CONTROLS_PAD")]
 
-	_final_panel.visible = clock.phase == MatchClock.Phase.ENDED
-	if _final_panel.visible:
-		var result := "%s %d  -  %d %s" % [tr("HUD_RED"), red.total(), blue.total(), tr("HUD_BLUE")]
-		var lines: Array[String] = [tr("FINAL_SCORE"), result, ""]
-		for event: String in red.counts:
-			lines.append("%s × %d" % [tr("EVENT_" + event), red.counts[event]])
-		lines.append(tr("AUTO_POINTS") % red.auto_points)
-		lines.append(tr("TELEOP_POINTS") % red.teleop_points)
-		lines.append("")
-		lines.append(tr("RESTART"))
-		_final_text.text = "\n".join(lines)
+	if clock.phase != MatchClock.Phase.ENDED:
+		winner.visible = false
+
+
+## Anuncia al ganador (lo llama el match unos segundos después del zumbido final).
+func show_winner(red: AllianceScore, blue: AllianceScore) -> void:
+	var details: Array[String] = []
+	for event: String in red.counts:
+		details.append("%s × %d" % [tr("EVENT_" + event), red.counts[event]])
+	details.append(tr("AUTO_POINTS") % red.auto_points)
+	details.append(tr("TELEOP_POINTS") % red.teleop_points)
+	details[0] = "%s:  %s" % [tr("HUD_RED"), details[0]]
+	winner.show_result(red.total(), blue.total(), details, tr("RESTART"))
 
 
 func _phase_name(clock: MatchClock) -> String:

@@ -11,6 +11,8 @@ const KNOCK_SPEED := 0.5
 ## Límite x del compañero rojo en el autónomo (nuestro robot sale en x = 0.6).
 const PARTNER_AUTO_LANE_X := -0.35
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
+## Segundos entre el zumbido final y el anuncio del ganador (el zumbido dura 3 s).
+const WINNER_DELAY := 3.2
 
 var clock := MatchClock.new()
 var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
@@ -262,6 +264,20 @@ func _on_phase_changed(new_phase: MatchClock.Phase) -> void:
 		_score_period_end(true)
 	elif new_phase == MatchClock.Phase.ENDED:
 		_score_period_end(false)
+		if not attract:
+			# Como en el torneo: suena el zumbido final, se revisa el marcador y se anuncia.
+			get_tree().create_timer(WINNER_DELAY, false).timeout.connect(_announce_winner)
+
+
+func _announce_winner() -> void:
+	if clock.phase != MatchClock.Phase.ENDED:
+		return
+	var red: AllianceScore = scores[RED]
+	var blue: AllianceScore = scores[BLUE]
+	_hud.show_winner(red, blue)
+	_audio.play_cheer()
+	if red.total() != blue.total():
+		_venue.celebrate(RED if red.total() > blue.total() else BLUE)
 
 
 ## Simplificación: las muestras en la zona de red y la posición del robot se

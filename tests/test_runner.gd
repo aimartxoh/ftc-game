@@ -30,7 +30,7 @@ func _initialize() -> void:
 		"test_match_audio_cues", "test_teleop_hang_and_wall_grab",
 		"test_samples_stay_still_at_start", "test_example_survives_editor",
 		"test_arm_cannot_pass_through_basket", "test_lift_stages_stay_joined", "test_arm_extension",
-		"test_ai_keeps_playing_whole_match",
+		"test_ai_keeps_playing_whole_match", "test_winner_announced",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -671,6 +671,37 @@ func test_ai_keeps_playing_whole_match() -> bool:
 	check(blue > start_points[FieldSpec.Alliance.BLUE], "la alianza azul sigue anotando en ese tramo")
 	check_eq(outside, 0, "ningún robot sale del campo ni se hunde")
 	state.set("program", previous)
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+## Al terminar el match se anuncia al ganador a pantalla completa con el público festejando.
+func test_winner_announced() -> bool:
+	var match_node := await _load_match()
+	match_node._audio.muted = true
+	var clock: MatchClock = match_node.clock
+	clock.start()
+	clock._enter(MatchClock.Phase.TELEOP)
+	clock.time_left = 0.5
+	(match_node.scores[FieldSpec.Alliance.BLUE] as AllianceScore).add("high_basket", false)
+	while clock.phase != MatchClock.Phase.ENDED:
+		await physics_frame
+	var winner: WinnerScreen = match_node._hud.winner
+	check(not winner.visible, "durante el zumbido final todavía no se anuncia")
+	await _frames(int((match_node.WINNER_DELAY + 0.6) * 60.0))
+	check(winner.visible, "se anuncia al ganador")
+	check_eq(winner.headline, "BLUE ALLIANCE WINS", "el texto del anuncio")
+	var screen := root.get_visible_rect().size
+	check(winner.size.x >= screen.x - 1.0 and winner.size.y >= screen.y - 1.0, "ocupa toda la pantalla")
+	check_eq(match_node._audio.last_cue, "crowd_cheer.ogg", "suena el público festejando")
+	check(ResourceLoader.exists("res://assets/audio/crowd_cheer.ogg"), "el audio del público existe")
+	for event: String in AllianceScore.POINTS:
+		check(tr("EVENT_" + event) != "EVENT_" + event, "hay texto para %s" % event)
+	winner.show_result(40, 40, [], "")
+	check_eq(winner.headline, "IT'S A TIE", "empate")
+	winner.show_result(90, 12, [], "")
+	check_eq(winner.headline, "RED ALLIANCE WINS", "gana la roja")
 	match_node.queue_free()
 	await _frames(2)
 	return true

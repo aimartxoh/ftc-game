@@ -57,6 +57,11 @@ func _on_phase_changed(phase: MatchClock.Phase) -> void:
 			_play(_player, "match_stopped_foghorn.wav")
 
 
+## Público festejando al anunciar al ganador (sintetizado: tools/make_crowd_cheer.py).
+func play_cheer() -> void:
+	_play(_voice, "crowd_cheer.ogg")
+
+
 func _play(player: AudioStreamPlayer, file: String) -> void:
 	last_cue = file
 	if muted:
