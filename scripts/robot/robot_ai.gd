@@ -1,12 +1,13 @@
 class_name RobotAI
 extends RefCounted
-## Piloto automático sencillo para los robots que no maneja el jugador:
+## Piloto automático de los robots que no maneja el jugador:
 ## busca una muestra válida, la recoge, la lleva a su canasta alta, la suelta y repite.
-## En los últimos segundos se va a estacionar. Pensado para dar vida al mockup, no para ganar.
+## Al final hace lo que planea su equipo (estacionarse o colgarse, ver AiEndgame).
+## Cada equipo tiene un perfil (TeamProfile.ai_params): velocidad, pausas entre ciclos, fallos
+## al recoger, cuántas muestras mete en el autónomo, plan del final y qué tanto defiende.
 
-enum State { SEEK, APPROACH, TO_BASKET, LIFT, OVER_BASKET, DROP, LOWER, PARK }
+enum State { SEEK, APPROACH, TO_BASKET, LIFT, OVER_BASKET, DROP, LOWER, PARK, AUTO_DONE, DEFEND }
 
-const ENDGAME_PARK_SECONDS := 12.0
 const GRAB_DISTANCE := 0.05
 const STUCK_SECONDS := 2.5
 const BLACKLIST_SECONDS := 12.0
@@ -34,6 +35,16 @@ var state := State.SEEK
 ## En el autónomo solo va por muestras con x menor que esto: deja libre el carril del
 ## programa del jugador (los equipos de una alianza se reparten el campo en el autónomo).
 var auto_lane_max_x := INF
+## Perfil del equipo (ver TeamProfile.ai_params). Vacío = robot fuerte por defecto.
+var profile := {}
+var endgame: AiEndgame
+
+## Robots rivales del match (para defender); lo llena el match.
+var opponents: Array[Robot] = []
+
+var _scored_in_auto := 0
+var _retry := 0.0
+var _defend_target: Robot = null
 
 var _target: GameSample
 var _timer := 0.0
@@ -49,6 +60,18 @@ func _init(ai_robot: Robot, all_samples: Array[GameSample], own_basket: ScoringZ
 	basket = own_basket
 	park_point = own_park
 	_rng.seed = hash(robot.name)
+	endgame = AiEndgame.new(self, "park", true, 0.0)
+
+
+## Aplica el perfil del equipo. `slot_z`: dónde se cuelga en su barra (los dos robots de la
+## alianza no van al mismo lugar).
+func configure(team_profile: Dictionary, slot_z: float, seed_value: int) -> void:
+	profile = team_profile
+	_rng.seed = seed_value
+	robot.stats.max_speed *= float(profile.get("speed", 1.0))
+	robot.stats.lift_speed *= float(profile.get("speed", 1.0))
+	var succeeds := _rng.randf() < float(profile.get("endgame_success", 1.0))
+	endgame = AiEndgame.new(self, String(profile.get("endgame", "park")), succeeds, slot_z)
 
 
 func update(delta: float, clock: MatchClock) -> void:
@@ -58,14 +81,16 @@ func update(delta: float, clock: MatchClock) -> void:
 		_blacklist[sample] -= delta
 		if _blacklist[sample] <= 0.0:
 			_blacklist.erase(sample)
-	if clock.phase == MatchClock.Phase.TELEOP and clock.time_left <= ENDGAME_PARK_SECONDS and state != State.PARK:
+	_retry = maxf(_retry - delta, 0.0)
+	var endgame_time := clock.phase == MatchClock.Phase.TELEOP and clock.time_left <= endgame.start_time()
+	if endgame_time and state != State.PARK:
 		_release_claim()
 		_release_basket()
 		if robot.held_sample:
 			robot.release()
 		_set_state(State.PARK)
 
-	if state != State.PARK and state != State.SEEK and _timer > WATCHDOG_SECONDS:
+	if not state in [State.PARK, State.SEEK, State.AUTO_DONE] and _timer > WATCHDOG_SECONDS:
 		_release_claim()
 		_release_basket()
 		if robot.held_sample:
@@ -75,7 +100,18 @@ func update(delta: float, clock: MatchClock) -> void:
 
 	match state:
 		State.SEEK:
-			_stop()
+			stop()
+			# Equipos más lentos se toman su tiempo entre ciclos.
+			if _timer < float(profile.get("pause", 0.0)):
+				return
+			if _in_auto and _scored_in_auto >= int(profile.get("auto_cycles", 99)):
+				_set_state(State.AUTO_DONE)
+				return
+			if not _in_auto and _rng.randf() < float(profile.get("aggression", 0.0)):
+				_defend_target = _nearest_opponent()
+				if _defend_target:
+					_set_state(State.DEFEND)
+					return
 			_target = _pick_sample()
 			if _target:
 				claimed[_target] = self
@@ -85,7 +121,7 @@ func update(delta: float, clock: MatchClock) -> void:
 		State.TO_BASKET:
 			# Con carril limitado, el compañero guarda la muestra hasta el periodo manual.
 			if _in_auto and auto_lane_max_x < INF:
-				_stop()
+				stop()
 				_timer = 0.0  # esperar aquí es a propósito, no una traba
 				return
 			var ready_point := _basket_stand_point(BASKET_CLEARANCE)
@@ -97,38 +133,49 @@ func update(delta: float, clock: MatchClock) -> void:
 				basket_users[basket] = self
 			var waypoint := _around_submersible(ready_point)
 			if waypoint != ready_point:
-				_drive_to(waypoint, ready_point, 0.02)
-			elif _drive_to(ready_point, basket.global_position, 0.03) and basket_users.get(basket) == self:
+				drive_to(waypoint, ready_point, 0.02)
+			elif drive_to(ready_point, basket.global_position, 0.03) and basket_users.get(basket) == self:
 				_set_state(State.LIFT)
 		State.LIFT:
-			_stop()
+			stop()
 			robot.lift_input = 1.0
 			if robot.lift_height >= robot.stats.lift_max_height - 0.01:
 				robot.lift_input = 0.0
 				_set_state(State.OVER_BASKET)
 		State.OVER_BASKET:
 			# Avanza con la garra por encima del borde hasta quedar sobre la canasta.
-			if _drive_to(_basket_stand_point(0.0), basket.global_position, 0.02) or _timer > 3.0:
-				_stop()
+			if drive_to(_basket_stand_point(0.0), basket.global_position, 0.02) or _timer > 3.0:
+				stop()
 				robot.release()
+				if _in_auto:
+					_scored_in_auto += 1
 				_set_state(State.DROP)
 		State.DROP:
 			# Deja caer la muestra y se aleja antes de bajar el brazo.
 			if _timer < 0.5:
-				_stop()
-			elif _drive_to(_basket_stand_point(BASKET_CLEARANCE), basket.global_position, 0.03) or _timer > 2.5:
+				stop()
+			elif drive_to(_basket_stand_point(BASKET_CLEARANCE), basket.global_position, 0.03) or _timer > 2.5:
 				_set_state(State.LOWER)
 		State.LOWER:
-			_stop()
+			stop()
 			robot.lift_input = -1.0
 			if robot.lift_height <= 0.0:
 				robot.lift_input = 0.0
 				_release_basket()
 				_set_state(State.SEEK)
 		State.PARK:
-			robot.lift_input = -1.0
-			robot.extension_input = -1.0
-			_drive_to(park_point, park_point + _forward(), 0.05)
+			endgame.update()
+		State.AUTO_DONE:
+			# Ya hizo lo que su autónomo sabe hacer: se queda quieto hasta el periodo manual.
+			stop()
+			if not _in_auto:
+				_set_state(State.SEEK)
+		State.DEFEND:
+			# Defensa: se mete en el camino del rival más cercano (de aquí salen choques y faltas).
+			if _defend_target == null or _timer > 3.5:
+				_set_state(State.SEEK)
+			else:
+				drive_to(_defend_target.global_position, _defend_target.global_position, 0.0)
 
 
 func _approach() -> void:
@@ -139,13 +186,15 @@ func _approach() -> void:
 	var plan := _grab_plan(_target.global_position)
 	var stand: Vector3 = plan[0]
 	robot.lift_input = -1.0
-	var arrived := _drive_to(stand, _target.global_position, 0.02)
+	var arrived := drive_to(stand, _target.global_position, 0.02)
 	# Estira la corredera al llegar (y la recoge mientras viaja, para no barrer muestras).
 	var goal_extension: float = plan[1] if arrived or robot.global_position.distance_to(stand) < 0.1 else 0.0
 	robot.extension_input = clampf((goal_extension - robot.extension) * 8.0, -1.0, 1.0)
 	var claw := robot.claw_position()
 	var gap := Vector2(claw.x - _target.global_position.x, claw.z - _target.global_position.z).length()
-	if gap < GRAB_DISTANCE and robot.try_intake():
+	if gap < GRAB_DISTANCE and _retry <= 0.0 and _rng.randf() < float(profile.get("grab_miss", 0.0)):
+		_retry = 0.8  # la garra no agarró bien: lo vuelve a intentar
+	elif gap < GRAB_DISTANCE and _retry <= 0.0 and robot.try_intake():
 		_release_claim()
 		robot.extension_input = -1.0
 		_set_state(State.TO_BASKET)
@@ -191,7 +240,7 @@ func _pick_sample() -> GameSample:
 			continue
 		if claimed.has(sample) or _blacklist.has(sample) or not _reachable(sample.global_position):
 			continue
-		if _in_auto and sample.global_position.x > auto_lane_max_x:
+		if _in_auto and FieldSpec.mirror(sample.global_position, robot.alliance).x > auto_lane_max_x:
 			continue
 		var cost := robot.global_position.distance_to(sample.global_position) + _rng.randf() * 0.3
 		if cost < best_cost:
@@ -233,12 +282,12 @@ func _basket_stand_point(back: float) -> Vector3:
 
 
 ## Conduce hacia `point` mirando hacia `face`. Devuelve true al llegar y estar alineado.
-func _drive_to(point: Vector3, face: Vector3, tolerance: float) -> bool:
+func drive_to(point: Vector3, face: Vector3, tolerance: float) -> bool:
 	var to_point := point - robot.global_position
 	to_point.y = 0.0
 	var to_face := face - robot.global_position
 	to_face.y = 0.0
-	var yaw_error := _forward().signed_angle_to(to_face.normalized(), Vector3.UP) if to_face.length() > 0.01 else 0.0
+	var yaw_error := forward().signed_angle_to(to_face.normalized(), Vector3.UP) if to_face.length() > 0.01 else 0.0
 	robot.turn_input = clampf(-yaw_error * 2.5, -1.0, 1.0)
 	var distance := to_point.length()
 	var speed := clampf(distance * 3.0, 0.15, 1.0)
@@ -250,7 +299,7 @@ func _to_driver_frame(world: Vector3) -> Vector2:
 	return Vector2(world.dot(robot.driver_right), world.dot(robot.driver_forward))
 
 
-func _forward() -> Vector3:
+func forward() -> Vector3:
 	var forward := -robot.global_basis.z
 	forward.y = 0.0
 	return forward.normalized()
@@ -263,7 +312,7 @@ func _is_stuck() -> bool:
 	return _stuck_timer > STUCK_SECONDS
 
 
-func _stop() -> void:
+func stop() -> void:
 	robot.drive_input = Vector2.ZERO
 	robot.turn_input = 0.0
 
@@ -289,3 +338,66 @@ func _release_claim() -> void:
 	if _target and claimed.get(_target) == self:
 		claimed.erase(_target)
 	_target = null
+
+
+func _nearest_opponent() -> Robot:
+	var best: Robot = null
+	var best_distance := 2.5
+	for other: Robot in opponents:
+		var d := other.global_position.distance_to(robot.global_position)
+		if d < best_distance:
+			best = other
+			best_distance = d
+	return best
+
+
+## Como drive_to, pero rodea el sumergible si el camino recto lo cruza.
+func drive_routed(point: Vector3, face: Vector3, tolerance: float) -> bool:
+	var waypoint := route(robot.global_position, point)
+	if waypoint != point:
+		drive_to(waypoint, waypoint + (waypoint - robot.global_position), 0.06)
+		return false
+	return drive_to(point, face, tolerance)
+
+
+## Primer punto del camino de `from` a `to` que no cruza el sumergible (con margen): `to` si
+## el camino recto está libre; si no, la esquina libre que deja el camino más corto.
+static func route(from: Vector3, to: Vector3) -> Vector3:
+	var half := Vector2(FieldSpec.SUBMERSIBLE_ZONE.x * 0.5, FieldSpec.SUBMERSIBLE_ZONE.y * 0.5) \
+		+ Vector2.ONE * (SUBMERSIBLE_CLEARANCE - 0.05)
+	var a := Vector2(from.x, from.z)
+	var b := Vector2(to.x, to.z)
+	if not _segment_hits_box(a, b, half):
+		return to
+	var best := to
+	var best_length := INF
+	var corner_half := half + Vector2.ONE * 0.08
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var corner := Vector2(sx * corner_half.x, sz * corner_half.y)
+			if _segment_hits_box(a, corner, half):
+				continue
+			var length := a.distance_to(corner) + corner.distance_to(b)
+			if length < best_length:
+				best_length = length
+				best = Vector3(corner.x, 0, corner.y)
+	return best
+
+
+## Si el segmento a-b corta el rectángulo centrado en el origen de medio tamaño `half`.
+static func _segment_hits_box(a: Vector2, b: Vector2, half: Vector2) -> bool:
+	var t_min := 0.0
+	var t_max := 1.0
+	var d := b - a
+	for axis in 2:
+		if absf(d[axis]) < 1e-6:
+			if absf(a[axis]) > half[axis]:
+				return false
+			continue
+		var t1 := (-half[axis] - a[axis]) / d[axis]
+		var t2 := (half[axis] - a[axis]) / d[axis]
+		t_min = maxf(t_min, minf(t1, t2))
+		t_max = minf(t_max, maxf(t1, t2))
+		if t_min > t_max:
+			return false
+	return true

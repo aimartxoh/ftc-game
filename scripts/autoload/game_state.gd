@@ -1,18 +1,29 @@
 extends Node
 ## Estado global de la partida.
-## Cada competencia sigue el mismo orden obligatorio: primero se programa el autónomo
-## (taller de programación) y después se compite como driver en el match.
+## Cada partido sigue el mismo orden obligatorio: primero se programa el autónomo (taller de
+## programación) y después se compite como driver. El programa se guarda con la temporada y
+## se puede ajustar antes de cada partido.
 
 ## En modo demostración el match corre solo detrás del menú: sin HUD y con cámara orbitando.
 var attract_mode := false
 var team_number := "90417"  # Ficticio.
 var team_name := "Engranes del Valle"  # Ficticio.
-## Programa del autónomo (lista de bloques de AutoProgram). Se arma antes de cada match.
-var program: Array = []
-## Avance de la temporada (regionales, nacional, mundial). Se guarda en user://.
+## Avance de la temporada (torneos, resultados, programa). Se guarda en user://.
 var season := SeasonProgress.load_or_new()
-## Resultado del último evento, para mostrarlo en la pantalla de temporada.
+## Programa del autónomo (lista de bloques de AutoProgram).
+var program: Array:
+	get:
+		return season.program
+	set(value):
+		season.program = value
+		if persist:
+			season.save()
+## Resultado del último evento (para mostrarlo en la pantalla de temporada).
 var last_result: Dictionary = {}
+## Resultado del último partido jugado: {"red_score", "blue_score", ...} y quién era el jugador.
+var last_match: Dictionary = {}
+## Partido que se va a jugar (lo arma match_setup() y lo lee el match). Vacío = match suelto.
+var current_match: Dictionary = {}
 ## false en las pruebas: no tocar el archivo guardado del jugador.
 var persist := true
 
@@ -22,23 +33,92 @@ func robot_stats() -> RobotStats:
 	return RobotStats.new()
 
 
-func finish_event(score: int, auto_points: int) -> void:
-	last_result = season.record(score, auto_points)
-	if persist:
-		season.save()
+func tournament() -> Tournament:
+	return season.current_tournament()
+
+
+## Datos del próximo partido del jugador (o {} si el evento no tiene partido pendiente):
+## {"kind", "label", "id", "player_alliance", "teams": {RED: [equipo, equipo], BLUE: [...]}}.
+## Cada equipo: {"number", "name", "tier", "ai", "is_player"}.
+func match_setup() -> Dictionary:
+	var t := tournament()
+	if t == null:
+		return {}
+	var raw := {}
+	match t.phase:
+		Tournament.Phase.QUALS:
+			raw = t.player_match.duplicate(true)
+			raw["red_teams"] = raw["red"]
+			raw["blue_teams"] = raw["blue"]
+		Tournament.Phase.PLAYOFFS:
+			raw = t.next_playoff()
+		Tournament.Phase.FINALS:
+			raw = t.next_final()
+	if raw.is_empty():
+		return {}
+	var setup := {"kind": raw["kind"], "label": raw["label"], "id": raw.get("id", 0), "teams": {}}
+	for color: Array in [["red_teams", FieldSpec.Alliance.RED], ["blue_teams", FieldSpec.Alliance.BLUE]]:
+		var list := []
+		for idx: int in raw[color[0]]:
+			var team := t.teams[idx]
+			list.append({"number": team.number, "name": team.name, "tier": team.tier,
+				"ai": team.ai_params(), "is_player": idx == t.player})
+			if idx == t.player:
+				setup["player_alliance"] = color[1]
+		# El jugador sale del lado de la zona de observación (lugar 0 de su alianza).
+		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["is_player"] and not b["is_player"])
+		setup["teams"][color[1]] = list
+	return setup
+
+
+## Prepara el partido que sigue para que lo lea la escena del match.
+func prepare_match() -> void:
+	current_match = match_setup()
+
+
+## El partido terminó. `result`: puntos de cada alianza ("red_score"/"blue_score" con faltas,
+## "red_points"/"blue_points" sin faltas, "*_auto", "*_ascent").
+func finish_match(result: Dictionary) -> void:
+	var t := tournament()
+	last_match = result.duplicate()
+	last_match["setup"] = current_match
+	if t == null or current_match.is_empty():
+		return
+	match String(current_match["kind"]):
+		"qual":
+			t.record_qual(result)
+		"playoff":
+			t.record_playoff(int(current_match["id"]), int(result["red_score"]), int(result["blue_score"]))
+		"final":
+			t.record_final(String(current_match["id"]), int(result["red_score"]), int(result["blue_score"]))
+	current_match = {}
+	if t.phase == Tournament.Phase.PLAYOFFS:
+		t.next_playoff()  # simula lo que no juega el jugador; puede terminar el evento
+	save()
+
+
+## El evento terminó (fase DONE): resumen y lo que sigue.
+func close_event() -> void:
+	last_result = season.finish_event()
+	save()
 
 
 func start_next_season() -> void:
 	season.next_season()
 	last_result = {}
-	if persist:
-		season.save()
+	save()
 
 
 func reset_season() -> void:
+	var kept := season.program
 	season = SeasonProgress.new()
+	season.program = kept
 	last_result = {}
-	program = []
+	last_match = {}
+	save()
+
+
+func save() -> void:
 	if persist:
 		season.save()
 

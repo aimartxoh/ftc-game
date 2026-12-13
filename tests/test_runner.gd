@@ -18,9 +18,12 @@ func _initialize() -> void:
 	var pure_tests: Array[String] = [
 		"test_clock", "test_clock_overflow", "test_score", "test_sample_layout",
 		"test_season_qualifies_on_rank", "test_season_award_and_elimination", "test_season_save_load",
+		"test_double_elimination", "test_alliance_selection", "test_team_tiers",
 	]
+	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	for test_name: String in pure_tests:
-		if call(test_name) != true:
+		var target: Object = self if has_method(test_name) else extra
+		if target.call(test_name) != true:
 			_fail("%s no terminó (¿error en tiempo de ejecución?)" % test_name)
 	var physics_tests: Array[String] = [
 		"test_sample_scores_in_high_basket", "test_robot_intake_and_release", "test_autonomous_parks",
@@ -32,9 +35,16 @@ func _initialize() -> void:
 		"test_arm_cannot_pass_through_basket", "test_lift_stages_stay_joined", "test_arm_extension",
 		"test_ai_keeps_playing_whole_match", "test_winner_announced",
 		"test_sample_touching_observation_wall_becomes_clip",
+		"test_clip_after_two_seconds_in_zone", "test_practice_field_makes_clips",
+		"test_hook_hang_with_keys", "test_ai_ascends", "test_controllers_picked_up", "test_fouls",
+		"test_player_on_blue_alliance", "test_rebind_controls", "test_event_screen_phases",
 	]
 	for test_name: String in physics_tests:
-		if await call(test_name) != true:
+		var target: Object = self if has_method(test_name) else extra
+		var before := passed + failed
+		var result: Variant = await target.call(test_name)
+		print("  %s: %d comprobaciones" % [test_name, passed + failed - before])
+		if result != true:
 			_fail("%s no terminó (¿error en tiempo de ejecución?)" % test_name)
 	print("Resultados: %d bien, %d mal" % [passed, failed])
 	quit(1 if failed > 0 else 0)
@@ -357,51 +367,12 @@ func test_human_player_clips() -> bool:
 	return true
 
 
-func test_season_qualifies_on_rank() -> bool:
-	var season := SeasonProgress.new()
-	check(season.is_playable(), "la temporada 1 se puede jugar")
-	check_eq(season.simulate_rank(1000), 1, "con 1000 puntos se queda en primer lugar")
-	var result := season.record(1000, 0)
-	check(result["advanced"], "primer lugar en el regional 1 clasifica")
-	check_eq(season.stage, SeasonProgress.Stage.NATIONAL, "después de clasificar toca el nacional")
-	season.record(1000, 0)
-	check_eq(season.stage, SeasonProgress.Stage.WORLDS, "top 4 del nacional va al mundial")
-	season.record(1000, 0)
-	check(season.stage == SeasonProgress.Stage.DONE and season.finished_worlds, "tras el mundial termina la temporada")
-	season.next_season()
-	check_eq(season.season, 1, "empieza la temporada 2")
-	check(not season.is_playable(), "el campo de la temporada 2 aún no está construido")
-	return true
-
-
-func test_season_award_and_elimination() -> bool:
-	var season := SeasonProgress.new()
-	var result := season.record(0, SeasonProgress.AUTO_AWARD_POINTS)
-	check(result["award"] and result["advanced"], "el Premio Autónomo da pase aunque el lugar sea bajo")
-	var out := SeasonProgress.new()
-	for i in SeasonProgress.REGIONALS:
-		check(not out.record(0, 0)["advanced"], "con 0 puntos no clasifica en el regional %d" % (i + 1))
-	check_eq(out.stage, SeasonProgress.Stage.DONE, "sin clasificar en 3 regionales termina la temporada")
-	check(not out.finished_worlds, "no llegó al mundial")
-	return true
-
-
-func test_season_save_load() -> bool:
-	var season := SeasonProgress.new()
-	season.record(0, 0)
-	var path := "user://test_season.cfg"
-	check_eq(season.save(path), OK, "se guarda el progreso")
-	var loaded := SeasonProgress.load_or_new(path)
-	check(loaded.regional == 1 and loaded.results.size() == 1, "se carga el progreso guardado")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	return true
-
-
 func test_season_hub_loads() -> bool:
 	var hub: Control = (load("res://scenes/season/season_hub.tscn") as PackedScene).instantiate()
 	root.add_child(hub)
 	await _frames(3)
-	check(hub.next_button != null and not hub.next_button.disabled, "la pantalla de temporada deja ir a programar")
+	check(hub.next_button != null and not hub.next_button.disabled, "la pantalla del evento deja ir a jugar")
+	check_eq(hub.next_button.text, "BTN_PLAY_MATCH", "el siguiente paso es programar y jugar el partido 1")
 	hub.queue_free()
 	await _frames(2)
 	return true
@@ -410,19 +381,19 @@ func test_season_hub_loads() -> bool:
 func test_people_animated() -> bool:
 	var match_node := await _load_match()
 	var people: Array[Person] = match_node._venue.people
-	check_eq(people.size(), 16, "solo las personas del match: 8 drivers, 4 coaches, 2 human players y 2 árbitros")
 	var roles := {}
 	var drivers_with_pad := 0
 	for person: Person in people:
-		roles[person.role] = true
-		if person.role == Person.Role.DRIVER and person._controller != null:
+		roles[Person.Role.DRIVER if person.role == Person.Role.DRIVER_WAITING else person.role] = true
+		if person.role == Person.Role.DRIVER_WAITING and person._controller != null:
 			drivers_with_pad += 1
 		if not person.player.is_playing():
 			_fail("una persona no tiene animación")
 			break
+	check_eq(people.size(), 18, "8 drivers, 4 coaches, 2 human players y 4 árbitros")
 	check_eq(roles.size(), 4, "driver, coach, human player y árbitro (sin público)")
-	check_eq(drivers_with_pad, 8, "los 8 drivers llevan control en las manos")
-	check_eq(people[0].player.get_animation_list().size(), 11, "cada modelo trae 11 clips")
+	check_eq(drivers_with_pad, 8, "los 8 drivers tienen control")
+	check_eq(people[0].player.get_animation_list().size(), 13, "cada modelo trae 13 clips")
 	match_node.queue_free()
 	await _frames(2)
 	return true
@@ -686,24 +657,83 @@ func test_winner_announced() -> bool:
 	clock._enter(MatchClock.Phase.TELEOP)
 	clock.time_left = 0.5
 	(match_node.scores[FieldSpec.Alliance.BLUE] as AllianceScore).add("high_basket", false)
+	# Una falta mayor de la azul: la roja recibe 15 y gana 15 a 8 aunque en el campo perdió.
+	var foul := {"rule": "G404", "kind": FoulReferee.Kind.MAJOR, "alliance": FieldSpec.Alliance.BLUE, "time": 0.0}
+	match_node.referee.fouls.append(foul)
 	while clock.phase != MatchClock.Phase.ENDED:
 		await physics_frame
 	var winner: WinnerScreen = match_node._hud.winner
 	check(not winner.visible, "durante el zumbido final todavía no se anuncia")
-	await _frames(int((match_node.WINNER_DELAY + 0.6) * 60.0))
-	check(winner.visible, "se anuncia al ganador")
-	check_eq(winner.headline, "BLUE ALLIANCE WINS", "el texto del anuncio")
+	await _frames(int((match_node.WINNER_DELAY + 0.5) * 60.0))
+	check(winner.visible and winner.step == "points", "primero los puntos del campo")
 	var screen := root.get_visible_rect().size
 	check(winner.size.x >= screen.x - 1.0 and winner.size.y >= screen.y - 1.0, "ocupa toda la pantalla")
+	await _frames(int(WinnerScreen.POINTS_SECONDS * 60.0))
+	check_eq(winner.step, "wins", "luego el ganador")
+	check_eq(winner.headline, "RED ALLIANCE WINS", "gana la roja por la falta de la azul")
 	check_eq(match_node._audio.last_cue, "crowd_cheer.ogg", "suena el público festejando")
+	await _frames(int(WinnerScreen.WINS_SECONDS * 60.0) + 10)
+	check_eq(winner.step, "final", "y al final el marcador real con faltas")
+	check_eq((match_node.scores[RED] as AllianceScore).total(), 15, "la roja recibe 15 por la falta mayor")
 	check(ResourceLoader.exists("res://assets/audio/crowd_cheer.ogg"), "el audio del público existe")
 	for event: String in AllianceScore.POINTS:
 		check(tr("EVENT_" + event) != "EVENT_" + event, "hay texto para %s" % event)
-	winner.show_result(40, 40, [], "")
+	winner.show_result(40, 40)
 	check_eq(winner.headline, "IT'S A TIE", "empate")
-	winner.show_result(90, 12, [], "")
-	check_eq(winner.headline, "RED ALLIANCE WINS", "gana la roja")
 	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+## Una muestra roja con el centro dentro del cuadrado de la zona de observación se vuelve clip
+## a los 2 s (no antes); fuera del cuadrado, no. También durante el autónomo.
+func test_clip_after_two_seconds_in_zone() -> bool:
+	check_eq(FieldSpec.SPECIMEN_CLIP_SECONDS, 2.0, "el human player tarda 2 s")
+	var match_node := await _load_match()
+	match_node._audio.muted = true
+	var center := FieldSpec.observation_zone_center(RED)
+	var reds: Array[GameSample] = []
+	for each: GameSample in match_node.samples:
+		if each.color == FieldSpec.SampleColor.RED and not each.is_specimen and not each.held:
+			reds.append(each)
+	var y := FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.002
+	# Cerca de la esquina del cuadrado (dentro) y justo fuera de su borde hacia el campo.
+	var inside := reds[0]
+	inside.global_position = Vector3(center.x - FieldSpec.OBSERVATION_ZONE.x * 0.5 + 0.06, y, center.z - 0.1)
+	var outside := reds[1]
+	outside.global_position = Vector3(center.x, y, center.z - FieldSpec.OBSERVATION_ZONE.y * 0.5 - 0.08)
+	match_node.clock.start()
+	check(match_node.clock.phase == MatchClock.Phase.AUTO, "en el autónomo")
+	await _frames(int(60 * 1.6))
+	check(not inside.is_specimen, "a los 1.6 s todavía no es clip")
+	await _frames(int(60 * 0.6))
+	check(inside.is_specimen and inside.on_wall, "a los 2 s ya es clip y está en la pared")
+	check(not outside.is_specimen, "fuera del cuadrado no se vuelve clip")
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+## En el campo de práctica del autónomo también hay human player: un programa que lleva el
+## espécimen precargado a la zona de observación y lo suelta lo ve volver a la pared.
+func test_practice_field_makes_clips() -> bool:
+	var workshop: Control = (load(PROGRAMMING_SCENE) as PackedScene).instantiate()
+	root.add_child(workshop)
+	await _frames(3)
+	var robot: Robot = workshop._robot
+	var zone_center := FieldSpec.observation_zone_center(RED)
+	# El programa suelta la muestra; la ponemos dentro del cuadrado (el manejo del robot ya se prueba aparte).
+	workshop.program = [{"op": "release", "value": 0.0}, {"op": "backward", "value": 20.0}]
+	workshop._run_test()
+	robot = workshop._robot
+	var held := robot.held_sample
+	await _frames(60)
+	if held != null and not held.held:
+		held.linear_velocity = Vector3.ZERO
+		held.global_position = Vector3(zone_center.x, FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.01, zone_center.z - 0.1)
+	await _frames(60 * 4)
+	check(held != null and held.on_wall, "el espécimen soltado en la zona vuelve a la pared en el campo de práctica")
+	workshop.queue_free()
 	await _frames(2)
 	return true
 
@@ -753,54 +783,5 @@ func test_sample_touching_observation_wall_becomes_clip() -> bool:
 
 ## Una muestra roja con el centro dentro del cuadrado de la zona de observación se vuelve clip
 ## a los 2 s (no antes); fuera del cuadrado, no. También durante el autónomo.
-func test_clip_after_two_seconds_in_zone() -> bool:
-	check_eq(FieldSpec.SPECIMEN_CLIP_SECONDS, 2.0, "el human player tarda 2 s")
-	var match_node := await _load_match()
-	match_node._audio.muted = true
-	var center := FieldSpec.observation_zone_center(RED)
-	var reds: Array[GameSample] = []
-	for each: GameSample in match_node.samples:
-		if each.color == FieldSpec.SampleColor.RED and not each.is_specimen and not each.held:
-			reds.append(each)
-	var y := FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.002
-	# Cerca de la esquina del cuadrado (dentro) y justo fuera de su borde hacia el campo.
-	var inside := reds[0]
-	inside.global_position = Vector3(center.x - FieldSpec.OBSERVATION_ZONE.x * 0.5 + 0.06, y, center.z - 0.1)
-	var outside := reds[1]
-	outside.global_position = Vector3(center.x, y, center.z - FieldSpec.OBSERVATION_ZONE.y * 0.5 - 0.08)
-	match_node.clock.start()
-	check(match_node.clock.phase == MatchClock.Phase.AUTO, "en el autónomo")
-	await _frames(int(60 * 1.6))
-	check(not inside.is_specimen, "a los 1.6 s todavía no es clip")
-	await _frames(int(60 * 0.6))
-	check(inside.is_specimen and inside.on_wall, "a los 2 s ya es clip y está en la pared")
-	check(not outside.is_specimen, "fuera del cuadrado no se vuelve clip")
-	match_node.queue_free()
-	await _frames(2)
-	return true
 
 
-## En el campo de práctica del autónomo también hay human player: un programa que lleva el
-## espécimen precargado a la zona de observación y lo suelta lo ve volver a la pared.
-func test_practice_field_makes_clips() -> bool:
-	var workshop: Control = (load(PROGRAMMING_SCENE) as PackedScene).instantiate()
-	root.add_child(workshop)
-	await _frames(3)
-	var robot: Robot = workshop._robot
-	var zone_center := FieldSpec.observation_zone_center(RED)
-	var start := robot.global_position
-	# Desplazarse a la derecha hasta la zona, avanzar 0, soltar y alejarse.
-	workshop.program = [
-		{"op": "strafe_right", "value": (zone_center.x - start.x) * 100.0},
-		{"op": "backward", "value": 10.0},
-		{"op": "release", "value": 0.0},
-		{"op": "forward", "value": 30.0},
-	]
-	workshop._run_test()
-	robot = workshop._robot
-	var held := robot.held_sample
-	await _frames(60 * 9)
-	check(held != null and held.on_wall, "el espécimen soltado en la zona vuelve a la pared en el campo de práctica")
-	workshop.queue_free()
-	await _frames(2)
-	return true

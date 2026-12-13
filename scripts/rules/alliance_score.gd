@@ -41,3 +41,16 @@ func add_opponent_fouls(minor: int, major: int) -> void:
 
 func total() -> int:
 	return auto_points + teleop_points + foul_points
+
+
+## Puntos ganados en el campo, sin las faltas del rival (los que se ven durante el partido).
+func match_points() -> int:
+	return auto_points + teleop_points
+
+
+## Puntos del final (estacionarse y ascender).
+func endgame_points() -> int:
+	var points := 0
+	for event: String in ["park", "ascent_1", "ascent_2", "ascent_3"]:
+		points += counts.get(event, 0) * int(POINTS[event])
+	return points

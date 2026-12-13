@@ -6,11 +6,14 @@ extends Node3D
 ## para que nadie se mueva igual que el de al lado.
 
 ## Los roles de público quedan para pantallas futuras; el match ya no tiene público.
-enum Role { DRIVER, COACH, HUMAN_PLAYER, REFEREE, AUDIENCE_STANDING, AUDIENCE_SEATED }
+enum Role { DRIVER, COACH, HUMAN_PLAYER, REFEREE, AUDIENCE_STANDING, AUDIENCE_SEATED, DRIVER_WAITING }
+## El control de un driver: en el piso (autónomo), pasando a las manos, o en las manos.
+enum Controller { NONE, ON_FLOOR, PICKING, HELD }
 
 ## Clips por rol con su peso. Un solo clip = no cambia.
 const ROLE_CLIPS := {
 	Role.DRIVER: {"drive": 1.0},
+	Role.DRIVER_WAITING: {"wait": 1.0},
 	Role.COACH: {"talk": 0.5, "point": 0.3, "clap": 0.2},
 	Role.HUMAN_PLAYER: {"ready": 0.6, "idle": 0.25, "clap": 0.15},
 	Role.REFEREE: {"watch": 0.8, "idle": 0.2},
@@ -20,13 +23,28 @@ const ROLE_CLIPS := {
 const BLEND := 0.45
 const MODEL_HEIGHT := 1.7  ## Los modelos vienen normalizados a 1.0 de alto.
 const RECOLOR_SHADER := preload("res://shaders/person_recolor.gdshader")
+const GAMEPAD := preload("res://assets/props/gamepad.glb")
+## Ancho real de un control (m): el modelo viene normalizado a 1.0 de ancho.
+const GAMEPAD_WIDTH := 0.155
+## Clip "pickup" (tools/rig_people.py): baja hasta 0.7 s, las manos cierran sobre el control
+## hasta 0.95 s, y a 1.8 s termina exactamente en la pose de "drive".
+const PICKUP_GRAB_FROM := 0.7
+const PICKUP_GRAB_TO := 0.95
+const PICKUP_LENGTH := 1.8
+## Control en las manos: cara hacia arriba y el borde de los gatillos lejos del driver,
+## inclinado hacia su cara. En el piso: igual, sin inclinar.
+const HELD_TILT := -0.5
 
 var role := Role.AUDIENCE_STANDING
 var player: AnimationPlayer
+var controller_state := Controller.NONE
 var _rng := RandomNumberGenerator.new()
 var _next_change := 0.0
 var _skeleton: Skeleton3D
-var _controller: MeshInstance3D
+var _controller: Node3D
+## Dónde queda el control en el piso (local), justo debajo de las manos cuando se agacha.
+var _floor_spot := Vector3(0, 0.04, 0.3)
+var _pickup_delay := -1.0
 var _hand_l := -1
 var _hand_r := -1
 
@@ -54,16 +72,58 @@ func _ready() -> void:
 	player.speed_scale = _rng.randf_range(0.88, 1.12)
 	_change_clip(0.0)
 	player.seek(_rng.randf_range(0.0, player.current_animation_length), true)
-	if role == Role.DRIVER:
+	player.get_animation("pickup").loop_mode = Animation.LOOP_NONE
+	if role in [Role.DRIVER, Role.DRIVER_WAITING]:
 		_add_controller()
+		if role == Role.DRIVER_WAITING:
+			drop_controller()
+		else:
+			controller_state = Controller.HELD
 
 
 func _process(delta: float) -> void:
-	_next_change -= delta
-	if _next_change <= 0.0:
-		_change_clip(BLEND)
+	if _pickup_delay >= 0.0:
+		_pickup_delay -= delta
+		if _pickup_delay < 0.0:
+			_start_pickup()
+	if controller_state == Controller.PICKING:
+		_update_pickup()
+	else:
+		_next_change -= delta
+		if _next_change <= 0.0:
+			_change_clip(BLEND)
 	if _controller:
 		_place_controller()
+
+
+## Durante el autónomo el control está en el piso y el driver espera con las manos libres.
+func drop_controller() -> void:
+	if _controller == null:
+		return
+	role = Role.DRIVER_WAITING
+	controller_state = Controller.ON_FLOOR
+	_pickup_delay = -1.0
+	player.play("wait", BLEND)
+
+
+## "Drivers, pick up your controllers": se agacha y toma el control (tras `delay` segundos).
+func pick_up_controller(delay: float) -> void:
+	if controller_state == Controller.ON_FLOOR:
+		_pickup_delay = maxf(delay, 0.0)
+
+
+func _start_pickup() -> void:
+	controller_state = Controller.PICKING
+	player.play("pickup", 0.2)
+
+
+func _update_pickup() -> void:
+	if player.current_animation != "pickup" or player.current_animation_position >= PICKUP_LENGTH - 0.02:
+		# Termina en la pose de "drive": sigue manejando sin salto.
+		controller_state = Controller.HELD
+		role = Role.DRIVER
+		player.play("drive", 0.1)
+		_next_change = _rng.randf_range(4.0, 9.0)
 
 
 ## Todos a festejar un momento (por ejemplo, cuando su alianza mete puntos).
@@ -105,26 +165,48 @@ func _apply_clothes(mesh: MeshInstance3D, clothes: Dictionary) -> void:
 	mesh.extra_cull_margin = 0.4
 
 
-## Control con cable entre las dos manos del driver.
+## Control del driver (modelo del usuario, aligerado a 4.2k triángulos). El punto del piso
+## es donde quedan sus manos en lo más bajo del clip "pickup", para que al agacharse lo toque.
 func _add_controller() -> void:
 	_hand_l = _skeleton.find_bone("hand.L")
 	_hand_r = _skeleton.find_bone("hand.R")
 	if _hand_l < 0 or _hand_r < 0:
 		return
-	_controller = MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.16, 0.035, 0.09)
-	_controller.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.05, 0.05, 0.06)
-	material.roughness = 0.4
-	_controller.material_override = material
+	_controller = Node3D.new()
 	add_child(_controller)
+	var model := GAMEPAD.instantiate() as Node3D
+	_controller.add_child(model)
+	var mesh := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var bounds := mesh.get_aabb()
+	model.scale = Vector3.ONE * (GAMEPAD_WIDTH / bounds.size.x)
+	model.position = -bounds.get_center() * model.scale
+	# Manos en lo más bajo del clip de recoger (medido en este mismo esqueleto).
+	player.play("pickup")
+	player.seek(PICKUP_GRAB_FROM + 0.1, true)
+	var hands := _hands_local()
+	var half_thickness := bounds.size.z * model.scale.z * 0.5
+	_floor_spot = Vector3(hands.x, half_thickness + 0.002, hands.z)
+	player.play("drive")
+
+
+func _hands_local() -> Vector3:
+	var left := _skeleton.get_bone_global_pose(_hand_l).origin
+	var right := _skeleton.get_bone_global_pose(_hand_r).origin
+	return to_local(_skeleton.global_transform * ((left + right) * 0.5))
 
 
 func _place_controller() -> void:
-	var to_world := _skeleton.global_transform
-	var left := to_world * _skeleton.get_bone_global_pose(_hand_l).origin
-	var right := to_world * _skeleton.get_bone_global_pose(_hand_r).origin
-	_controller.global_position = (left + right) * 0.5
-	_controller.global_rotation = Vector3(-0.4, global_rotation.y, 0.0)
+	var flat := Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0))
+	var held := Transform3D(Basis(Vector3.RIGHT, HELD_TILT) * flat, _hands_local())
+	var on_floor := Transform3D(flat, _floor_spot)
+	match controller_state:
+		Controller.ON_FLOOR:
+			_controller.transform = on_floor
+		Controller.HELD:
+			_controller.transform = held
+		Controller.PICKING:
+			# Sigue en el piso hasta que las manos llegan; luego pasa suave a las manos.
+			var t := player.current_animation_position
+			var w := clampf((t - PICKUP_GRAB_FROM) / (PICKUP_GRAB_TO - PICKUP_GRAB_FROM), 0.0, 1.0)
+			w = w * w * (3.0 - 2.0 * w)
+			_controller.transform = on_floor.interpolate_with(held, w)

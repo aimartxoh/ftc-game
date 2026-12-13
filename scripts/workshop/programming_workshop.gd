@@ -161,6 +161,7 @@ func go_to_match() -> void:
 	if program.is_empty():
 		return
 	GameState.program = program.duplicate(true)
+	GameState.prepare_match()
 	get_tree().change_scene_to_file(MATCH_SCENE)
 
 

@@ -6,6 +6,8 @@
 | Fuente por defecto de Godot | Incluida en Godot | La que distribuye el motor | Textos del HUD (provisional) |
 
 | `art_source/characters/person_0..11.glb` → `assets/characters/rigged/` | Generados por el usuario con TRELLIS.2 (Microsoft, MIT) a partir de imágenes hechas con IA; esqueleto, pesos y animaciones hechos por código con Blender (GPL, como herramienta; el resultado no queda bajo GPL) | Modelos, texturas y animaciones generados con IA o por código | Personas del pabellón (12 modelos) |
+| `art_source/characters/person_12..15.glb` → `assets/characters/rigged/` | Árbitros generados por el usuario con TRELLIS.2 (Microsoft, MIT) (sample_13..16.glb, 2026-12-13); esqueleto y animaciones por código como los demás | Generados con IA | Los 4 árbitros del partido |
+| `assets/props/gamepad.glb` | Control generado por el usuario con TRELLIS.2 (sample_12.glb, 2026-12-13); aligerado de 35.5k a 4.2k triángulos y textura a 512 px con Blender por código | Generado con IA | Controles de los drivers |
 | `art_source/characters/student_blue_hoodie.glb` | Generado por el usuario con TRELLIS.2 | Generado con IA | Ya no se usa en el juego |
 
 Semilla de TRELLIS del personaje: no registrada (lo generó el usuario en la web del Space).

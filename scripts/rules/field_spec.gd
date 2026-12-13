@@ -78,6 +78,11 @@ static func observation_zone_center(alliance: Alliance) -> Vector3:
 	return mirror(center, alliance)
 
 
+## x de las barras de ascenso (baja y alta) de cada alianza: lado largo +X para la roja (APROX).
+static func rung_x(alliance: Alliance) -> float:
+	return mirror(Vector3(SUBMERSIBLE_ZONE.x * 0.5, 0, 0), alliance).x
+
+
 ## Barra de especímenes (chamber) de cada alianza: el lado del sumergible que da a su muro.
 static func chamber_z(alliance: Alliance) -> float:
 	return SUBMERSIBLE_ZONE.y * 0.5 if alliance == Alliance.RED else -SUBMERSIBLE_ZONE.y * 0.5

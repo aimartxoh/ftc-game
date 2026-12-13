@@ -290,7 +290,85 @@ def clip_wave(t, length):
     return pose
 
 
+def clip_wait(t, length):
+    """Driver during AUTO: hands empty (the controller is on the floor), watching the field."""
+    pose = {}
+    arms_down(pose, 2.0 * wave(t, length, 0.25))
+    breathe(pose, t, length / 2)
+    pose["head"] = [("X", 6.0), ("Z", 14.0 * wave(t, length, 0.1))]
+    pose["hips"] = [("Y", 1.5 * wave(t, length))]
+    return pose
+
+
+def drive_pose():
+    """clip_drive at t = 0: the pickup ends exactly here so it blends into "drive" without a jump."""
+    return clip_drive(0.0, 4.0)
+
+
+def wait_pose():
+    return clip_wait(0.0, 4.0)
+
+
+def squat_pose():
+    """Crouched with the hands on the floor in front of the toes (feet stay planted).
+
+    Thigh -70 and shin +120 (degrees about X) leave the foot 0.07 in front of the hips and
+    0.179 below them, so the hips go down 0.197 and back 0.07 (model height = 1.0).
+    """
+    pose = {}
+    sym(pose, "thigh", [("X", -70.0)])
+    sym(pose, "shin", [("X", 120.0)])
+    sym(pose, "foot", [("X", -50.0)])
+    pose["spine"] = [("X", 30.0)]
+    pose["chest"] = [("X", 18.0)]
+    # Arms straight down to the floor (they cancel the 48 degrees of trunk lean) and a bit forward.
+    sym(pose, "upper_arm", [("X", -62.0), ("Y", 6.0)])
+    sym(pose, "forearm", [("X", -12.0)])
+    pose["head"] = [("X", 8.0)]
+    pose["loc"] = (0.0, 0.07, -0.197)
+    return pose
+
+
+def blend_pose(a, b, w):
+    """Per-axis linear blend of two poses (missing rotations count as 0)."""
+    out = {}
+    for bone in set(a) | set(b):
+        if bone == "loc":
+            la, lb = a.get("loc", (0.0, 0.0, 0.0)), b.get("loc", (0.0, 0.0, 0.0))
+            out["loc"] = tuple(x + (y - x) * w for x, y in zip(la, lb))
+            continue
+        axes = {}
+        for axis, deg in a.get(bone, []):
+            axes.setdefault(axis, [0.0, 0.0])[0] += deg
+        for axis, deg in b.get(bone, []):
+            axes.setdefault(axis, [0.0, 0.0])[1] += deg
+        out[bone] = [(axis, v[0] + (v[1] - v[0]) * w) for axis, v in axes.items()]
+    return out
+
+
+def smooth(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+# Pickup timeline (seconds): crouch, hold while the hands close on the controller, stand up.
+PICKUP_DOWN = 0.7
+PICKUP_HOLD = 0.95
+PICKUP_LENGTH = 1.8
+
+
+def clip_pickup(t, length):
+    """Played once at "drivers, pick up your controllers": wait pose -> squat -> drive pose."""
+    if t < PICKUP_DOWN:
+        return blend_pose(wait_pose(), squat_pose(), smooth(t / PICKUP_DOWN))
+    if t < PICKUP_HOLD:
+        return squat_pose()
+    return blend_pose(squat_pose(), drive_pose(), smooth((t - PICKUP_HOLD) / (length - PICKUP_HOLD)))
+
+
 CLIPS = {
+    "wait": (clip_wait, 4.0),
+    "pickup": (clip_pickup, PICKUP_LENGTH),
     "idle": (clip_idle, 4.0),
     "drive": (clip_drive, 4.0),
     "clap": (clip_clap, 2.0),
@@ -303,6 +381,10 @@ CLIPS = {
     "ready": (clip_ready, 3.0),
     "wave": (clip_wave, 2.8),
 }
+
+
+# Clips that play once (not loops): their last frame is the end pose, not the first one again.
+ONE_SHOT = {"pickup"}
 
 
 def apply_pose(arm, pose):
@@ -329,7 +411,7 @@ def bake_clips(arm):
         arm.animation_data.action = action
         frames = int(round(seconds * FPS))
         for f in range(0, frames + 1, 2):
-            t = (f % frames) / FPS
+            t = (f if name in ONE_SHOT else f % frames) / FPS
             apply_pose(arm, func(t, seconds))
             for pb in arm.pose.bones:
                 pb.keyframe_insert("rotation_quaternion", frame=f + 1)

@@ -1,28 +1,45 @@
 extends Node3D
-## Match de prueba: un robot rojo controlado por el driver en el campo de ABISAL.
-## Construye todo por código, lleva el reloj y suma los puntos.
+## Un partido de ABISAL: 4 robots (2 por alianza), el del jugador y tres de la IA con el perfil
+## de su equipo. El jugador puede estar en la alianza roja o en la azul (lo decide el calendario
+## del torneo, ver GameState.match_setup). Construye todo por código, lleva el reloj, suma los
+## puntos, anota las faltas (FoulReferee) y al final muestra puntos, ganador y marcador real.
 
 const RED := FieldSpec.Alliance.RED
 const BLUE := FieldSpec.Alliance.BLUE
 ## Una muestra cuenta en la canasta cuando lleva este tiempo quieta dentro.
 const SETTLE_SECONDS := 0.5
-## Límite x del compañero rojo en el autónomo (nuestro robot sale en x = 0.6).
+## Límite (en la vista de su alianza) del compañero del jugador en el autónomo: nuestro robot
+## sale en x = 0.6 y el compañero solo trabaja en x < -0.35.
 const PARTNER_AUTO_LANE_X := -0.35
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
-## Segundos entre el zumbido final y el anuncio del ganador (el zumbido dura 3 s).
+## Segundos entre el zumbido final y el cierre del partido (el zumbido dura 3 s).
 const WINNER_DELAY := 3.2
+## Equipos de un match suelto (menú, pruebas): el jugador en la roja y la IA por defecto.
+const DEFAULT_TEAMS := {
+	RED: [{"number": "90417", "is_player": true}, {"number": "93105"}],
+	BLUE: [{"number": "95522"}, {"number": "97048"}],
+}
+## Dónde se cuelga cada robot de una alianza en su barra (z), para no estorbarse.
+const HANG_SLOTS := [-0.27, 0.27]
 
 var clock := MatchClock.new()
 var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
 var zones: Dictionary
-## Robot del jugador (rojo).
+## Robot del jugador.
 var robot: Robot
+## Alianza del jugador en este partido.
+var player_alliance := RED
+## robots[0] = el del jugador; luego su compañero y los dos rivales.
 var robots: Array[Robot] = []
+## ais[0] = el compañero del jugador.
 var ais: Array[RobotAI] = []
 ## Los human players de las dos alianzas (convierten muestras en clips y los cuelgan).
 var human_players := HumanPlayer.new()
+var referee := FoulReferee.new()
 var samples: Array[GameSample] = []
 var attract := false
+## Datos del partido (GameState.match_setup) o {} en un match suelto.
+var setup := {}
 
 var _hud: MatchHud
 var _post: PainterlyPost
@@ -31,15 +48,21 @@ var _program: AutoProgram
 var _venue: VenueBuilder
 var _cameras: MatchCameras
 var _audio: MatchAudio
-## Puntos de cada alianza en el frame anterior, para que el público festeje al subir.
+## Puntos de cada alianza en el frame anterior, para que su gente festeje al subir.
 var _last_totals := {RED: 0, BLUE: 0}
+var _controllers_called := false
+var _fouls_applied := false
 
 
 func _ready() -> void:
 	attract = GameState.attract_mode
+	setup = {} if attract else GameState.current_match
+	player_alliance = setup.get("player_alliance", RED)
 	RobotAI.claimed.clear()
 	RobotAI.basket_users.clear()
 	_venue = VenueBuilder.new()
+	_venue.teams = {RED: _numbers(RED), BLUE: _numbers(BLUE)}
+	_venue.player_number = "" if attract else _numbers(player_alliance)[0]
 	_venue.build(self)
 	zones = FieldBuilder.new().build(self)
 	_spawn_samples()
@@ -48,6 +71,7 @@ func _ready() -> void:
 		samples.append(FieldBuilder.preload_specimen(self, robot))
 	human_players.samples = samples
 	human_players.robots = robots
+	referee.robots = robots
 	_setup_cameras()
 	_post = PainterlyPost.new()
 	add_child(_post)
@@ -57,7 +81,9 @@ func _ready() -> void:
 	add_child(_audio)
 	_hud = MatchHud.new()
 	_hud.visible = not attract
+	_hud.match_title = _title()
 	add_child(_hud)
+	_hud.winner.winner_revealed.connect(_on_winner_revealed)
 	clock.phase_changed.connect(_on_phase_changed)
 	if attract:
 		_cameras.orbit = true
@@ -66,7 +92,7 @@ func _ready() -> void:
 	else:
 		if GameState.ready_to_compete():
 			_program = AutoProgram.new(robot, GameState.program)
-			# El compañero de alianza trabaja en la mitad izquierda durante el autónomo.
+			# El compañero de alianza trabaja en la otra mitad durante el autónomo.
 			ais[0].auto_lane_max_x = PARTNER_AUTO_LANE_X
 			_hud.auto_note = "AUTO_NOTE_PROGRAM"
 
@@ -75,6 +101,32 @@ func _exit_tree() -> void:
 	# Los registros compartidos de la IA no deben retener objetos de un match ya cerrado.
 	RobotAI.claimed.clear()
 	RobotAI.basket_users.clear()
+
+
+func _teams(alliance: FieldSpec.Alliance) -> Array:
+	var all: Dictionary = setup.get("teams", DEFAULT_TEAMS)
+	return all.get(alliance, DEFAULT_TEAMS[alliance])
+
+
+func _numbers(alliance: FieldSpec.Alliance) -> Array:
+	return _teams(alliance).map(func(team: Dictionary) -> String: return String(team["number"]))
+
+
+func _title() -> String:
+	if setup.is_empty():
+		return ""
+	var kind := String(setup["kind"])
+	var label: String
+	match kind:
+		"qual":
+			label = tr("MATCH_QUAL") % [int(setup["label"]), GameState.tournament().qual_count()]
+		"playoff":
+			label = tr("MATCH_PLAYOFF") % int(setup["label"])
+		_:
+			label = tr("MATCH_FINAL_SEMI") if int(setup["label"]) == 1 else tr("MATCH_FINAL")
+	var color := tr("HUD_RED") if player_alliance == RED else tr("HUD_BLUE")
+	var partner: Dictionary = _teams(player_alliance)[1]
+	return tr("MATCH_TITLE") % [label, color, String(partner["number"]), String(partner.get("name", ""))]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -107,12 +159,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cameras.look((event as InputEventMouseMotion).relative)
 
 
-## El match del evento ya terminó: se registra en la temporada (lugar, premio, pase)
-## y se vuelve a la pantalla de temporada. No se puede repetir el match.
+## El partido terminó: se registra en el torneo y se vuelve a la pantalla del evento.
 func finish_event() -> void:
-	var score: AllianceScore = scores[RED]
-	GameState.finish_event(score.total(), score.auto_points)
+	_apply_fouls()
+	GameState.finish_match(result())
 	get_tree().change_scene_to_file(SEASON_SCENE)
+
+
+## Resultado del partido para el torneo: con faltas ("*_score") y sin ellas ("*_points").
+func result() -> Dictionary:
+	var out := {}
+	for pair: Array in [["red", RED], ["blue", BLUE]]:
+		var score: AllianceScore = scores[pair[1]]
+		out[pair[0] + "_score"] = score.total()
+		out[pair[0] + "_points"] = score.match_points()
+		out[pair[0] + "_auto"] = score.auto_points
+		out[pair[0] + "_ascent"] = score.endgame_points()
+	out["player_alliance"] = player_alliance
+	out["fouls"] = referee.fouls.duplicate(true)
+	return out
 
 
 func _physics_process(delta: float) -> void:
@@ -123,18 +188,30 @@ func _physics_process(delta: float) -> void:
 	_drive_robot()
 	var ai_active := clock.phase == MatchClock.Phase.AUTO or clock.phase == MatchClock.Phase.TELEOP
 	for ai: RobotAI in ais:
-		if ai_active:
+		if ai_active and not ai.robot.hook.is_hanging():
 			ai.update(delta, clock)
 		else:
 			ai.robot.drive_input = Vector2.ZERO
 			ai.robot.turn_input = 0.0
 			ai.robot.lift_input = 0.0
 			ai.robot.extension_input = 0.0
+			ai.robot.hook.input = 0.0
 	if clock.phase != MatchClock.Phase.PRE_MATCH:
 		_score_baskets()
 	if clock.is_running():
-		human_players.update(get_physics_process_delta_time())
+		human_players.update(delta)
+		referee.update(delta, clock)
+	_call_controllers()
 	_cheer_on_points()
+
+
+## "Drivers, pick up your controllers": los drivers recogen el control del piso al oír la voz.
+func _call_controllers() -> void:
+	if _controllers_called or clock.phase != MatchClock.Phase.TRANSITION:
+		return
+	if clock.time_left <= MatchAudio.ANNOUNCE_AT:
+		_controllers_called = true
+		_venue.pick_up_controllers()
 
 
 func _process(_delta: float) -> void:
@@ -158,11 +235,13 @@ func _drive_robot() -> void:
 			robot.turn_input = Input.get_axis("turn_left", "turn_right")
 			robot.lift_input = Input.get_axis("lift_down", "lift_up")
 			robot.extension_input = Input.get_axis("retract_arm", "extend_arm")
+			robot.hook.input = Input.get_axis("hook_down", "hook_up")
 		_:
 			robot.drive_input = Vector2.ZERO
 			robot.turn_input = 0.0
 			robot.lift_input = 0.0
 			robot.extension_input = 0.0
+			robot.hook.input = 0.0
 
 
 ## WASD es relativo a la cámara activa: W aleja el robot de la cámara, D lo mueve a la derecha de la pantalla.
@@ -172,10 +251,9 @@ func _align_controls_to_camera() -> void:
 	robot.driver_right = forward.cross(Vector3.UP).normalized()
 
 
-## Autónomo provisional: ir a estacionarse en la zona de observación.
-## Lo reemplazará el programa que escriba el rol de programador.
+## Sin programa: estacionarse en la zona de observación.
 func _run_autonomous() -> void:
-	var target := FieldSpec.observation_zone_center(RED)
+	var target := FieldSpec.observation_zone_center(player_alliance)
 	var to_target := target - robot.global_position
 	to_target.y = 0.0
 	if to_target.length() < 0.03:
@@ -196,16 +274,15 @@ func _score_baskets() -> void:
 				(scores[zone.alliance] as AllianceScore).add(zone.event, in_auto)
 
 
-## Human player (IA): la muestra de su color que queda quieta en la zona de observación
-## se convierte en espécimen y queda colgada en la pared de esa zona, lista para que un robot
-## la tome. Si un robot le pega rápido con la garra, se cae al piso.
+## Human player (IA): la muestra de su color que queda en la zona de observación se convierte
+## en espécimen y queda colgada en la pared de esa zona. Ver HumanPlayer.
 func hang_on_wall(sample: GameSample, alliance: FieldSpec.Alliance, slot: int) -> void:
 	human_players.hang_on_wall(sample, alliance, slot)
 
 
 func _cheer_on_points() -> void:
 	for alliance: FieldSpec.Alliance in [RED, BLUE]:
-		var total := (scores[alliance] as AllianceScore).total()
+		var total := (scores[alliance] as AllianceScore).match_points()
 		if total > int(_last_totals[alliance]):
 			_venue.celebrate(alliance)
 		_last_totals[alliance] = total
@@ -221,20 +298,33 @@ func _on_phase_changed(new_phase: MatchClock.Phase) -> void:
 		_score_period_end(true)
 	elif new_phase == MatchClock.Phase.ENDED:
 		_score_period_end(false)
+		_apply_fouls()
 		if not attract:
 			# Como en el torneo: suena el zumbido final, se revisa el marcador y se anuncia.
 			get_tree().create_timer(WINNER_DELAY, false).timeout.connect(_announce_winner)
 
 
+## Las faltas de una alianza le dan puntos a la otra (una sola vez, al final del partido).
+func _apply_fouls() -> void:
+	if _fouls_applied:
+		return
+	_fouls_applied = true
+	for pair: Array in [[RED, BLUE], [BLUE, RED]]:
+		var minor := referee.count(pair[1], FoulReferee.Kind.MINOR)
+		var major := referee.count(pair[1], FoulReferee.Kind.MAJOR)
+		(scores[pair[0]] as AllianceScore).add_opponent_fouls(minor, major)
+
+
 func _announce_winner() -> void:
 	if clock.phase != MatchClock.Phase.ENDED:
 		return
-	var red: AllianceScore = scores[RED]
-	var blue: AllianceScore = scores[BLUE]
-	_hud.show_winner(red, blue)
+	_hud.show_winner(scores[RED], scores[BLUE])
+
+
+func _on_winner_revealed(winner: int) -> void:
 	_audio.play_cheer()
-	if red.total() != blue.total():
-		_venue.celebrate(RED if red.total() > blue.total() else BLUE)
+	if winner >= 0:
+		_venue.celebrate(winner as FieldSpec.Alliance)
 
 
 ## Simplificación: las muestras en la zona de red y la posición del robot se
@@ -252,7 +342,11 @@ func _score_period_end(in_auto: bool) -> void:
 		var rung: ScoringZone = zones["low_rungs"][each.alliance]
 		var observation: ScoringZone = zones["observation"][each.alliance]
 		var score: AllianceScore = scores[each.alliance]
-		if rung.overlaps_area(each.lift_tip):
+		if not in_auto and referee.awarded_ascent.has(each):
+			score.add("ascent_3", in_auto)  # G427: el rival lo tocó en su zona de ascenso
+		elif each.hook.hung_level >= 2:
+			score.add("ascent_%d" % each.hook.hung_level, in_auto)
+		elif rung.overlaps_area(each.lift_tip) or each.hook.touches_low_rung():
 			score.add("ascent_1", in_auto)
 		elif observation.contains(each):
 			score.add("park", in_auto)
@@ -262,36 +356,50 @@ func _spawn_samples() -> void:
 	samples = FieldBuilder.spawn_samples(self)
 
 
-## El jugador maneja el robot rojo 1; los otros tres (compañero rojo y dos azules) son de la IA.
-## Números de equipo ficticios.
+## Robots: el lugar 0 de cada alianza sale del lado de su zona de observación (x = 0.6 en su
+## vista) y el 1 del lado de su canasta. El jugador siempre es el lugar 0 de su alianza.
 func _spawn_robots() -> void:
 	var start_z := FieldSpec.HALF - FieldSpec.ROBOT_START_CUBE * 0.5 - 0.02
-	var setups := [
-		["RedRobot", RED, Vector3(0.6, 0, start_z), GameState.team_number],
-		["RedPartner", RED, Vector3(-0.6, 0, start_z), "93105"],
-		["BlueRobot1", BLUE, Vector3(-0.6, 0, -start_z), "95522"],
-		["BlueRobot2", BLUE, Vector3(0.6, 0, -start_z), "97048"],
-	]
-	for setup: Array in setups:
-		var alliance: FieldSpec.Alliance = setup[1]
-		var each := Robot.new()
-		each.name = setup[0]
-		each.alliance = alliance
-		each.team_number = setup[3]
-		if setup[0] == "RedRobot":
-			each.stats = GameState.robot_stats()
-		each.position = setup[2]
-		each.rotation.y = 0.0 if alliance == RED else PI
-		each.driver_forward = Vector3.FORWARD if alliance == RED else Vector3.BACK
-		each.driver_right = Vector3.RIGHT if alliance == RED else Vector3.LEFT
-		add_child(each)
-		each.specimen_hung.connect(_on_specimen_hung.bind(alliance))
-		robots.append(each)
+	var spawned := {}
+	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		var list := _teams(alliance)
+		for slot in list.size():
+			var team: Dictionary = list[slot]
+			var each := Robot.new()
+			each.name = "%s%d" % ["Red" if alliance == RED else "Blue", slot + 1]
+			each.alliance = alliance
+			each.team_number = String(team["number"])
+			var player_slot := bool(team.get("is_player", false)) and not attract
+			if player_slot:
+				each.stats = GameState.robot_stats()
+			each.position = FieldSpec.mirror(Vector3(0.6 if slot == 0 else -0.6, 0, start_z), alliance)
+			each.rotation.y = 0.0 if alliance == RED else PI
+			each.driver_forward = Vector3.FORWARD if alliance == RED else Vector3.BACK
+			each.driver_right = Vector3.RIGHT if alliance == RED else Vector3.LEFT
+			add_child(each)
+			each.specimen_hung.connect(_on_specimen_hung.bind(alliance))
+			spawned[each] = [team, slot, player_slot]
+	# Orden: jugador, su compañero, luego los rivales.
+	for alliance: FieldSpec.Alliance in [player_alliance, BLUE if player_alliance == RED else RED]:
+		for each: Robot in spawned:
+			if each.alliance == alliance and spawned[each][2]:
+				robots.append(each)
+		for each: Robot in spawned:
+			if each.alliance == alliance and not spawned[each][2]:
+				robots.append(each)
 	robot = robots[0]
-	var first := 0 if attract else 1
-	for i in range(first, robots.size()):
-		var each := robots[i]
-		ais.append(RobotAI.new(each, samples, _high_basket(each.alliance), FieldSpec.observation_zone_center(each.alliance)))
+	for each: Robot in robots:
+		if each == robot and not attract:
+			continue
+		var info: Array = spawned[each]
+		var ai := RobotAI.new(each, samples, _high_basket(each.alliance), FieldSpec.observation_zone_center(each.alliance))
+		var team: Dictionary = info[0]
+		if team.has("ai"):
+			ai.configure(team["ai"], HANG_SLOTS[int(info[1])], hash([team["number"], setup.get("label", 0)]))
+		for other: Robot in robots:
+			if other.alliance != each.alliance:
+				ai.opponents.append(other)
+		ais.append(ai)
 
 
 func _high_basket(alliance: FieldSpec.Alliance) -> ScoringZone:

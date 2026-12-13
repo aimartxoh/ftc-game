@@ -17,9 +17,6 @@ const CLOTHES_GREEN_FROM_NAVY := {
 const CLOTHES_RED_FROM_YELLOW := {
 	"hue_min": 0.1, "hue_max": 0.17, "sat_min": 0.6, "target_hue": 0.0, "value_scale": 0.85,
 }
-const CLOTHES_REFEREE := {
-	"hue_min": 0.55, "hue_max": 0.75, "sat_min": 0.3, "target_hue": 0.0, "sat_scale": 0.0, "value_scale": 0.45,
-}
 
 const HALL_HALF_X := 7.0
 const HALL_BACK_Z := -5.0
@@ -30,6 +27,11 @@ const HALL_HEIGHT := 7.0
 var people: Array[Person] = []
 ## El driver que maneja nuestro robot: la cámara del driver va en sus ojos y él se oculta.
 var player_driver: Person
+## Equipos de cada alianza: {Alliance: [número, número]} y el número del jugador.
+var teams := {
+	FieldSpec.Alliance.RED: ["90417", "93105"], FieldSpec.Alliance.BLUE: ["95522", "97048"],
+}
+var player_number := "90417"
 var _root: Node3D
 
 
@@ -136,42 +138,72 @@ func _build_event_dressing() -> void:
 	_box(Vector3(FieldSpec.FIELD_SIZE, 0.004, 0.05), Vector3(0, -0.018, -tape_z), blue)
 
 
-## Personas del pabellón: 12 modelos de TRELLIS con huesos y clips (tools/rig_people.py).
-## Reparto (2026-12-12): cada alianza tiene 2 equipos (2 drivers + coach) y un human player;
-## 2 árbitros junto al campo. Equipos y nombres ficticios.
+## Personas del pabellón: modelos de TRELLIS con huesos y clips (tools/rig_people.py).
+## Cada alianza tiene 2 equipos (2 drivers + coach) y un human player; 4 árbitros (modelos 12-15
+## del usuario) alrededor del campo. Equipos ficticios: `teams` = {RED: [número, número], BLUE: [...]}.
+## Nuestro equipo usa siempre los mismos modelos (2, 1 y el coach 5) con la sudadera azul marino.
+## Los drivers empiezan con el control en el piso (autónomo) y lo recogen con pick_up_controllers().
 func _build_people() -> void:
 	var near := FieldSpec.HALF + 0.55
 	var seed_value := 0
-	# Alianza roja (+Z), mirando al campo (-Z). 90417 = nuestro equipo (sudadera azul marino original).
-	# [ropa de drivers, modelos de drivers, ropa del coach, modelo del coach, x del equipo]
-	var red_teams := [
-		[CLOTHES_ORIGINAL, [2, 1], CLOTHES_ORIGINAL, 5, -0.75],  # 90417: coach adulto
-		[CLOTHES_RED_FROM_YELLOW, [10, 9], CLOTHES_MAROON, 4, 0.75],  # 93105: rojo
-	]
-	var blue_teams := [
-		[CLOTHES_ORIGINAL, [6, 8], CLOTHES_ORIGINAL, 11, 0.75],  # 95522: playera amarilla
-		[CLOTHES_GREEN_FROM_NAVY, [0, 3], CLOTHES_GREEN_FROM_NAVY, 1, -0.75],  # 97048: verde
-	]
-	for alliance_teams: Array in [[red_teams, 1.0], [blue_teams, -1.0]]:
-		var side: float = alliance_teams[1]
+	var used: Array[int] = []
+	for alliance: FieldSpec.Alliance in [FieldSpec.Alliance.RED, FieldSpec.Alliance.BLUE]:
+		var side := 1.0 if alliance == FieldSpec.Alliance.RED else -1.0
 		var yaw := PI if side > 0.0 else 0.0
-		for team: Array in alliance_teams[0]:
-			var x: float = team[4] * side
+		var numbers: Array = teams.get(alliance, [])
+		for slot in numbers.size():
+			var number := String(numbers[slot])
+			var look := _team_look(number, used)
+			# Slot 0 de cada alianza = el robot que sale del lado de la zona de observación.
+			var x := -0.75 * side if slot == 0 else 0.75 * side
 			for i in 2:
 				var pos := Vector3(x + (i - 0.5) * 0.45 * side, 0, near * side)
-				_add(team[1][i], Person.Role.DRIVER, team[0], pos, yaw, seed_value)
-				if player_driver == null and side > 0.0 and i == 1:
+				_add(look["drivers"][i], Person.Role.DRIVER_WAITING, look["clothes"], pos, yaw, seed_value)
+				if number == player_number and i == 1:
 					player_driver = people[-1]
 				seed_value += 1
-			_add(team[3], Person.Role.COACH, team[2], Vector3(x, 0, (near + 0.55) * side), yaw, seed_value)
+			_add(look["coach"], Person.Role.COACH, look["coach_clothes"], Vector3(x, 0, (near + 0.55) * side), yaw, seed_value)
 			seed_value += 1
 	# Human players junto a su zona de observación (roja en +X,+Z; azul en -X,-Z).
 	_add(3, Person.Role.HUMAN_PLAYER, CLOTHES_ORIGINAL, Vector3(1.75, 0, near + 0.1), PI - 0.4, 40)
 	_add(7, Person.Role.HUMAN_PLAYER, CLOTHES_ORIGINAL, Vector3(-1.75, 0, -near - 0.1), -0.4, 41)
-	# Árbitros con camisa oscura, en el lado del fondo mirando al campo.
-	var ref_x := -(FieldSpec.HALF + 0.45)
-	_add(5, Person.Role.REFEREE, CLOTHES_REFEREE, Vector3(ref_x, 0, 1.3), PI * 0.5, 50)
-	_add(4, Person.Role.REFEREE, CLOTHES_REFEREE, Vector3(ref_x, 0, -1.3), PI * 0.5, 51)
+	# Árbitros: dos en el lado del fondo, uno en el lado del público y el árbitro principal
+	# en la esquina de la mesa de puntuación.
+	var ref_x := FieldSpec.HALF + 0.45
+	_add(12, Person.Role.REFEREE, CLOTHES_ORIGINAL, Vector3(-ref_x, 0, 1.1), PI * 0.5, 50)
+	_add(13, Person.Role.REFEREE, CLOTHES_ORIGINAL, Vector3(-ref_x, 0, -1.1), PI * 0.5, 51)
+	_add(14, Person.Role.REFEREE, CLOTHES_ORIGINAL, Vector3(ref_x, 0, -0.6), -PI * 0.5, 52)
+	_add(15, Person.Role.REFEREE, CLOTHES_ORIGINAL, Vector3(-ref_x - 0.5, 0, 0.0), PI * 0.5, 53)
+
+
+## Modelos y ropa de un equipo. El nuestro es fijo; los demás salen de su número (siempre se
+## ven igual) sin repetir modelos en el mismo match.
+func _team_look(number: String, used: Array[int]) -> Dictionary:
+	if number == player_number:
+		used.append_array([2, 1, 5])
+		return {"drivers": [2, 1], "coach": 5, "clothes": CLOTHES_ORIGINAL, "coach_clothes": CLOTHES_ORIGINAL}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(number)
+	var pool: Array[int] = []
+	for model in [0, 4, 6, 8, 9, 10, 11, 2, 1, 5]:
+		if not used.has(model):
+			pool.append(model)
+	var picks: Array[int] = []
+	for i in 3:
+		var model: int = pool.pop_at(rng.randi_range(0, pool.size() - 1)) if not pool.is_empty() else rng.randi_range(0, 11)
+		picks.append(model)
+		used.append(model)
+	var palette := [CLOTHES_ORIGINAL, CLOTHES_MAROON, CLOTHES_GREEN_FROM_NAVY, CLOTHES_RED_FROM_YELLOW]
+	var clothes: Dictionary = palette[rng.randi_range(0, palette.size() - 1)]
+	return {"drivers": [picks[0], picks[1]], "coach": picks[2], "clothes": clothes, "coach_clothes": clothes}
+
+
+## "Drivers, pick up your controllers": cada driver se agacha por su control, no todos a la vez.
+func pick_up_controllers() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for person: Person in people:
+		person.pick_up_controller(rng.randf_range(0.0, 0.7))
 
 
 ## Festejo cuando una alianza mete puntos: su drive team y su human player.

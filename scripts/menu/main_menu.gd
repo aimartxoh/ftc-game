@@ -5,6 +5,7 @@ extends Node
 
 const MATCH_SCENE := "res://scenes/match/match.tscn"
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
+const SETTINGS_SCENE := "res://scenes/menu/controls_settings.tscn"
 const GOLD := Color(1.0, 0.82, 0.5)
 
 var start_button: Button
@@ -72,7 +73,18 @@ func _build_ui() -> void:
 	start_button.add_theme_font_size_override("font_size", 26)
 	start_button.add_theme_color_override("font_color", GOLD)
 	start_button.pressed.connect(start_competition)
-	center.add_child(start_button)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 16)
+	center.add_child(buttons)
+	buttons.add_child(start_button)
+	var settings := Button.new()
+	settings.text = "MENU_SETTINGS"
+	settings.custom_minimum_size = Vector2(240, 56)
+	settings.add_theme_font_size_override("font_size", 22)
+	settings.pressed.connect(func() -> void:
+		GameState.attract_mode = false
+		get_tree().change_scene_to_file(SETTINGS_SCENE))
+	buttons.add_child(settings)
 	start_button.call_deferred("grab_focus")
 
 	column.add_child(_label("MENU_FOOTER", 16, Color(1, 1, 1, 0.7), 4))

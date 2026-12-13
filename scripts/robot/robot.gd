@@ -8,6 +8,8 @@ extends RigidBody3D
 
 ## Se colgó un espécimen: "high_chamber" o "low_chamber".
 signal specimen_hung(level: String)
+## Se colgó de una barra de ascenso con el gancho trasero (2 o 3).
+signal hung(level: int)
 
 const CHASSIS_SIZE := Vector3(0.42, 0.12, 0.42)
 const CLAW_BASE_HEIGHT := 0.10
@@ -52,6 +54,8 @@ var driver_right := Vector3.RIGHT
 ## Número de equipo en las placas (ficticio).
 var team_number := "00000"
 var visual: RobotVisual
+## Gancho trasero para ascender (ver RobotHook).
+var hook := RobotHook.new(self)
 var lift_tip: Area3D
 var _intake_area: Area3D
 ## Altura de la garra en el frame anterior: para saber si bajó y cruzó una barra.
@@ -84,6 +88,8 @@ func _build_body() -> void:
 
 	visual = RobotVisual.new()
 	visual.build(self, alliance, team_number, stats.intake_reach)
+	var kit := visual.materials()
+	hook.build_visual(kit[0], kit[1])
 
 	_intake_area = Area3D.new()
 	_intake_area.collision_layer = 0
@@ -268,6 +274,9 @@ func _specimen_stops_at_bar(planar: Vector2, claw: Vector3) -> Vector2:
 
 
 func _physics_process(delta: float) -> void:
+	hook.update(delta)
+	if hook.is_hanging():
+		return
 	var next_extension := clampf(
 		extension + extension_input * stats.extension_speed * delta, 0.0, stats.extension_max
 	)
@@ -356,6 +365,9 @@ func _wall_specimen_at_claw() -> GameSample:
 
 ## Ayuda para el HUD: qué falta para colgar o tomar un espécimen ("" si nada que decir).
 func hint_key() -> String:
+	var hook_hint := hook.hint_key()
+	if not hook_hint.is_empty():
+		return hook_hint
 	if held_sample and held_sample.is_specimen:
 		return _hang_hint(claw_position())
 	if held_sample == null:

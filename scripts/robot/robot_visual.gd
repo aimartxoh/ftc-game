@@ -93,6 +93,11 @@ func build(robot: Node3D, alliance: FieldSpec.Alliance, number: String, reach: f
 		_box(claw, Vector3(0.012, 0.05, 0.06), Vector3(sx * 0.055, 0.0, 0.0), _mat(Color(0.12, 0.12, 0.13), 0.65, 0.0))
 
 
+## Materiales del kit (aluminio y plástico negro) para piezas que arman otros componentes.
+func materials() -> Array[Material]:
+	return [_aluminum, _dark]
+
+
 ## Coloca las etapas del elevador según la altura de la garra. La garra sube primero por la
 ## última etapa; cuando llega arriba, las dos etapas salen en cascada (la 2 recorre la mitad).
 ## Con las tres piezas del mismo largo, siempre quedan encimadas al menos 8 cm.
