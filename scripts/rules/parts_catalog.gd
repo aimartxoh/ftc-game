@@ -1,0 +1,316 @@
+class_name PartsCatalog
+extends RefCounted
+## Piezas de mejora del robot y sus reglas (módulo de ingeniería, pedido del usuario 2026-12-13).
+## Todos empiezan con el chasis base: marco de aluminio, Control Hub, batería y ruedas de tracción
+## con 2 motores (chasis tipo tanque, no se mueve de lado). Lo demás se compra.
+##
+## Reglas reales del Competition Manual de INTO THE DEEP que se revisan al montar cada pieza:
+## - R101: en la configuración inicial el robot cabe en un cubo de 18 in (45.72 cm).
+## - R104: extendido, cabe en un rectángulo de 20 × 42 in (50.8 × 106.7 cm); la altura no tiene límite.
+## - R503: máximo 8 motores y 12 servos. El Control Hub tiene 4 puertos de motor y 6 de servo;
+##   el hub de expansión suma otros 4 y 6 (así es el hardware real del kit).
+## Precios en dólares, APROX, inspirados en piezas de kit reales (sin marcas). La mecánica de
+## compatibilidad (lados, gancho contra elevador) es nuestra.
+
+const INCH := 0.0254
+const CUBE := 18.0 * INCH
+const EXPANDED := Vector2(20.0 * INCH, 42.0 * INCH)
+const MAX_MOTORS := 8
+const MAX_SERVOS := 12
+const HUB_MOTORS := 4
+const HUB_SERVOS := 6
+## Chasis base: largo (eje del robot) y ancho con ruedas; alto con la electrónica.
+const BASE_LENGTH := 0.42
+const BASE_WIDTH := 0.43
+const BASE_HEIGHT := 0.15
+const BASE_MASS := 7.0
+const START_MONEY := 2000
+## Elevador: largo de cada pieza y cuánto se enciman (ver RobotVisual).
+const STAGE_LENGTH := 0.38
+const STAGE_OVERLAP := 0.065
+const SLIDE_BOTTOM := 0.075
+## La garra trabaja a 32 cm del centro y su punta 5 cm más allá (ver Robot).
+const CLAW_REACH := 0.32
+
+## Categorías en el orden del catálogo.
+const CATEGORIES := [
+	["mobility", ["drive", "gearbox"]],
+	["lifting", ["lift", "slide"]],
+	["grabbing", ["claw"]],
+	["ascent", ["hook"]],
+	["control", ["odometry", "camera", "electronics"]],
+	["structure", ["bumper", "ballast"]],
+]
+
+## Lugares del chasis donde se monta una pieza. `side`: -1 adelante, 1 atrás, 0 centro.
+## `pos`: punto del marcador en el visor (coordenadas del robot, adelante = -Z).
+const SOCKETS := {
+	"drive": {"cats": ["drive"], "side": 0, "pos": Vector3(0.24, 0.05, 0.15)},
+	"gearbox": {"cats": ["gearbox"], "side": 0, "pos": Vector3(-0.11, 0.09, 0.15)},
+	"electronics": {"cats": ["electronics"], "side": 0, "pos": Vector3(0.07, 0.16, 0.08)},
+	"bottom": {"cats": ["odometry"], "side": 0, "pos": Vector3(0.0, 0.02, 0.0)},
+	"top": {"cats": ["camera", "ballast"], "side": 0, "pos": Vector3(-0.08, 0.2, 0.02)},
+	"left": {"cats": ["bumper"], "side": 0, "pos": Vector3(-0.23, 0.08, 0.0)},
+	"right": {"cats": ["bumper"], "side": 0, "pos": Vector3(0.23, 0.08, -0.05)},
+	"front_lift": {"cats": ["lift"], "side": -1, "pos": Vector3(0.0, 0.42, -0.2)},
+	"front_slide": {"cats": ["slide"], "side": -1, "pos": Vector3(0.05, 0.16, -0.26)},
+	"front_claw": {"cats": ["claw"], "side": -1, "pos": Vector3(0.0, 0.12, -0.36)},
+	"front_hook": {"cats": ["hook"], "side": -1, "pos": Vector3(0.0, 0.28, -0.24)},
+	"back_lift": {"cats": ["lift"], "side": 1, "pos": Vector3(0.0, 0.42, 0.2)},
+	"back_slide": {"cats": ["slide"], "side": 1, "pos": Vector3(0.05, 0.16, 0.26)},
+	"back_claw": {"cats": ["claw"], "side": 1, "pos": Vector3(0.0, 0.12, 0.36)},
+	"back_hook": {"cats": ["hook"], "side": 1, "pos": Vector3(0.0, 0.28, 0.24)},
+}
+
+## Piezas. `protrude`: cuánto sobresale del chasis plegada (configuración inicial, en su lado);
+## `height`: altura plegada; `fx`: efecto en el robot.
+const PARTS := {
+	"drive_traction": {"cat": "drive", "price": 90, "mass": 1.0, "motors": 2, "servos": 0,
+		"fx": {"speed": 1.05, "turn": 2.6, "accel": 4.6, "strafe": false}},
+	"drive_mecanum": {"cat": "drive", "price": 280, "mass": 1.6, "motors": 4, "servos": 0,
+		"fx": {"speed": 1.3, "turn": 3.2, "accel": 5.0, "strafe": true}},
+	"gear_speed": {"cat": "gearbox", "price": 120, "mass": 0.2, "motors": 0, "servos": 0,
+		"fx": {"speed_mul": 1.08, "accel_mul": 1.0}},
+	"gear_torque": {"cat": "gearbox", "price": 120, "mass": 0.2, "motors": 0, "servos": 0,
+		"fx": {"speed_mul": 0.92, "accel_mul": 1.25}},
+	"lift_2": {"cat": "lift", "price": 190, "mass": 0.7, "motors": 1, "servos": 0,
+		"height": 0.455, "fx": {"stages": 2, "lift_speed": 0.8}},
+	"lift_3": {"cat": "lift", "price": 330, "mass": 0.95, "motors": 1, "servos": 0,
+		"height": 0.455, "fx": {"stages": 3, "lift_speed": 0.85}},
+	"lift_4": {"cat": "lift", "price": 520, "mass": 1.4, "motors": 2, "servos": 0,
+		"height": 0.455, "fx": {"stages": 4, "lift_speed": 0.9}},
+	"slide_15": {"cat": "slide", "price": 120, "mass": 0.3, "motors": 0, "servos": 1, "protrude": 0.005,
+		"fx": {"ext": 0.15, "ext_speed": 0.5}},
+	"slide_30": {"cat": "slide", "price": 240, "mass": 0.5, "motors": 1, "servos": 0, "protrude": 0.005,
+		"fx": {"ext": 0.30, "ext_speed": 0.8}},
+	"slide_45": {"cat": "slide", "price": 380, "mass": 0.7, "motors": 1, "servos": 0, "protrude": 0.008,
+		"fx": {"ext": 0.45, "ext_speed": 1.0}},
+	"claw_basic": {"cat": "claw", "price": 70, "mass": 0.15, "motors": 0, "servos": 1, "protrude": 0.008,
+		"fx": {"intake": Vector3(0.20, 0.3, 0.17)}},
+	"claw_wrist": {"cat": "claw", "price": 160, "mass": 0.25, "motors": 0, "servos": 2, "protrude": 0.012,
+		"fx": {"intake": Vector3(0.26, 0.3, 0.22)}},
+	"claw_roller": {"cat": "claw", "price": 290, "mass": 0.45, "motors": 0, "servos": 2, "protrude": 0.025,
+		"fx": {"intake": Vector3(0.34, 0.3, 0.28)}},
+	"hook_l2": {"cat": "hook", "price": 120, "mass": 0.3, "motors": 0, "servos": 1, "protrude": 0.01,
+		"height": 0.32, "fx": {"hook_ext": 0.45}},
+	"hook_l3": {"cat": "hook", "price": 340, "mass": 0.6, "motors": 1, "servos": 0, "protrude": 0.02,
+		"height": 0.32, "fx": {"hook_ext": 0.85}},
+	"odometry_pods": {"cat": "odometry", "price": 240, "mass": 0.3, "motors": 0, "servos": 0,
+		"fx": {"precision": 0.99}},
+	"camera": {"cat": "camera", "price": 110, "mass": 0.15, "motors": 0, "servos": 0, "height": 0.40,
+		"fx": {"precision_add": 0.03}},
+	"expansion_hub": {"cat": "electronics", "price": 275, "mass": 0.25, "motors": 0, "servos": 0,
+		"fx": {"motor_ports": 4, "servo_ports": 6}},
+	"bumper": {"cat": "bumper", "price": 35, "mass": 0.35, "motors": 0, "servos": 0, "protrude": 0.012, "fx": {}},
+	"ballast": {"cat": "ballast", "price": 30, "mass": 1.5, "motors": 0, "servos": 0, "height": 0.18, "fx": {}},
+}
+
+## Robot de inicio de temporada y robot competitivo completo (para pruebas y para la IA de nivel élite).
+const BASE_BUILD := {"drive": "drive_traction"}
+const COMPETITIVE_BUILD := {
+	"drive": "drive_mecanum", "gearbox": "gear_speed", "electronics": "expansion_hub",
+	"bottom": "odometry_pods", "front_lift": "lift_4", "front_slide": "slide_30",
+	"front_claw": "claw_wrist", "back_hook": "hook_l3",
+}
+
+
+static func part(id: String) -> Dictionary:
+	return PARTS.get(id, {})
+
+
+static func category_of(id: String) -> String:
+	return String(part(id).get("cat", ""))
+
+
+## Altura máxima del elevador (sobre la posición baja de la garra) con `stages` piezas.
+static func lift_max(stages: int) -> float:
+	if stages <= 0:
+		return 0.0
+	var top := SLIDE_BOTTOM + STAGE_LENGTH + (stages - 1) * (STAGE_LENGTH - STAGE_OVERLAP)
+	return top - RobotVisual.CLAW_TOP - Robot.CLAW_BASE_HEIGHT
+
+
+## Lado (-1 adelante, 1 atrás) del brazo con la garra: lo define la garra, el elevador o la
+## corredera, el primero que esté montado. 0 = sin brazo.
+static func arm_side(build: Dictionary) -> int:
+	for kind: String in ["claw", "lift", "slide"]:
+		for side: String in ["front", "back"]:
+			if build.has("%s_%s" % [side, kind]):
+				return -1 if side == "front" else 1
+	return 0
+
+
+static func hook_side(build: Dictionary) -> int:
+	if build.has("front_hook"):
+		return -1
+	return 1 if build.has("back_hook") else 0
+
+
+## Estadísticas del robot armado con `build` ({socket: id}).
+static func stats_for(build: Dictionary) -> RobotStats:
+	var stats := RobotStats.new()
+	var mass := BASE_MASS
+	for socket: String in build:
+		mass += float(part(build[socket]).get("mass", 0.0))
+	var drive: Dictionary = part(build.get("drive", "")).get("fx", {})
+	var gear: Dictionary = part(build.get("gearbox", "")).get("fx", {})
+	stats.max_speed = float(drive.get("speed", 0.0)) * float(gear.get("speed_mul", 1.0))
+	stats.turn_speed = float(drive.get("turn", 0.0))
+	# Más peso, menos aceleración (APROX: 12 kg = la referencia).
+	var weight := clampf(12.0 / mass, 0.85, 1.25)
+	stats.acceleration = float(drive.get("accel", 0.0)) * float(gear.get("accel_mul", 1.0)) * weight
+	stats.can_strafe = bool(drive.get("strafe", false))
+	stats.mass = mass
+	stats.auto_precision = 0.99 if build.has("bottom") else 0.93
+	if build.get("top", "") == "camera":
+		stats.auto_precision = minf(0.995, stats.auto_precision + 0.03)
+	var side := arm_side(build)
+	stats.claw_side = -1 if side == 0 else side
+	var prefix := "front_" if stats.claw_side < 0 else "back_"
+	var lift: Dictionary = part(build.get(prefix + "lift", "")).get("fx", {})
+	stats.lift_stages = int(lift.get("stages", 0))
+	stats.lift_max_height = lift_max(stats.lift_stages)
+	stats.lift_speed = float(lift.get("lift_speed", 0.0))
+	stats.stage_length = STAGE_LENGTH
+	var slide: Dictionary = part(build.get(prefix + "slide", "")).get("fx", {})
+	stats.extension_max = float(slide.get("ext", 0.0))
+	stats.extension_speed = float(slide.get("ext_speed", 0.0))
+	var claw_id: String = build.get(prefix + "claw", "")
+	stats.has_claw = not claw_id.is_empty()
+	if stats.has_claw:
+		stats.intake_size = part(claw_id)["fx"]["intake"]
+	stats.hook_side = hook_side(build)
+	stats.hook_max_extension = 0.0
+	if stats.hook_side != 0:
+		var hook_id: String = build["front_hook" if stats.hook_side < 0 else "back_hook"]
+		stats.hook_max_extension = float(part(hook_id)["fx"]["hook_ext"])
+	stats.parts = build.duplicate()
+	return stats
+
+
+## Inspección del robot: medidas plegado y extendido, puertos de motor y servo.
+static func inspect(build: Dictionary) -> Dictionary:
+	var front := 0.0
+	var back := 0.0
+	var width := BASE_WIDTH
+	var height := BASE_HEIGHT
+	var motors := 0
+	var servos := 0
+	var motor_ports := HUB_MOTORS
+	var servo_ports := HUB_SERVOS
+	for socket: String in build:
+		var p := part(build[socket])
+		var protrude := float(p.get("protrude", 0.0))
+		match int(SOCKETS[socket]["side"]):
+			-1:
+				front += protrude
+			1:
+				back += protrude
+			_:
+				width += protrude
+		height = maxf(height, float(p.get("height", 0.0)))
+		motors += int(p.get("motors", 0))
+		servos += int(p.get("servos", 0))
+		motor_ports += int(p.get("fx", {}).get("motor_ports", 0))
+		servo_ports += int(p.get("fx", {}).get("servo_ports", 0))
+	var stats := stats_for(build)
+	# Extendido: la garra trabaja más allá del chasis y la corredera sale toda.
+	var arm := 0.0
+	if stats.has_claw or stats.extension_max > 0.0:
+		arm = maxf(0.0, CLAW_REACH + 0.05 - BASE_LENGTH * 0.5) + stats.extension_max
+	var length := BASE_LENGTH + front + back
+	var expanded_length := BASE_LENGTH + maxf(arm, front if stats.claw_side < 0 else back) + (
+		back if stats.claw_side < 0 else front)
+	return {
+		"cube": Vector3(width, height, length),
+		"cube_ok": width <= CUBE + 0.0001 and height <= CUBE + 0.0001 and length <= CUBE + 0.0001,
+		"expanded": Vector2(width, expanded_length),
+		"expanded_ok": width <= EXPANDED.x and expanded_length <= EXPANDED.y,
+		"motors": motors, "motor_ports": motor_ports, "servos": servos, "servo_ports": servo_ports,
+	}
+
+
+## Por qué no se puede montar `id` en `socket` (clave de texto) o "" si se puede. `build` es el
+## robot actual; si el lugar está ocupado, la pieza nueva reemplaza a la anterior.
+static func check_install(build: Dictionary, socket: String, id: String) -> String:
+	var p := part(id)
+	if p.is_empty() or not SOCKETS.has(socket):
+		return "RULE_UNKNOWN"
+	if not SOCKETS[socket]["cats"].has(p["cat"]):
+		return "RULE_WRONG_PLACE"
+	var after := build.duplicate()
+	after[socket] = id
+	return _check_build(after, socket)
+
+
+## Por qué no se puede quitar lo que hay en `socket`, o "".
+static func check_remove(build: Dictionary, socket: String) -> String:
+	if socket == "drive":
+		return "RULE_NEED_DRIVE"
+	var after := build.duplicate()
+	after.erase(socket)
+	return _check_build(after, "")
+
+
+static func _check_build(build: Dictionary, changed: String) -> String:
+	var side := int(SOCKETS[changed]["side"]) if not changed.is_empty() else 0
+	if side != 0:
+		var other := "back_" if side < 0 else "front_"
+		var cat := category_of(build[changed])
+		if cat in ["lift", "slide", "claw"]:
+			for kind: String in ["lift", "slide", "claw"]:
+				if build.has(other + kind):
+					return "RULE_ARM_ONE_SIDE"
+			if cat == "lift" and build.has(changed.replace("lift", "hook")):
+				return "RULE_HOOK_VS_LIFT"
+		if cat == "hook":
+			if build.has(other + "hook"):
+				return "RULE_ONE_HOOK"
+			if build.has(changed.replace("hook", "lift")):
+				return "RULE_HOOK_VS_LIFT"
+	var report := inspect(build)
+	if report["motors"] > MAX_MOTORS or report["servos"] > MAX_SERVOS:
+		return "RULE_R503"
+	if report["motors"] > report["motor_ports"]:
+		return "RULE_MOTOR_PORTS"
+	if report["servos"] > report["servo_ports"]:
+		return "RULE_SERVO_PORTS"
+	if not report["cube_ok"]:
+		return "RULE_R101"
+	if not report["expanded_ok"]:
+		return "RULE_R104"
+	return ""
+
+
+## Resumen corto de lo que hace una pieza (para la tarjeta del catálogo).
+static func effect_text(id: String, translate: Callable) -> String:
+	var p := part(id)
+	var fx: Dictionary = p["fx"]
+	var bits: Array[String] = []
+	match String(p["cat"]):
+		"drive":
+			bits.append(translate.call("FX_SPEED") % fx["speed"])
+			if fx["strafe"]:
+				bits.append(translate.call("FX_STRAFE"))
+		"gearbox":
+			bits.append(translate.call("FX_GEAR") % [int(round((fx["speed_mul"] - 1.0) * 100)),
+				int(round((fx["accel_mul"] - 1.0) * 100))])
+		"lift":
+			bits.append(translate.call("FX_LIFT") % lift_max(int(fx["stages"])))
+		"slide":
+			bits.append(translate.call("FX_SLIDE") % int(round(fx["ext"] * 100)))
+		"claw":
+			bits.append(translate.call("FX_CLAW") % int(round(fx["intake"].x * 100)))
+		"hook":
+			bits.append(translate.call("FX_HOOK_L3" if fx["hook_ext"] > 0.7 else "FX_HOOK_L2"))
+		"odometry", "camera":
+			bits.append(translate.call("FX_PRECISION"))
+		"electronics":
+			bits.append(translate.call("FX_PORTS"))
+		_:
+			bits.append(translate.call("FX_MASS") % p["mass"])
+	if int(p["motors"]) > 0:
+		bits.append(translate.call("FX_MOTORS") % p["motors"])
+	if int(p["servos"]) > 0:
+		bits.append(translate.call("FX_SERVOS") % p["servos"])
+	return " · ".join(bits)

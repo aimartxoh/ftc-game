@@ -343,9 +343,10 @@ func _ready() -> void:
 	for i in SUPPORTED.size():
 		var translation := Translation.new()
 		translation.locale = SUPPORTED[i]
-		for key: String in MESSAGES:
-			var texts: Array = MESSAGES[key]
-			translation.add_message(key, texts[i])
+		for source: Dictionary in [MESSAGES, I18nEngineering.MESSAGES]:
+			for key: String in source:
+				var texts: Array = source[key]
+				translation.add_message(key, texts[i])
 		TranslationServer.add_translation(translation)
 	var os_lang := OS.get_locale_language()
 	TranslationServer.set_locale("es" if os_lang == "es" else "en")

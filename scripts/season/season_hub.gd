@@ -9,6 +9,7 @@ extends Control
 
 const MENU_SCENE := "res://scenes/menu/main_menu.tscn"
 const PROGRAMMING_SCENE := "res://scenes/workshop/programming_workshop.tscn"
+const ENGINEERING_SCENE := "res://scenes/workshop/engineering_workshop.tscn"
 const GOLD := Color(1.0, 0.82, 0.5)
 const DIM := Color(1, 1, 1, 0.55)
 const GOOD := Color(0.55, 0.9, 0.55)
@@ -55,7 +56,8 @@ func next_step() -> void:
 	if t != null and t.phase == Tournament.Phase.DONE:
 		GameState.close_event()
 	elif t != null and not GameState.match_setup().is_empty():
-		get_tree().change_scene_to_file(PROGRAMMING_SCENE)
+		var next := ENGINEERING_SCENE if GameState.needs_engineering() else PROGRAMMING_SCENE
+		get_tree().change_scene_to_file(next)
 		return
 	elif t != null and t.phase == Tournament.Phase.PLAYOFFS:
 		t.next_playoff()  # el jugador ya no juega: se simula el resto
@@ -77,6 +79,10 @@ func _build() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	header.add_child(title)
+	var money := _label(tr("HUB_MONEY") % season.garage.money, 18, GOOD)
+	money.tooltip_text = tr("HUB_PRIZE_RULES")
+	money.mouse_filter = Control.MOUSE_FILTER_PASS
+	header.add_child(money)
 	header.add_child(_ladder(season))
 
 	var body := HBoxContainer.new()
@@ -103,6 +109,8 @@ func _build() -> void:
 	bar.add_child(_button("BTN_RESET_SEASON", func() -> void:
 		GameState.reset_season()
 		_build()))
+	if GameState.engineering_open() and not GameState.needs_engineering():
+		bar.add_child(_button("BTN_ENGINEERING", func() -> void: get_tree().change_scene_to_file(ENGINEERING_SCENE)))
 	var key := _next_key(season, t)
 	next_button = _button(key, next_step)
 	next_button.custom_minimum_size = Vector2(380, 50)
@@ -121,7 +129,7 @@ func _next_key(season: SeasonProgress, t: Tournament) -> String:
 		if t.phase == Tournament.Phase.SELECTION:
 			return "BTN_WAIT_SELECTION"
 		if not GameState.match_setup().is_empty():
-			return "BTN_PLAY_MATCH"
+			return "BTN_GO_ENGINEERING" if GameState.needs_engineering() else "BTN_PLAY_MATCH"
 		return "BTN_SIM_PLAYOFFS"
 	if season.stage == SeasonProgress.Stage.DONE and season.season + 1 < SeasonProgress.SEASONS.size():
 		return "BTN_NEXT_SEASON"
@@ -154,6 +162,7 @@ func _ladder(season: SeasonProgress) -> HBoxContainer:
 		if played.has(event[0]):
 			var result: Dictionary = played[event[0]]
 			text += "\n" + tr(String(result.get("finish", "FINISH_NO_PLAYOFFS")))
+			text += "  $%d" % int(result.get("prize", 0))
 			color = GOOD if result.get("advanced", false) else (GOLD if result.get("practice", false) else BAD)
 		elif event[0] == current and season.is_playable():
 			text += "\n" + tr("EVENT_CURRENT")
@@ -201,6 +210,7 @@ func _last_event(parent: VBoxContainer) -> void:
 	]
 	for award: String in result["awards"]:
 		lines.append(tr("AWARD_WON") % tr("AWARD_" + award))
+	lines.append(tr("HUB_PRIZE") % int(result.get("prize", 0)))
 	if result["practice"]:
 		lines.append(tr("RESULT_PRACTICE"))
 	elif result["advanced"]:
@@ -410,7 +420,10 @@ func _playoff_panel(t: Tournament, parent: VBoxContainer) -> void:
 
 
 func _awards_panel(t: Tournament, parent: VBoxContainer) -> void:
-	var lines: Array[String] = [tr(t.player_finish()), ""]
+	var prize := RobotGarage.prize_for({
+		"finish": t.player_finish(), "awards": t.player_awards(), "event": GameState.season.event_key(),
+	})
+	var lines: Array[String] = [tr(t.player_finish()), tr("HUB_PRIZE") % prize, ""]
 	if t.champion > 0:
 		lines.append(tr("EVENT_WINNERS") % t.champion)
 	lines.append("")

@@ -1,6 +1,6 @@
 # ftc-game
 
-Juego de PC (Godot 4) inspirado en las competencias de robótica juvenil tipo FIRST Tech Challenge: temporadas con regionales, nacional y mundial; en cada evento primero programas el autónomo con bloques y luego compites como driver.
+Juego de PC (Godot 4) inspirado en las competencias de robótica juvenil tipo FIRST Tech Challenge: temporadas con regionales, nacional y mundial; en cada evento primero mejoras el robot en el taller de ingeniería (piezas con arrastrar y soltar, presupuesto y reglas de tamaño), luego programas el autónomo con bloques y al final compites como driver. Ganas dinero para piezas según cómo te vaya en cada evento.
 
 ## Estado
 

@@ -361,8 +361,21 @@ func _program_panel() -> PanelContainer:
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 4)
 	scroll.add_child(_list)
-	if not GameState.robot_stats().can_strafe:
+	var stats := GameState.robot_stats()
+	if not stats.can_strafe:
 		box.add_child(_text("PROG_TANK_WARNING", 13, Color(1.0, 0.7, 0.5)))
+	var missing: Array[String] = []
+	var hardware := [
+		[stats.has_claw, "HW_CLAW"], [stats.lift_stages > 0, "HW_LIFT"],
+		[stats.extension_max > 0.0, "HW_SLIDE"],
+	]
+	for item: Array in hardware:
+		if not item[0]:
+			missing.append(tr(item[1]))
+	if not missing.is_empty():
+		var warning := _text("PROG_HARDWARE_WARNING", 13, Color(1.0, 0.7, 0.5))
+		warning.text = tr("PROG_HARDWARE_WARNING") % ", ".join(missing)
+		box.add_child(warning)
 	return panel
 
 

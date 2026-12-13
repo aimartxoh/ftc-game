@@ -46,6 +46,8 @@ var world_champion := false
 var program: Array = []
 var team_number := "90417"
 var team_name := "Engranes del Valle"
+## Dinero, piezas e inventario del robot (taller de ingeniería).
+var garage := RobotGarage.new()
 
 
 func season_info() -> Dictionary:
@@ -54,6 +56,11 @@ func season_info() -> Dictionary:
 
 func is_playable() -> bool:
 	return season < SEASONS.size() and bool(season_info()["playable"]) and stage != Stage.DONE
+
+
+## Identificador del evento actual (para saber si ya se pasó por el taller antes de este evento).
+func event_id() -> String:
+	return "%d-%d-%d-%s" % [season, stage, regional, practice]
 
 
 ## Clave de texto del evento actual.
@@ -94,6 +101,8 @@ func finish_event() -> Dictionary:
 		"finish": t.player_finish(), "awards": t.player_awards(), "advanced": t.player_advanced(),
 		"practice": practice, "alliance": t.player_alliance(),
 	}
+	summary["prize"] = RobotGarage.prize_for(summary)
+	garage.money += int(summary["prize"])
 	results.append(summary)
 	tournament = null
 	match stage:
@@ -152,6 +161,7 @@ func next_season() -> void:
 	results = []
 	finished_worlds = false
 	world_champion = false
+	garage.start_season()
 
 
 func save(path := SAVE_PATH) -> Error:
@@ -162,6 +172,7 @@ func save(path := SAVE_PATH) -> Error:
 	]:
 		config.set_value("season", key, get(key))
 	config.set_value("season", "tournament", tournament.to_dict() if tournament else {})
+	config.set_value("season", "garage", garage.to_dict())
 	return config.save(path)
 
 
@@ -176,6 +187,9 @@ static func load_or_new(path := SAVE_PATH) -> SeasonProgress:
 	]:
 		if config.has_section_key("season", key):
 			progress.set(key, config.get_value("season", key))
+	var garage_data: Dictionary = config.get_value("season", "garage", {})
+	if not garage_data.is_empty():
+		progress.garage = RobotGarage.from_dict(garage_data)
 	var data: Dictionary = config.get_value("season", "tournament", {})
 	# Guardados viejos (antes de los torneos) no tienen torneo: se empieza el evento de nuevo.
 	if not data.is_empty() and data.has("rng_state"):

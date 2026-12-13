@@ -417,7 +417,11 @@ func test_event_screen_phases() -> bool:
 	var hub: Control = (load(HUB_SCENE) as PackedScene).instantiate()
 	r.root.add_child(hub)
 	await r._frames(3)
-	r.check_eq(hub.next_button.text, "BTN_PLAY_MATCH", "en clasificación: programar y jugar")
+	r.check_eq(hub.next_button.text, "BTN_GO_ENGINEERING", "antes del primer partido: taller de ingeniería")
+	state.finish_engineering()
+	hub._build()
+	await r._frames(2)
+	r.check_eq(hub.next_button.text, "BTN_PLAY_MATCH", "después del taller: programar y jugar")
 	var setup: Dictionary = state.match_setup()
 	r.check(setup["teams"][setup["player_alliance"]][0]["is_player"], "el jugador es el lugar 0 de su alianza")
 	for i in t.qual_count():

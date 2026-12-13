@@ -28,9 +28,25 @@ var current_match: Dictionary = {}
 var persist := true
 
 
-## Robot del equipo. Por ahora uno fijo: chasis mecanum, elevador de 3 etapas, garra y odometría.
+## Robot del equipo: el que se armó y confirmó en el taller de ingeniería.
 func robot_stats() -> RobotStats:
-	return RobotStats.new()
+	return season.garage.stats()
+
+
+## El taller de ingeniería se abre antes del primer partido de cada evento.
+func engineering_open() -> bool:
+	var t := tournament()
+	return season.is_playable() and (t == null or (t.phase == Tournament.Phase.QUALS and t.history.is_empty()))
+
+
+## Todavía no pasa por el taller en este evento: el siguiente paso es ingeniería.
+func needs_engineering() -> bool:
+	return engineering_open() and season.garage.engineered_event != season.event_id()
+
+
+func finish_engineering() -> void:
+	season.garage.engineered_event = season.event_id()
+	save()
 
 
 func tournament() -> Tournament:

@@ -87,9 +87,10 @@ func _build_body() -> void:
 	add_child(chassis_shape)
 
 	visual = RobotVisual.new()
-	visual.build(self, alliance, team_number, stats.intake_reach)
+	visual.build(self, alliance, team_number, stats)
 	var kit := visual.materials()
-	hook.build_visual(kit[0], kit[1])
+	if stats.hook_side != 0:
+		hook.build_visual(kit[0], kit[1])
 
 	_intake_area = Area3D.new()
 	_intake_area.collision_layer = 0
@@ -97,7 +98,7 @@ func _build_body() -> void:
 	_intake_area.monitorable = false
 	var intake_shape := CollisionShape3D.new()
 	var intake_box := BoxShape3D.new()
-	intake_box.size = Vector3(0.26, 0.3, 0.22)
+	intake_box.size = stats.intake_size
 	intake_shape.shape = intake_box
 	_intake_area.add_child(intake_shape)
 	add_child(_intake_area)
@@ -204,8 +205,8 @@ func arm_hits_basket(xform: Transform3D, lift: float, ext: float) -> bool:
 	var claw_y := CLAW_BASE_HEIGHT + lift
 	var reach := stats.intake_reach
 	var probes := [
-		[xform * Vector3(0, 0, -reach - ext), claw_y - 0.035, claw_y + 0.06, CLAW_HALF_WIDTH],
-		[xform * Vector3(0, 0, -reach + COLUMN_BEHIND_CLAW), 0.075, claw_y + 0.06, COLUMN_HALF_WIDTH],
+		[xform * Vector3(0, 0, stats.claw_side * (reach + ext)), claw_y - 0.035, claw_y + 0.06, CLAW_HALF_WIDTH],
+		[xform * Vector3(0, 0, stats.claw_side * (reach - COLUMN_BEHIND_CLAW)), 0.075, claw_y + 0.06, COLUMN_HALF_WIDTH],
 	]
 	for solid: AABB in FieldSpec.basket_solids():
 		for probe: Array in probes:
@@ -302,20 +303,20 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_lift_nodes() -> void:
-	var local_claw := Vector3(0, CLAW_BASE_HEIGHT + lift_height, -stats.intake_reach - extension)
-	visual.update_lift(local_claw, stats.intake_reach)
+	var local_claw := Vector3(0, CLAW_BASE_HEIGHT + lift_height, stats.claw_side * (stats.intake_reach + extension))
+	visual.update_lift(local_claw)
 	lift_tip.position = local_claw
 	_intake_area.position = Vector3(0, 0.15, local_claw.z)
 
 
 func claw_position() -> Vector3:
-	return to_global(Vector3(0, CLAW_BASE_HEIGHT + lift_height, -stats.intake_reach - extension))
+	return to_global(Vector3(0, CLAW_BASE_HEIGHT + lift_height, stats.claw_side * (stats.intake_reach + extension)))
 
 
 ## Recoge la muestra más cercana a la garra si el elevador está abajo, o el espécimen de la
 ## pared cuyo clip toca la garra.
 func try_intake() -> bool:
-	if held_sample:
+	if held_sample or not stats.has_claw:
 		return false
 	var on_wall := _wall_specimen_at_claw()
 	if on_wall:

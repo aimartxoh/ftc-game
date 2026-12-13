@@ -15,14 +15,19 @@ var failed := 0
 func _initialize() -> void:
 	# Las pruebas no tocan el progreso guardado del jugador.
 	root.get_node("GameState").set("persist", false)
+	# Las pruebas del match usan el robot completo (el del inicio de temporada es solo el chasis).
+	var season: SeasonProgress = root.get_node("GameState").get("season")
+	season.garage = RobotGarage.with_build(PartsCatalog.COMPETITIVE_BUILD)
 	var pure_tests: Array[String] = [
 		"test_clock", "test_clock_overflow", "test_score", "test_sample_layout",
 		"test_season_qualifies_on_rank", "test_season_award_and_elimination", "test_season_save_load",
 		"test_double_elimination", "test_alliance_selection", "test_team_tiers",
+		"test_garage_money_and_inventory", "test_parts_rules", "test_prize_money", "test_competitive_build_matches_robot",
 	]
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
+	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)
 	for test_name: String in pure_tests:
-		var target: Object = self if has_method(test_name) else extra
+		var target: Object = self if has_method(test_name) else (extra if extra.has_method(test_name) else engineering)
 		if target.call(test_name) != true:
 			_fail("%s no terminó (¿error en tiempo de ejecución?)" % test_name)
 	var physics_tests: Array[String] = [
@@ -38,9 +43,10 @@ func _initialize() -> void:
 		"test_clip_after_two_seconds_in_zone", "test_practice_field_makes_clips",
 		"test_hook_hang_with_keys", "test_ai_ascends", "test_controllers_picked_up", "test_fouls",
 		"test_player_on_blue_alliance", "test_rebind_controls", "test_event_screen_phases",
+		"test_base_robot_limits", "test_claw_on_back", "test_engineering_screen",
 	]
 	for test_name: String in physics_tests:
-		var target: Object = self if has_method(test_name) else extra
+		var target: Object = self if has_method(test_name) else (extra if extra.has_method(test_name) else engineering)
 		var before := passed + failed
 		var result: Variant = await target.call(test_name)
 		print("  %s: %d comprobaciones" % [test_name, passed + failed - before])
@@ -372,7 +378,7 @@ func test_season_hub_loads() -> bool:
 	root.add_child(hub)
 	await _frames(3)
 	check(hub.next_button != null and not hub.next_button.disabled, "la pantalla del evento deja ir a jugar")
-	check_eq(hub.next_button.text, "BTN_PLAY_MATCH", "el siguiente paso es programar y jugar el partido 1")
+	check_eq(hub.next_button.text, "BTN_GO_ENGINEERING", "el evento empieza en el taller de ingeniería")
 	hub.queue_free()
 	await _frames(2)
 	return true
@@ -569,10 +575,12 @@ func test_arm_cannot_pass_through_basket() -> bool:
 
 ## Las piezas del elevador no se separan: con el brazo arriba del todo siguen encimadas.
 func test_lift_stages_stay_joined() -> bool:
-	var stats := RobotStats.new()
-	var top := Robot.CLAW_BASE_HEIGHT + stats.lift_max_height
-	check(RobotVisual.stage_overlap(top) > 0.05, "con el elevador al máximo las etapas se enciman más de 5 cm")
-	check(RobotVisual.stage_overlap(Robot.CLAW_BASE_HEIGHT) >= RobotVisual.STAGE_LENGTH - 0.001, "abajo están juntas")
+	for stats: RobotStats in [RobotStats.new(), PartsCatalog.stats_for(PartsCatalog.COMPETITIVE_BUILD),
+			PartsCatalog.stats_for({"drive": "drive_traction", "front_lift": "lift_2"})]:
+		var top := Robot.CLAW_BASE_HEIGHT + stats.lift_max_height
+		check(RobotVisual.stage_overlap(stats, top) > 0.05,
+			"%d etapas: al máximo las piezas se enciman más de 5 cm" % stats.lift_stages)
+		check(RobotVisual.stage_overlap(stats, Robot.CLAW_BASE_HEIGHT) >= stats.stage_length - 0.001, "abajo están juntas")
 	return true
 
 

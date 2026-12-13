@@ -1,0 +1,173 @@
+class_name RobotGarage
+extends RefCounted
+## Dinero, piezas e inventario del equipo durante la temporada (taller de ingeniería).
+## - `installed`: robot confirmado (el que compite). `working`: lo que se está armando en el taller.
+## - El dinero solo se descuenta al confirmar los cambios. Una pieza que ya es tuya no se vuelve
+##   a pagar: quitarla la manda al inventario (sin reembolso) y se puede volver a montar gratis,
+##   en el mismo lugar o en otro.
+## - Premios en dinero al terminar cada evento (ver `prize_for`).
+
+## Premio por cómo terminó el evento (pedido del usuario; los montos son suyos).
+const PRIZE_FINISH := {
+	"FINISH_WORLD_CHAMPION": 1500, "FINISH_DIVISION_CHAMPION": 1500, "FINISH_WINNER": 1500,
+	"FINISH_FINALIST": 1000, "FINISH_ELIMINATED": 500, "FINISH_NO_PLAYOFFS": 250,
+}
+## Cada premio de jueces suma esto aparte (se acumula con el lugar: los jueces premian otra cosa).
+const PRIZE_AWARD := 750
+## Ajustes nuestros: el regional de práctica paga la mitad (si no, conviene repetir regionales
+## solo por dinero) y los eventos más difíciles pagan más.
+const PRIZE_MULTIPLIER := {"practice": 0.5, "regional": 1.0, "national": 1.5, "worlds": 2.0}
+
+var money := PartsCatalog.START_MONEY
+## Piezas compradas: {id: cantidad}.
+var owned := {"drive_traction": 1}
+var installed := PartsCatalog.BASE_BUILD.duplicate()
+var working := PartsCatalog.BASE_BUILD.duplicate()
+## Evento para el que ya se pasó por el taller (no se vuelve a pedir antes de programar).
+var engineered_event := ""
+
+
+static func with_build(build: Dictionary) -> RobotGarage:
+	var garage := RobotGarage.new()
+	garage.owned = {}
+	for socket: String in build:
+		garage.owned[build[socket]] = int(garage.owned.get(build[socket], 0)) + 1
+	garage.installed = build.duplicate()
+	garage.working = build.duplicate()
+	return garage
+
+
+func stats() -> RobotStats:
+	return PartsCatalog.stats_for(installed)
+
+
+func working_stats() -> RobotStats:
+	return PartsCatalog.stats_for(working)
+
+
+static func _counts(build: Dictionary) -> Dictionary:
+	var counts := {}
+	for socket: String in build:
+		counts[build[socket]] = int(counts.get(build[socket], 0)) + 1
+	return counts
+
+
+## Piezas tuyas que no están montadas en lo que se está armando: {id: cantidad}.
+func inventory() -> Dictionary:
+	var used := _counts(working)
+	var free := {}
+	for id: String in owned:
+		var left := int(owned[id]) - int(used.get(id, 0))
+		if left > 0:
+			free[id] = left
+	return free
+
+
+## Piezas que habría que comprar para confirmar: {id: cantidad}.
+func purchases() -> Dictionary:
+	var used := _counts(working)
+	var buy := {}
+	for id: String in used:
+		var missing := int(used[id]) - int(owned.get(id, 0))
+		if missing > 0:
+			buy[id] = missing
+	return buy
+
+
+func pending_cost() -> int:
+	var total := 0
+	var buy := purchases()
+	for id: String in buy:
+		total += int(PartsCatalog.part(id)["price"]) * int(buy[id])
+	return total
+
+
+func has_changes() -> bool:
+	return working != installed
+
+
+## Cuánto cuesta montar `id` en `socket` ahora (0 si hay una en el inventario).
+func cost_to_install(id: String) -> int:
+	return 0 if inventory().has(id) else int(PartsCatalog.part(id).get("price", 0))
+
+
+## Monta `id` en `socket` del robot en armado. Devuelve "" o la clave del motivo para no hacerlo.
+func install(socket: String, id: String) -> String:
+	var reason := PartsCatalog.check_install(working, socket, id)
+	if not reason.is_empty():
+		return reason
+	var before := working.duplicate()
+	working[socket] = id
+	if pending_cost() > money:
+		working = before
+		return "RULE_MONEY"
+	return ""
+
+
+func remove(socket: String) -> String:
+	if not working.has(socket):
+		return "RULE_UNKNOWN"
+	var reason := PartsCatalog.check_remove(working, socket)
+	if reason.is_empty():
+		working.erase(socket)
+	return reason
+
+
+## Paga lo nuevo y deja el robot armado como el que compite.
+func confirm() -> bool:
+	var cost := pending_cost()
+	if cost > money:
+		return false
+	var buy := purchases()
+	for id: String in buy:
+		owned[id] = int(owned.get(id, 0)) + int(buy[id])
+	money -= cost
+	installed = working.duplicate()
+	return true
+
+
+func discard() -> void:
+	working = installed.duplicate()
+
+
+## Temporada nueva (juego nuevo): el robot vuelve al chasis base, las piezas quedan en el
+## inventario y se suman los $2,000 de inicio a lo que se ahorró.
+func start_season() -> void:
+	installed = PartsCatalog.BASE_BUILD.duplicate()
+	working = installed.duplicate()
+	if not owned.has("drive_traction"):
+		owned["drive_traction"] = 1
+	money += PartsCatalog.START_MONEY
+	engineered_event = ""
+
+
+## Dinero que gana el equipo por un evento (`summary` de SeasonProgress.finish_event).
+static func prize_for(summary: Dictionary) -> int:
+	var amount := float(PRIZE_FINISH.get(String(summary.get("finish", "")), 250))
+	amount += PRIZE_AWARD * (summary.get("awards", []) as Array).size()
+	var kind := "regional"
+	match String(summary.get("event", "")):
+		"EVENT_REGIONAL_PRACTICE":
+			kind = "practice"
+		"EVENT_NATIONAL":
+			kind = "national"
+		"EVENT_WORLDS":
+			kind = "worlds"
+	return int(round(amount * PRIZE_MULTIPLIER[kind]))
+
+
+func to_dict() -> Dictionary:
+	return {
+		"money": money, "owned": owned, "installed": installed, "working": working,
+		"engineered_event": engineered_event,
+	}
+
+
+static func from_dict(data: Dictionary) -> RobotGarage:
+	var garage := RobotGarage.new()
+	garage.money = int(data.get("money", garage.money))
+	garage.owned = data.get("owned", garage.owned)
+	garage.installed = data.get("installed", garage.installed)
+	garage.working = data.get("working", garage.installed).duplicate()
+	garage.engineered_event = String(data.get("engineered_event", ""))
+	return garage

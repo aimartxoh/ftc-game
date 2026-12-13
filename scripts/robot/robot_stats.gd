@@ -17,3 +17,17 @@ extends Resource
 @export var can_strafe := true  ## Mecanum sí; chasis tanque solo avanza y retrocede.
 ## Qué tan exacto es el autónomo (1 = perfecto). Sin odometría las distancias se desvían.
 @export var auto_precision := 0.99
+## Lo que sigue sale de las piezas montadas en el taller de ingeniería (`PartsCatalog.stats_for`).
+## Los valores por defecto son el robot completo de siempre (el que usan los robots de la IA).
+@export var has_claw := true
+## Lado del brazo con la garra: -1 adelante, 1 atrás.
+@export var claw_side := -1
+## Caja donde la garra puede tomar una muestra (ancho, alto, largo).
+@export var intake_size := Vector3(0.26, 0.3, 0.22)
+@export var lift_stages := 3
+@export var stage_length := 0.52
+## Gancho de ascenso: lado (-1 adelante, 1 atrás, 0 sin gancho) y cuánto sube el tubo.
+@export var hook_side := 1
+@export var hook_max_extension := 0.85
+## Piezas montadas ({lugar: pieza}); vacío = robot de la IA sin detalle de piezas.
+@export var parts := {}

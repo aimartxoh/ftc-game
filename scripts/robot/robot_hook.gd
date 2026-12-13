@@ -53,7 +53,7 @@ func build_visual(material: Material, dark: Material) -> void:
 	base_mesh.size = Vector3(0.06, 0.1, 0.05)
 	base.mesh = base_mesh
 	base.material_override = dark
-	base.position = Vector3(0, 0.12, BACK - 0.01)
+	base.position = Vector3(0, 0.12, side() * (BACK - 0.01))
 	_robot.add_child(base)
 	# Gancho en J: sale hacia atrás y baja (abre hacia la barra que queda detrás del robot).
 	_hook = Node3D.new()
@@ -74,7 +74,16 @@ func build_visual(material: Material, dark: Material) -> void:
 
 ## Punta del gancho (donde toca la barra) en coordenadas del mundo.
 func tip_position() -> Vector3:
-	return _robot.to_global(Vector3(0, BASE_HEIGHT + extension, BACK + 0.06))
+	return _robot.to_global(Vector3(0, BASE_HEIGHT + extension, side() * (BACK + 0.06)))
+
+
+## Lado del gancho en el robot: 1 atrás, -1 adelante, 0 = el robot no tiene gancho.
+func side() -> int:
+	return _robot.stats.hook_side
+
+
+func max_extension() -> float:
+	return minf(_robot.stats.hook_max_extension, MAX_EXTENSION)
 
 
 func is_hanging() -> bool:
@@ -82,11 +91,13 @@ func is_hanging() -> bool:
 
 
 func update(delta: float) -> void:
+	if side() == 0:
+		return
 	if is_hanging():
 		_pull_up(delta)
 		_update_visual()
 		return
-	extension = clampf(extension + input * SPEED * delta, 0.0, MAX_EXTENSION)
+	extension = clampf(extension + input * SPEED * delta, 0.0, max_extension())
 	_update_visual()
 	var tip := tip_position()
 	var level := _crossed_rung(_last_tip_y, tip)
@@ -97,7 +108,7 @@ func update(delta: float) -> void:
 
 ## Nivel 1: el gancho toca la barra baja de su alianza (el robot sigue en el piso).
 func touches_low_rung() -> bool:
-	if is_hanging():
+	if is_hanging() or side() == 0:
 		return false
 	var tip := tip_position()
 	return _near_rung_line(tip, TOUCH) and absf(tip.y - (FieldSpec.LOW_RUNG_TOP - FieldSpec.RUNG_DIAMETER * 0.5)) < TOUCH
@@ -148,11 +159,13 @@ func _pull_up(delta: float) -> void:
 	if origin.y < target:
 		origin.y = minf(origin.y + PULL_SPEED * delta, target)
 		_robot.global_position = origin
-	extension = clampf(_rung_top - origin.y - BASE_HEIGHT, 0.0, MAX_EXTENSION)
+	extension = clampf(_rung_top - origin.y - BASE_HEIGHT, 0.0, max_extension())
 
 
 ## Ayuda para el HUD cuando el robot está cerca de sus barras de ascenso ("" si no).
 func hint_key() -> String:
+	if side() == 0:
+		return ""
 	if is_hanging():
 		return "HINT_HOOK_DONE_%d" % hung_level
 	var rung_x := FieldSpec.rung_x(_robot.alliance)
@@ -164,11 +177,13 @@ func hint_key() -> String:
 		return ""
 	var hint := "HINT_HOOK_LOWER"
 	var tip := tip_position()
-	# El gancho va atrás: hay que darle la espalda a la barra.
-	if _robot.global_basis.z.x * -outward < 0.85:
-		hint = "HINT_HOOK_TURN"
+	# Gancho atrás: hay que darle la espalda a la barra; gancho adelante: el frente.
+	var front := side() < 0
+	if _robot.global_basis.z.x * side() * -outward < 0.85:
+		hint = "HINT_HOOK_TURN_FRONT" if front else "HINT_HOOK_TURN"
 	elif absf(tip.x - rung_x) > REACH:
-		hint = "HINT_HOOK_RAISE" if tip.y < FieldSpec.LOW_RUNG_TOP + 0.03 else "HINT_HOOK_BACK"
+		var far := "HINT_HOOK_FORWARD" if front else "HINT_HOOK_BACK"
+		hint = "HINT_HOOK_RAISE" if tip.y < FieldSpec.LOW_RUNG_TOP + 0.03 else far
 	return hint
 
 
@@ -177,5 +192,6 @@ func _update_visual() -> void:
 		return
 	var top := BASE_HEIGHT + extension
 	_tube.scale.y = top - 0.05
-	_tube.position = Vector3(0, 0.05 + (top - 0.05) * 0.5, BACK)
-	_hook.position = Vector3(0, top, BACK)
+	_tube.position = Vector3(0, 0.05 + (top - 0.05) * 0.5, side() * BACK)
+	_hook.position = Vector3(0, top, side() * BACK)
+	_hook.rotation.y = 0.0 if side() > 0 else PI
