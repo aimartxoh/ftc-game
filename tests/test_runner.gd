@@ -17,7 +17,7 @@ func _initialize() -> void:
 			_fail("%s no terminó (¿error en tiempo de ejecución?)" % test_name)
 	var physics_tests: Array[String] = [
 		"test_sample_scores_in_high_basket", "test_robot_intake_and_release", "test_autonomous_parks",
-		"test_ai_robots_score", "test_menu_loads",
+		"test_ai_robots_score", "test_menu_loads", "test_controls_follow_broadcast_camera",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -205,5 +205,21 @@ func test_menu_loads() -> bool:
 	check_eq(playable, 1, "solo el driver es jugable en este borrador")
 	menu.queue_free()
 	root.get_node("GameState").set("attract_mode", false)
+	await _frames(2)
+	return true
+
+
+func test_controls_follow_broadcast_camera() -> bool:
+	var match_node := await _load_match()
+	match_node._align_controls_to_camera()
+	var robot: Robot = match_node.robot
+	check(robot.driver_forward.is_equal_approx(Vector3(-1, 0, 0)), "W aleja el robot de la cámara de transmisión")
+	check(robot.driver_right.is_equal_approx(Vector3(0, 0, -1)), "D lo mueve a la derecha de la pantalla")
+	var turn_keys: Array[Key] = []
+	for event: InputEvent in InputMap.action_get_events("turn_left") + InputMap.action_get_events("turn_right"):
+		if event is InputEventKey:
+			turn_keys.append((event as InputEventKey).physical_keycode)
+	check(turn_keys == [KEY_LEFT, KEY_RIGHT], "girar con las flechas izquierda y derecha")
+	match_node.queue_free()
 	await _frames(2)
 	return true

@@ -5,6 +5,9 @@ extends RefCounted
 ## banderas, atril y equipos de pie detrás del muro lejano.
 ## Todo lo que aparece es ficticio (evento, banderas, equipos).
 
+enum Pose { IDLE, DRIVE, CLAP, CHEER, POINT }
+
+const PUPPET_SHADER := preload("res://shaders/puppet.gdshader")
 const STUDENT_SCENE := preload("res://assets/characters/student_blue_hoodie.glb")
 const CHARACTER_HEIGHT := 1.7  ## El GLB de TRELLIS viene normalizado a 1.0 de alto.
 
@@ -16,6 +19,7 @@ const WINDOW_BOTTOM := 2.8
 const WINDOW_TOP := 6.0
 
 var _root: Node3D
+var _person_texture: Texture2D
 
 
 func build(root: Node3D) -> void:
@@ -109,7 +113,7 @@ func _build_sun() -> void:
 	sun.spot_angle = 32.0
 	sun.spot_attenuation = 0.0
 	sun.light_color = Color(1.0, 0.62, 0.32)
-	sun.light_energy = 14.0
+	sun.light_energy = 9.0
 	sun.shadow_enabled = true
 	sun.light_projector = _window_gobo()
 
@@ -153,26 +157,64 @@ func _build_event_dressing() -> void:
 	_box(Vector3(FieldSpec.FIELD_SIZE, 0.004, 0.05), Vector3(0, -0.018, -tape_z), blue)
 
 
-## Personas del pabellón. Por ahora un solo modelo (TRELLIS) repetido; sin animar todavía.
+## Personas del pabellón: drivers con control, coaches y público con poses distintas.
+## Un solo modelo de TRELLIS animado por shader (ver shaders/puppet.gdshader) hasta tener huesos.
 func _build_people() -> void:
-	var back_z := -(FieldSpec.HALF + 0.75)
-	var spots := [
-		[Vector3(-1.6, 0, back_z - 0.1), 0.15], [Vector3(-0.9, 0, back_z), -0.1],
-		[Vector3(0.9, 0, back_z - 0.05), 0.2], [Vector3(1.6, 0, back_z + 0.05), -0.25],
-		[Vector3(2.6, 0, back_z - 0.4), -0.5],
+	var near := FieldSpec.HALF + 0.55
+	# Área roja (+Z), mirando al campo (-Z): 2 drivers, coach y human player.
+	_add_person(Vector3(-0.2, 0, near), PI, Pose.DRIVE, true, 0.0)
+	_add_person(Vector3(-0.8, 0, near), PI, Pose.DRIVE, true, 0.4)
+	_add_person(Vector3(-1.5, 0, near + 0.3), PI - 0.3, Pose.POINT, true, 1.1)
+	_add_person(Vector3(0.5, 0, near + 0.1), PI + 0.2, Pose.CLAP, true, 0.7)
+	# Área azul (-Z), mirando a +Z.
+	_add_person(Vector3(-0.2, 0, -near), 0.0, Pose.DRIVE, false, 0.2)
+	_add_person(Vector3(-0.8, 0, -near), 0.0, Pose.DRIVE, false, 0.9)
+	_add_person(Vector3(0.5, 0, -near - 0.1), -0.2, Pose.CLAP, false, 1.6)
+	_add_person(Vector3(-1.5, 0, -near - 0.3), 0.3, Pose.POINT, false, 0.5)
+	# Público y equipos en fila al fondo (-X), mirando a +X.
+	var back_x := -(FieldSpec.HALF + 0.9)
+	var crowd := [
+		[-1.4, Pose.CHEER, true], [-0.8, Pose.CLAP, false], [-0.25, Pose.IDLE, true],
+		[0.3, Pose.CHEER, false], [0.85, Pose.IDLE, false], [1.45, Pose.CLAP, true],
 	]
-	for spot: Array in spots:
-		_add_person(spot[0], spot[1])
-	# Un compañero de equipo junto al driver, del lado de la zona de observación.
-	_add_person(Vector3(FieldSpec.HALF - 0.2, 0, FieldSpec.HALF + 0.75), PI - 0.4)
+	for i in crowd.size():
+		var entry: Array = crowd[i]
+		_add_person(Vector3(back_x - 0.15 * (i % 2), 0, entry[0]), PI * 0.5, entry[1], entry[2], i * 0.37)
 
 
-func _add_person(pos: Vector3, yaw: float) -> void:
+func _add_person(pos: Vector3, yaw: float, pose: Pose, red: bool, phase: float) -> void:
 	var person := STUDENT_SCENE.instantiate() as Node3D
 	person.scale = Vector3.ONE * CHARACTER_HEIGHT
 	person.position = pos + Vector3(0, CHARACTER_HEIGHT * 0.5, 0)
 	person.rotation.y = yaw
 	_root.add_child(person)
+	var mesh := person.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	if _person_texture == null:
+		var original := mesh.mesh.surface_get_material(0) as BaseMaterial3D
+		_person_texture = original.albedo_texture
+	var material := ShaderMaterial.new()
+	material.shader = PUPPET_SHADER
+	material.set_shader_parameter("albedo_texture", _person_texture)
+	material.set_shader_parameter("pose", int(pose))
+	material.set_shader_parameter("phase", phase)
+	material.set_shader_parameter("red_team", red)
+	mesh.material_override = material
+	# El shader deforma la malla: se agranda la caja de recorte para que no desaparezca.
+	mesh.extra_cull_margin = 0.6
+	if pose == Pose.DRIVE:
+		_add_controller(person)
+
+
+## Control con cable en las manos del driver (coordenadas del modelo normalizado).
+func _add_controller(person: Node3D) -> void:
+	var pad := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.09, 0.022, 0.05)
+	pad.mesh = mesh
+	pad.material_override = _mat(Color(0.05, 0.05, 0.06), 0.4)
+	pad.position = Vector3(0, 0.065, 0.245)
+	pad.rotation.x = -0.5
+	person.add_child(pad)
 
 
 func _label(text: String, pos: Vector3, color: Color, size: int) -> void:

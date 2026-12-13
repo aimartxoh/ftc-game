@@ -64,7 +64,8 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 - Medidas y puntos tomados del Competition Manual de INTO THE DEEP (sección 9 y tabla 10-4). Lo que el texto del manual no dice está marcado `APROX` en `field_spec.gd` y `field_builder.gd`: altura del muro, profundidad de las canastas, esquinas de canastas y zonas de observación, lado de ascenso de cada alianza y colocación inicial de las muestras. Hay que verificarlo con los dibujos oficiales del campo.
 - El robot no tiene fricción: las ruedas se simulan con control de velocidad en `_integrate_forces`. Con fricción el robot quedaba clavado.
 - Simplificaciones del prototipo: muestras en la zona de red y posición del robot se evalúan al final del autónomo y al final del match; la zona de observación es un rectángulo; todavía no hay especímenes, cámaras de especímenes, human player, ascensos de nivel 2 y 3, faltas automáticas ni robots de la IA.
-- La cámara del driver está baja y pegada al muro, en diagonal, según el video de referencia del usuario (driver en un torneo real).
+- Cámara por defecto: de transmisión, elevada desde el lado del público (+X), con el área roja a la izquierda, la azul a la derecha y el público al fondo (pedido del usuario con una captura de una transmisión real). C cambia a la cámara del driver (baja y pegada al muro, según su video) y a la superior.
+- Controles del jugador: WASD relativo a la cámara activa, flechas izquierda/derecha para girar, flechas arriba/abajo para el elevador (pedido del usuario).
 - Dirección de arte: 7 imágenes de referencia del usuario (atardecer dorado por ventanas altas, sombras moradas, pinceladas, muros de policarbonato con riel de aluminio, alfombra azul). Se aproxima con: foco con textura de ventana (`light_projector`, solo Forward+/Mobile), relleno lila sin sombras, y un postproceso de Kuwahara (tecla V).
 - Nada de marcas o personas reales: evento «Copa Engranaje», equipos y números ficticios (90417, 93105, 95522, 97048). Las referencias tenían marcas reales (lona del evento, playeras, logotipos, números de equipos) que no se usan.
 - Solo el rol de driver es jugable en el borrador 1; los otros 3 robots los maneja `RobotAI` (buscar muestra → canasta alta → repetir; estacionarse en los últimos 12 s).
@@ -73,7 +74,7 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 
 - La versión web usa el renderer Compatibility: sin manchas de ventana del sol (light_projector no existe ahí) y con menos rendimiento que en escritorio.
 
-- Las personas son un solo modelo de TRELLIS repetido y sin animar (falta rig con Mixamo).
+- Las personas son un solo modelo de TRELLIS repetido, animado por regiones con `shaders/puppet.gdshader` (brazos y cabeza rotan alrededor de hombro y cuello, a 12 fps). Es provisional: con huesos de Mixamo se verá mejor.
 - La IA es fuerte para un borrador (en la prueba, 2 robots azules meten 8 muestras en la canasta alta en 60 s); falta balancearla.
 
 - `WARNING: Jolt Physics job system exceeded the maximum number of jobs` aparece en las pruebas que cargan varios matches seguidos; no aparece en la prueba de humo de un solo match.

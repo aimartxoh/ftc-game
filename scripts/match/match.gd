@@ -24,6 +24,10 @@ var _hud: MatchHud
 var _driver_head: Node3D
 var _driver_camera: Camera3D
 var _overhead_camera: Camera3D
+## Cámara de transmisión: desde el lado del público, ve el campo entero y a las dos alianzas.
+var _broadcast_camera: Camera3D
+var _cameras: Array[Camera3D] = []
+var _camera_index := 0
 var _head_yaw := 0.0
 var _head_pitch := 0.0
 var _post: PainterlyPost
@@ -59,8 +63,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("restart") and clock.phase == MatchClock.Phase.ENDED:
 		get_tree().reload_current_scene()
 	elif event.is_action_pressed("toggle_camera"):
-		_overhead_camera.current = _driver_camera.current
-		_driver_camera.current = not _overhead_camera.current
+		_camera_index = (_camera_index + 1) % _cameras.size()
+		_cameras[_camera_index].current = true
 	elif event.is_action_pressed("toggle_language"):
 		I18n.toggle_language()
 	elif event.is_action_pressed("intake") and clock.driver_controls_enabled():
@@ -112,6 +116,7 @@ func _drive_robot() -> void:
 		MatchClock.Phase.AUTO:
 			_run_autonomous()
 		MatchClock.Phase.TELEOP:
+			_align_controls_to_camera()
 			robot.drive_input = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 			robot.turn_input = Input.get_axis("turn_left", "turn_right")
 			robot.lift_input = Input.get_axis("lift_down", "lift_up")
@@ -119,6 +124,20 @@ func _drive_robot() -> void:
 			robot.drive_input = Vector2.ZERO
 			robot.turn_input = 0.0
 			robot.lift_input = 0.0
+
+
+## WASD es relativo a la cámara activa: W aleja el robot de la cámara, D lo mueve a la derecha de la pantalla.
+func _align_controls_to_camera() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var forward := -camera.global_basis.z
+	forward.y = 0.0
+	var right := camera.global_basis.x
+	right.y = 0.0
+	if forward.length() > 0.01 and right.length() > 0.01:
+		robot.driver_forward = forward.normalized()
+		robot.driver_right = right.normalized()
 
 
 ## Autónomo provisional: ir a estacionarse en la zona de observación.
@@ -234,10 +253,21 @@ func _setup_cameras() -> void:
 	_driver_camera = Camera3D.new()
 	_driver_camera.fov = 70.0
 	_driver_head.add_child(_driver_camera)
-	_driver_camera.current = true
 
 	_overhead_camera = Camera3D.new()
 	_overhead_camera.position = Vector3(0, 4.6, 2.6)
 	_overhead_camera.fov = 60.0
 	add_child(_overhead_camera)
 	_overhead_camera.look_at(Vector3.ZERO)
+
+	# Como la transmisión de un torneo: elevada detrás del muro del lado del público (+X),
+	# con el área roja a la izquierda y la azul a la derecha, y el público al fondo.
+	_broadcast_camera = Camera3D.new()
+	_broadcast_camera.position = Vector3(FieldSpec.HALF + 3.8, 3.4, 0.0)
+	_broadcast_camera.fov = 48.0
+	add_child(_broadcast_camera)
+	_broadcast_camera.look_at(Vector3(-0.6, 0.0, 0.0))
+
+	_cameras = [_broadcast_camera, _driver_camera, _overhead_camera]
+	_camera_index = 0
+	_broadcast_camera.current = true
