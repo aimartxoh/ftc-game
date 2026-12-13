@@ -14,6 +14,8 @@ const BINDINGS := {
 	"turn_right": [["key", KEY_RIGHT], ["axis", JOY_AXIS_RIGHT_X, 1.0]],
 	"lift_up": [["key", KEY_UP], ["button", JOY_BUTTON_RIGHT_SHOULDER]],
 	"lift_down": [["key", KEY_DOWN], ["button", JOY_BUTTON_LEFT_SHOULDER]],
+	"extend_arm": [["key", KEY_E], ["axis", JOY_AXIS_TRIGGER_RIGHT, 1.0]],
+	"retract_arm": [["key", KEY_Q], ["axis", JOY_AXIS_TRIGGER_LEFT, 1.0]],
 	"intake": [["key", KEY_SPACE], ["button", JOY_BUTTON_A]],
 	"release": [["key", KEY_F], ["button", JOY_BUTTON_B]],
 	"start_match": [["key", KEY_ENTER], ["button", JOY_BUTTON_START]],

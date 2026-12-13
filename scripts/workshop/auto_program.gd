@@ -18,13 +18,15 @@ const BLOCKS := {
 	"lift": ["BLOCK_LIFT", "mech", 2.0, 0.0, 5.0, 1.0],
 	"raise_arm": ["BLOCK_RAISE_ARM", "mech", 10.0, 1.0, 125.0, 1.0],
 	"lower_arm": ["BLOCK_LOWER_ARM", "mech", 10.0, 1.0, 125.0, 1.0],
+	## Corredera horizontal: posición absoluta en cm (0 = recogida).
+	"extend_arm": ["BLOCK_EXTEND_ARM", "mech", 20.0, 0.0, 30.0, 1.0],
 	"intake": ["BLOCK_INTAKE", "mech", 0.0, 0.0, 0.0, 0.0],
 	"release": ["BLOCK_RELEASE", "mech", 0.0, 0.0, 0.0, 0.0],
 	"wait": ["BLOCK_WAIT", "control", 1.0, 0.25, 10.0, 0.25],
 }
 const BLOCK_ORDER: Array[String] = [
 	"forward", "backward", "strafe_left", "strafe_right", "turn_left", "turn_right",
-	"lift", "raise_arm", "lower_arm", "intake", "release", "wait",
+	"lift", "raise_arm", "lower_arm", "extend_arm", "intake", "release", "wait",
 ]
 const CATEGORY_COLORS := {
 	"move": Color(0.22, 0.45, 0.85), "mech": Color(0.92, 0.5, 0.15), "control": Color(0.85, 0.7, 0.15),
@@ -107,6 +109,9 @@ func _next() -> void:
 		_stop()
 		finished.emit()
 		return
+	# Cada bloque empieza con los mecanismos quietos (si no, el anterior seguiría moviéndolos).
+	robot.lift_input = 0.0
+	robot.extension_input = 0.0
 	_start_pos = robot.global_position
 	_start_yaw = robot.global_rotation.y
 	var block: Dictionary = blocks[index]
@@ -123,6 +128,8 @@ func _next() -> void:
 			_target = minf(robot.lift_height + float(block["value"]) / 100.0, robot.stats.lift_max_height)
 		"lower_arm":
 			_target = maxf(robot.lift_height - float(block["value"]) / 100.0, 0.0)
+		"extend_arm":
+			_target = clampf(float(block["value"]) / 100.0, 0.0, robot.stats.extension_max)
 	block_started.emit(index)
 
 
@@ -148,6 +155,10 @@ func _run(block: Dictionary, _delta: float) -> bool:
 			var difference := _target - robot.lift_height
 			robot.lift_input = clampf(difference * 8.0, -1.0, 1.0)
 			finished_block = absf(difference) < 0.015
+		"extend_arm":
+			var gap := _target - robot.extension
+			robot.extension_input = clampf(gap * 8.0, -1.0, 1.0)
+			finished_block = absf(gap) < 0.01 or _timer > 1.5
 		"intake":
 			robot.try_intake()
 			finished_block = _timer > 0.3
@@ -180,3 +191,4 @@ func _stop() -> void:
 	robot.drive_input = Vector2.ZERO
 	robot.turn_input = 0.0
 	robot.lift_input = 0.0
+	robot.extension_input = 0.0

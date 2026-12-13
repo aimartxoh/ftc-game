@@ -4,9 +4,18 @@ extends RefCounted
 ## hub de control, batería y un elevador lineal de 3 etapas). Solo visual: la colisión
 ## la define Robot. Más adelante cada pieza vendrá de la tienda y de modelos de Onshape.
 
+## Elevador: largo de cada pieza, altura de su base, distancia detrás de la garra y cuánto
+## sobresale la garra sobre su centro.
+const STAGE_LENGTH := 0.52
+const SLIDE_BOTTOM := 0.075
+const SLIDE_BEHIND_CLAW := 0.12
+const CLAW_TOP := 0.05
+
 var stage_2: Node3D
 var stage_3: Node3D
 var claw: Node3D
+var _carriage: MeshInstance3D
+var _carriage_outer: MeshInstance3D
 
 var _aluminum: StandardMaterial3D
 var _dark: StandardMaterial3D
@@ -61,32 +70,53 @@ func build(robot: Node3D, alliance: FieldSpec.Alliance, number: String, reach: f
 		label.rotation.y = PI * 0.5 * sx
 		plate.add_child(label)
 
-	# Elevador lineal: base fija y dos etapas que suben con lift_height.
-	var slide_z := -reach + 0.12
-	_box(robot, Vector3(0.05, 0.5, 0.03), Vector3(0, y0 + 0.31, slide_z), _aluminum)
+	# Elevador lineal telescópico: base fija y dos etapas del mismo largo que salen en cascada.
+	var slide_z := -reach + SLIDE_BEHIND_CLAW
+	_box(robot, Vector3(0.05, STAGE_LENGTH, 0.03), Vector3(0, SLIDE_BOTTOM + STAGE_LENGTH * 0.5, slide_z), _aluminum)
 	_box(robot, Vector3(0.03, 0.03, 0.12), Vector3(0, y0 + 0.08, slide_z + 0.06), _dark)
 	stage_2 = Node3D.new()
 	robot.add_child(stage_2)
-	_box(stage_2, Vector3(0.04, 0.48, 0.02), Vector3(0, 0, 0), _aluminum)
+	_box(stage_2, Vector3(0.04, STAGE_LENGTH, 0.02), Vector3(0, 0, 0), _aluminum)
 	stage_3 = Node3D.new()
 	robot.add_child(stage_3)
-	_box(stage_3, Vector3(0.03, 0.46, 0.02), Vector3(0, 0, 0), _mat(Color(0.65, 0.68, 0.72), 0.3, 0.9))
+	_box(stage_3, Vector3(0.03, STAGE_LENGTH, 0.02), Vector3(0, 0, 0), _mat(Color(0.65, 0.68, 0.72), 0.3, 0.9))
 
 	# Garra en la punta: servo y dos dedos.
 	claw = Node3D.new()
 	robot.add_child(claw)
 	_box(claw, Vector3(0.06, 0.04, 0.05), Vector3(0, 0.03, 0.05), _dark)
+	# Corredera horizontal que une la garra con la última etapa del elevador: se alarga cuando
+	# el brazo se estira. Dos piezas: la exterior (gris) y la interior (aluminio) que sale.
+	_carriage = _box(claw, Vector3(0.04, 0.035, 1.0), Vector3.ZERO, _aluminum)
+	_carriage_outer = _box(claw, Vector3(0.05, 0.045, 1.0), Vector3.ZERO, _mat(Color(0.3, 0.31, 0.33), 0.5, 0.6))
 	for sx: float in [-1.0, 1.0]:
 		_box(claw, Vector3(0.012, 0.05, 0.06), Vector3(sx * 0.055, 0.0, 0.0), _mat(Color(0.12, 0.12, 0.13), 0.65, 0.0))
 
 
-## Coloca las etapas del elevador según la altura de la garra.
+## Coloca las etapas del elevador según la altura de la garra. La garra sube primero por la
+## última etapa; cuando llega arriba, las dos etapas salen en cascada (la 2 recorre la mitad).
+## Con las tres piezas del mismo largo, siempre quedan encimadas al menos 8 cm.
 func update_lift(claw_local: Vector3, reach: float) -> void:
-	var slide_z := -reach + 0.12
-	var lift := claw_local.y - 0.1
-	stage_2.position = Vector3(0, 0.3 + lift * 0.5, slide_z - 0.02)
-	stage_3.position = Vector3(0, 0.29 + lift, slide_z - 0.04)
+	var slide_z := -reach + SLIDE_BEHIND_CLAW
+	var base_top := SLIDE_BOTTOM + STAGE_LENGTH
+	var extension := maxf(0.0, claw_local.y + CLAW_TOP - base_top)
+	var mid := SLIDE_BOTTOM + STAGE_LENGTH * 0.5
+	stage_2.position = Vector3(0, mid + extension * 0.5, slide_z - 0.02)
+	stage_3.position = Vector3(0, mid + extension, slide_z - 0.04)
 	claw.position = claw_local
+	# La corredera va de la garra (atrás de su servo) hasta la última etapa.
+	var length := (slide_z - 0.04) - claw_local.z - 0.04
+	_carriage.scale.z = length
+	_carriage.position = Vector3(0, 0.03, 0.04 + length * 0.5)
+	var outer := minf(length, SLIDE_BEHIND_CLAW + 0.04)
+	_carriage_outer.scale.z = outer
+	_carriage_outer.position = Vector3(0, 0.03, 0.04 + length - outer * 0.5)
+
+
+## Cuánto se enciman dos piezas del elevador con la garra a `claw_y` (para las pruebas).
+static func stage_overlap(claw_y: float) -> float:
+	var extension := maxf(0.0, claw_y + CLAW_TOP - SLIDE_BOTTOM - STAGE_LENGTH)
+	return STAGE_LENGTH - extension * 0.5
 
 
 func _mat(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:

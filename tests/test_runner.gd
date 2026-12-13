@@ -29,6 +29,8 @@ func _initialize() -> void:
 		"test_human_player_clips", "test_match_runs_player_program", "test_season_hub_loads", "test_people_animated",
 		"test_match_audio_cues", "test_teleop_hang_and_wall_grab",
 		"test_samples_stay_still_at_start", "test_example_survives_editor",
+		"test_arm_cannot_pass_through_basket", "test_lift_stages_stay_joined", "test_arm_extension",
+		"test_ai_keeps_playing_whole_match",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -559,3 +561,116 @@ func test_example_survives_editor() -> bool:
 	await _frames(2)
 	return true
 
+
+
+## El brazo no atraviesa las canastas: ni subiendo desde abajo ni avanzando de lado
+## (el robot azul de la IA subía la garra a través del fondo de la canasta).
+func test_arm_cannot_pass_through_basket() -> bool:
+	var basket: Array = FieldSpec.baskets(RED)[1]  # canasta alta roja
+	var center: Vector3 = basket[1]
+	var bottom := center.y - FieldSpec.BASKET_DEPTH * 0.5
+	var robot := Robot.new()
+	robot.freeze = true
+	robot.position = Vector3(center.x, 0, center.z + robot.stats.intake_reach)
+	root.add_child(robot)
+	await physics_frame
+	robot.lift_input = 1.0
+	await _frames(120)
+	check(robot.claw_position().y + 0.06 < bottom, "la garra se detiene bajo el fondo de la canasta")
+	check(robot.lift_height < robot.stats.lift_max_height - 0.1, "el elevador no llega arriba por dentro")
+	# Arriba y delante de la canasta, a su altura: avanzar hacia ella no se permite.
+	robot.lift_input = 0.0
+	robot.lift_height = bottom + 0.05 - Robot.CLAW_BASE_HEIGHT
+	var xform := Transform3D(Basis.IDENTITY, Vector3(center.x, 0, center.z + robot.stats.intake_reach + 0.15))
+	var motion: Vector3 = robot._arm_stops_at_baskets(xform, Vector3(0, -1.0, 0), 1.0 / 60.0)
+	check(motion.y > -0.01, "el robot no avanza con la garra contra la canasta")
+	motion = robot._arm_stops_at_baskets(xform, Vector3(0, 1.0, 0), 1.0 / 60.0)
+	check(motion.y > 0.5, "sí puede alejarse")
+	# Por encima del borde, en cambio, sí pasa sobre la canasta.
+	robot.lift_height = robot.stats.lift_max_height
+	motion = robot._arm_stops_at_baskets(xform, Vector3(0, -1.0, 0), 1.0 / 60.0)
+	check(motion.y < -0.5, "con la garra sobre el borde sí avanza sobre la canasta")
+	robot.queue_free()
+	await _frames(2)
+	return true
+
+
+## Las piezas del elevador no se separan: con el brazo arriba del todo siguen encimadas.
+func test_lift_stages_stay_joined() -> bool:
+	var stats := RobotStats.new()
+	var top := Robot.CLAW_BASE_HEIGHT + stats.lift_max_height
+	check(RobotVisual.stage_overlap(top) > 0.05, "con el elevador al máximo las etapas se enciman más de 5 cm")
+	check(RobotVisual.stage_overlap(Robot.CLAW_BASE_HEIGHT) >= RobotVisual.STAGE_LENGTH - 0.001, "abajo están juntas")
+	return true
+
+
+## La corredera horizontal: E estira la garra hasta 30 cm y Q la recoge; desde fuera del
+## sumergible el brazo estirado llega a una muestra de adentro.
+func test_arm_extension() -> bool:
+	var robot := Robot.new()
+	robot.freeze = true
+	root.add_child(robot)
+	await physics_frame
+	var start_claw := robot.claw_position()
+	robot.extension_input = 1.0
+	await _frames(40)
+	var reach := robot.claw_position().distance_to(start_claw)
+	check(absf(reach - robot.stats.extension_max) < 0.01, "la garra avanza %.2f m al estirar" % reach)
+	robot.extension_input = -1.0
+	await _frames(40)
+	check(robot.extension == 0.0, "Q la recoge")
+	robot.queue_free()
+	# Con el teclado en el periodo manual: E estira.
+	check(InputMap.has_action("extend_arm") and InputMap.has_action("retract_arm"), "hay teclas para estirar y recoger")
+	var match_node := await _load_match()
+	var ai: RobotAI = match_node.ais[1]
+	var inside := Vector3(0.0, 0.02, 0.0)
+	check(ai._reachable(inside), "la IA alcanza el centro del sumergible estirando el brazo")
+	var plan: Array = ai._grab_plan(inside)
+	var stand: Vector3 = plan[0]
+	check(absf(stand.x) > FieldSpec.SUBMERSIBLE_ZONE.x * 0.5 + 0.2, "se queda fuera de la barrera")
+	check(plan[1] > 0.0 and plan[1] <= RobotStats.new().extension_max, "y estira el brazo")
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+## Pasado 1:30 los robots de la IA seguían quietos hasta el final (rodear el sumergible los
+## dejaba en un punto sin salida y luego se quedaban sin muestras a su alcance). Ahora deben
+## seguir moviéndose y anotando en la segunda mitad del periodo manual, sin salir del campo.
+func test_ai_keeps_playing_whole_match() -> bool:
+	var state := root.get_node("GameState")
+	var previous: Array = state.get("program")
+	state.set("program", AutoProgram.EXAMPLE.duplicate(true))
+	var match_node := await _load_match()
+	match_node._audio.muted = true  # si no, el silbato de los 20 s sigue sonando al salir
+	var clock: MatchClock = match_node.clock
+	clock.start()
+	while clock.phase != MatchClock.Phase.TELEOP or clock.time_left > 70.0:
+		await physics_frame
+	var start_points := {}
+	var travelled := {}
+	var last := {}
+	for ai: RobotAI in match_node.ais:
+		travelled[ai] = 0.0
+		last[ai] = ai.robot.global_position
+	for alliance: FieldSpec.Alliance in [RED, FieldSpec.Alliance.BLUE]:
+		start_points[alliance] = (match_node.scores[alliance] as AllianceScore).total()
+	var outside := 0
+	while clock.time_left > 20.0:
+		await physics_frame
+		for ai: RobotAI in match_node.ais:
+			var p := ai.robot.global_position
+			travelled[ai] += p.distance_to(last[ai])
+			last[ai] = p
+			if p.y < -0.05 or absf(p.x) > FieldSpec.HALF or absf(p.z) > FieldSpec.HALF:
+				outside += 1
+	for ai: RobotAI in match_node.ais:
+		check(travelled[ai] > 3.0, "%s se mueve entre 1:10 y 0:20 (%.1f m)" % [ai.robot.name, travelled[ai]])
+	var blue := (match_node.scores[FieldSpec.Alliance.BLUE] as AllianceScore).total()
+	check(blue > start_points[FieldSpec.Alliance.BLUE], "la alianza azul sigue anotando en ese tramo")
+	check_eq(outside, 0, "ningún robot sale del campo ni se hunde")
+	state.set("program", previous)
+	match_node.queue_free()
+	await _frames(2)
+	return true

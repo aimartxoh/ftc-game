@@ -25,6 +25,11 @@ const WALL_GRAB_HEIGHT := 0.07
 const CLAW_WALL_GAP := 0.012
 ## A qué distancia de la barra se detiene el clip (queda tocándola).
 const BAR_STOP_GAP := 0.01
+## Medio ancho de la garra (con la muestra) y del poste del elevador, para chocar con las canastas.
+const CLAW_HALF_WIDTH := 0.06
+const COLUMN_HALF_WIDTH := 0.04
+## Distancia del poste del elevador detrás de la garra (ver RobotVisual).
+const COLUMN_BEHIND_CLAW := 0.10
 
 @export var stats: RobotStats = RobotStats.new()
 @export var alliance: FieldSpec.Alliance = FieldSpec.Alliance.RED
@@ -36,6 +41,9 @@ var turn_input := 0.0
 ## Elevador: -1 baja, 1 sube.
 var lift_input := 0.0
 var lift_height := 0.0
+## Corredera horizontal: -1 recoge, 1 estira. `extension` en metros, de 0 a stats.extension_max.
+var extension_input := 0.0
+var extension := 0.0
 var held_sample: GameSample = null
 ## Dirección "adelante" y "derecha" del driver en coordenadas del campo.
 var driver_forward := Vector3.FORWARD
@@ -116,10 +124,95 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		Vector2(target.x, target.z), stats.acceleration * dt
 	)
 	planar = _claw_stops_at_walls(planar)
-	state.linear_velocity = Vector3(planar.x, velocity.y, planar.y)
 	var target_spin := -turn_input * stats.turn_speed
 	var spin := move_toward(state.angular_velocity.y, target_spin, stats.turn_acceleration * dt)
-	state.angular_velocity = Vector3(0, spin, 0)
+	spin = _chassis_turn_clear_of_walls(state.transform, spin, dt)
+	var motion := _arm_stops_at_baskets(state.transform, Vector3(planar.x, planar.y, spin), dt)
+	state.linear_velocity = Vector3(motion.x, velocity.y, motion.y)
+	state.angular_velocity = Vector3(0, motion.z, 0)
+	_return_to_field(state)
+
+
+## Al girar pegado al muro, las esquinas del chasis cuadrado se meterían en él; como el giro se
+## impone en cada paso, la física acababa expulsando al robot fuera del campo o bajo el piso.
+## Si el giro mete más una esquina en el muro, no se gira (primero hay que despegarse).
+func _chassis_turn_clear_of_walls(xform: Transform3D, spin: float, dt: float) -> float:
+	if absf(spin) < 0.001:
+		return spin
+	var turned := Transform3D(Basis(Vector3.UP, spin * dt * 2.0) * xform.basis, xform.origin)
+	return 0.0 if _corner_depth(turned) > maxf(_corner_depth(xform), 0.0) + 0.0005 else spin
+
+
+## Cuánto se mete en el muro la esquina más metida del chasis (negativo si ninguna toca).
+func _corner_depth(xform: Transform3D) -> float:
+	var deepest := -INF
+	var h := CHASSIS_SIZE * 0.5
+	for corner: Vector3 in [Vector3(h.x, 0, h.z), Vector3(-h.x, 0, h.z), Vector3(h.x, 0, -h.z), Vector3(-h.x, 0, -h.z)]:
+		var p := xform * corner
+		deepest = maxf(deepest, maxf(absf(p.x), absf(p.z)) - FieldSpec.HALF)
+	return deepest
+
+
+## Red de seguridad: si un choque saca al robot del campo o lo hunde en el piso, vuelve adentro.
+func _return_to_field(state: PhysicsDirectBodyState3D) -> void:
+	var origin := state.transform.origin
+	var limit := FieldSpec.HALF - CHASSIS_SIZE.x * 0.5
+	# Solo si de verdad salió (centro fuera del muro o hundido): rozar el muro es normal.
+	if origin.y > -0.08 and absf(origin.x) < FieldSpec.HALF and absf(origin.z) < FieldSpec.HALF:
+		return
+	var inside := Vector3(clampf(origin.x, -limit, limit), 0.0, clampf(origin.z, -limit, limit))
+	state.transform = Transform3D(state.transform.basis, inside)
+	state.linear_velocity = Vector3.ZERO
+	state.angular_velocity = Vector3.ZERO
+
+
+## El brazo (garra y poste del elevador) no atraviesa las canastas: si el movimiento del
+## siguiente paso lo metería en una, se anula la parte que lo mete (avance, lado o giro).
+## `motion` = (velocidad x, velocidad z, giro).
+func _arm_stops_at_baskets(xform: Transform3D, motion: Vector3, dt: float) -> Vector3:
+	if arm_hits_basket(xform, lift_height, extension):
+		return motion  # ya estaba dentro (no debería pasar): se deja salir
+	var lookahead := dt * 2.0
+	var candidates := [
+		motion,
+		Vector3(0.0, motion.y, motion.z),
+		Vector3(motion.x, 0.0, motion.z),
+		Vector3(motion.x, motion.y, 0.0),
+		Vector3(0.0, 0.0, motion.z),
+		Vector3(motion.x, 0.0, 0.0),
+		Vector3(0.0, motion.y, 0.0),
+	]
+	for candidate: Vector3 in candidates:
+		var next := Transform3D(
+			Basis(Vector3.UP, candidate.z * lookahead) * xform.basis,
+			xform.origin + Vector3(candidate.x, 0.0, candidate.y) * lookahead
+		)
+		if not arm_hits_basket(next, lift_height, extension):
+			return candidate
+	return Vector3.ZERO
+
+
+## Si con el robot en `xform`, el elevador en `lift` y la corredera en `ext`, la garra o el
+## poste del elevador tocan una canasta.
+func arm_hits_basket(xform: Transform3D, lift: float, ext: float) -> bool:
+	var claw_y := CLAW_BASE_HEIGHT + lift
+	var reach := stats.intake_reach
+	var probes := [
+		[xform * Vector3(0, 0, -reach - ext), claw_y - 0.035, claw_y + 0.06, CLAW_HALF_WIDTH],
+		[xform * Vector3(0, 0, -reach + COLUMN_BEHIND_CLAW), 0.075, claw_y + 0.06, COLUMN_HALF_WIDTH],
+	]
+	for solid: AABB in FieldSpec.basket_solids():
+		for probe: Array in probes:
+			var p: Vector3 = probe[0]
+			var half: float = probe[3]
+			var y_min: float = probe[1]
+			var y_max: float = probe[2]
+			if y_max < solid.position.y or y_min > solid.end.y:
+				continue
+			if p.x + half > solid.position.x and p.x - half < solid.end.x \
+					and p.z + half > solid.position.z and p.z - half < solid.end.z:
+				return true
+	return false
 
 
 ## La garra no atraviesa los muros del campo: si ya los toca, el robot no avanza hacia afuera
@@ -135,7 +228,26 @@ func _claw_stops_at_walls(planar: Vector2) -> Vector2:
 		planar.y = minf(planar.y, 0.0)
 	elif claw.z < -limit:
 		planar.y = maxf(planar.y, 0.0)
+	planar = _chassis_stops_at_walls(planar)
 	return _specimen_stops_at_bar(planar, claw)
+
+
+## El chasis tampoco se empuja contra el muro: con la velocidad impuesta en cada paso,
+## el robot acababa metido varios centímetros y la física lo expulsaba bajo el piso.
+func _chassis_stops_at_walls(planar: Vector2) -> Vector2:
+	var yaw := global_rotation.y
+	var extent := CHASSIS_SIZE.x * 0.5 * (absf(cos(yaw)) + absf(sin(yaw)))
+	var limit := FieldSpec.HALF - extent
+	var p := global_position
+	if p.x > limit:
+		planar.x = minf(planar.x, 0.0)
+	elif p.x < -limit:
+		planar.x = maxf(planar.x, 0.0)
+	if p.z > limit:
+		planar.y = minf(planar.y, 0.0)
+	elif p.z < -limit:
+		planar.y = maxf(planar.y, 0.0)
+	return planar
 
 
 ## Con un espécimen en la garra a la altura de las barras, el clip choca con la barra de su
@@ -156,7 +268,17 @@ func _specimen_stops_at_bar(planar: Vector2, claw: Vector3) -> Vector2:
 
 
 func _physics_process(delta: float) -> void:
-	lift_height = clampf(lift_height + lift_input * stats.lift_speed * delta, 0.0, stats.lift_max_height)
+	var next_extension := clampf(
+		extension + extension_input * stats.extension_speed * delta, 0.0, stats.extension_max
+	)
+	if not arm_hits_basket(global_transform, lift_height, next_extension) \
+			or arm_hits_basket(global_transform, lift_height, extension):
+		extension = next_extension
+	var next_lift := clampf(lift_height + lift_input * stats.lift_speed * delta, 0.0, stats.lift_max_height)
+	# El elevador tampoco mete la garra en una canasta desde abajo o desde arriba.
+	if not arm_hits_basket(global_transform, next_lift, extension) \
+			or arm_hits_basket(global_transform, lift_height, extension):
+		lift_height = next_lift
 	_update_lift_nodes()
 	var claw := claw_position()
 	if held_sample:
@@ -171,14 +293,14 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_lift_nodes() -> void:
-	var local_claw := Vector3(0, CLAW_BASE_HEIGHT + lift_height, -stats.intake_reach)
+	var local_claw := Vector3(0, CLAW_BASE_HEIGHT + lift_height, -stats.intake_reach - extension)
 	visual.update_lift(local_claw, stats.intake_reach)
 	lift_tip.position = local_claw
-	_intake_area.position = Vector3(0, 0.15, -stats.intake_reach)
+	_intake_area.position = Vector3(0, 0.15, local_claw.z)
 
 
 func claw_position() -> Vector3:
-	return to_global(Vector3(0, CLAW_BASE_HEIGHT + lift_height, -stats.intake_reach))
+	return to_global(Vector3(0, CLAW_BASE_HEIGHT + lift_height, -stats.intake_reach - extension))
 
 
 ## Recoge la muestra más cercana a la garra si el elevador está abajo, o el espécimen de la
@@ -217,6 +339,7 @@ func _grab(sample: GameSample) -> void:
 	sample.held = true
 	sample.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	sample.freeze = true
+	sample.set_carried(true)
 	add_collision_exception_with(sample)
 
 
@@ -270,6 +393,7 @@ func preload_sample(sample: GameSample) -> void:
 	sample.held = true
 	sample.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	sample.freeze = true
+	sample.set_carried(true)
 	add_collision_exception_with(sample)
 	sample.global_transform = Transform3D(global_basis, claw_position())
 
@@ -298,6 +422,7 @@ func release() -> void:
 	sample.global_transform = Transform3D(global_basis, claw_position())
 	sample.freeze = false
 	sample.held = false
+	sample.set_carried(false)
 	sample.linear_velocity = linear_velocity
 	get_tree().create_timer(RELEASE_COLLISION_GRACE, true, true).timeout.connect(
 		func() -> void:
@@ -311,6 +436,7 @@ func _hang(sample: GameSample, level: String) -> void:
 	var top := FieldSpec.HIGH_CHAMBER_TOP if level == "high_chamber" else FieldSpec.LOW_CHAMBER_TOP
 	var claw := claw_position()
 	sample.held = false
+	sample.set_carried(false)
 	sample.hung = true
 	sample.scored = true
 	sample.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC

@@ -157,7 +157,8 @@ func _build_floor_and_walls() -> void:
 	var size := FieldSpec.FIELD_SIZE
 	var t := FieldSpec.WALL_THICKNESS
 	var h := FieldSpec.WALL_HEIGHT
-	_static_box("Floor", Vector3(size + 2.0 * t, 0.02, size + 2.0 * t), Vector3(0, -0.01, 0), "floor")
+	# Grueso (1 m) para que nada lo atraviese al ser empujado contra un muro (antes 2 cm).
+	_static_box("Floor", Vector3(size + 2.0 * t, 1.0, size + 2.0 * t), Vector3(0, -0.5, 0), "floor")
 	var edge := FieldSpec.HALF + t * 0.5
 	# Muros de policarbonato con riel de aluminio arriba y perfil oscuro abajo.
 	var spans := [
@@ -170,6 +171,13 @@ func _build_floor_and_walls() -> void:
 		var wall_size: Vector3 = span[0]
 		var base: Vector3 = span[1]
 		_static_box("Wall", wall_size, base + Vector3(0, h * 0.5, 0), "wall")
+		# Respaldo invisible de 50 cm hacia afuera: con el muro de 1 in, un robot empujado
+		# por otro contra el muro lo atravesaba y caía fuera del campo.
+		var outward := base.normalized()
+		var backing := Vector3(
+			wall_size.x if absf(outward.x) < 0.5 else 0.5, 1.0, wall_size.z if absf(outward.z) < 0.5 else 0.5
+		)
+		_collider_box(backing, base + outward * (0.25 - t * 0.5) + Vector3(0, 0.5, 0))
 		var rail_size := Vector3(maxf(wall_size.x, 0.03), 0.03, maxf(wall_size.z, 0.03))
 		_visual_box(rail_size, base + Vector3(0, h, 0), "rail")
 		_visual_box(rail_size, base + Vector3(0, h * 0.55, 0), "rail")
@@ -267,24 +275,19 @@ func _build_submersible() -> void:
 
 func _build_baskets(alliance: FieldSpec.Alliance) -> void:
 	var opening := FieldSpec.BASKET_OPENING
-	var wall_z := -FieldSpec.HALF + opening.y * 0.5 + 0.01
-	var specs := [
-		# APROX: posiciones sobre la pared; dejan sitio para que el chasis llegue debajo.
-		["low_basket", FieldSpec.LOW_BASKET_LIP, FieldSpec.HALF - 0.55],
-		["high_basket", FieldSpec.HIGH_BASKET_LIP, FieldSpec.HALF - 0.27],
-	]
-	for spec: Array in specs:
-		var lip: float = spec[1]
-		var center := FieldSpec.mirror(Vector3(spec[2], lip - FieldSpec.BASKET_DEPTH * 0.5, wall_z), alliance)
+	for basket: Array in FieldSpec.baskets(alliance):
+		var center: Vector3 = basket[1]
+		var lip := center.y + FieldSpec.BASKET_DEPTH * 0.5
 		_build_open_box(center, Vector3(opening.x, FieldSpec.BASKET_DEPTH, opening.y), _alliance_mat(alliance))
 		# Soporte desde el suelo hasta el fondo de la canasta.
 		var mount_h := lip - FieldSpec.BASKET_DEPTH
-		var mount_pos := FieldSpec.mirror(Vector3(spec[2], mount_h * 0.5, -FieldSpec.HALF + 0.02), alliance)
-		_static_box("BasketMount", Vector3(0.03, mount_h, 0.03), mount_pos, "metal")
+		# Pegado al muro: con 5 mm de separación, el chasis quedaba atrapado entre poste y muro.
+		var mount_pos := Vector3(center.x, mount_h * 0.5, signf(center.z) * (FieldSpec.HALF - 0.0175))
+		_static_box("BasketMount", Vector3(0.03, mount_h, 0.035), mount_pos, "metal")
 
 		var inner := BoxShape3D.new()
 		inner.size = Vector3(opening.x - 0.015, FieldSpec.BASKET_DEPTH - 0.02, opening.y - 0.015)
-		var zone := ScoringZone.create(spec[0], alliance, inner, SAMPLE_LAYER)
+		var zone := ScoringZone.create(basket[0], alliance, inner, SAMPLE_LAYER)
 		zone.position = center + Vector3(0, -0.005, 0)
 		_root.add_child(zone)
 		(zones["baskets"] as Array[ScoringZone]).append(zone)
@@ -373,6 +376,21 @@ func _static_box(node_name: String, size: Vector3, pos: Vector3, material_key: S
 	body.add_child(mesh_instance)
 	_root.add_child(body)
 	return body
+
+
+## Solo colisión, sin malla.
+func _collider_box(size: Vector3, pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = "WallBacking"
+	body.collision_layer = FIELD_LAYER
+	body.collision_mask = 0
+	body.position = pos
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	_root.add_child(body)
 
 
 func _static_rung(node_name: String, pos: Vector3) -> void:

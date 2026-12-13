@@ -52,6 +52,9 @@ const OBSERVATION_ZONE := Vector2(36.6 * INCH, 13.1 * INCH)
 const ROBOT_START_CUBE := 18.0 * INCH
 const ROBOT_MAX_FOOTPRINT := Vector2(20.0 * INCH, 42.0 * INCH)
 
+## Caché de basket_solids().
+static var _basket_solids: Array[AABB] = []
+
 
 ## Las alianzas son simétricas por un giro de 180° alrededor del centro del campo.
 ## La roja juega desde +Z mirando hacia -Z; la azul, al revés.
@@ -91,3 +94,28 @@ static func wall_specimen_slot(alliance: Alliance, index: int) -> Vector3:
 
 static func sample_color_for(alliance: Alliance) -> SampleColor:
 	return SampleColor.RED if alliance == Alliance.RED else SampleColor.BLUE
+
+
+## Canastas de la alianza: [[evento, centro de la caja interior], ...]. APROX: posiciones sobre
+## la pared; dejan sitio para que el chasis llegue debajo.
+static func baskets(alliance: Alliance) -> Array:
+	var wall_z := -HALF + BASKET_OPENING.y * 0.5 + 0.01
+	var result := []
+	for spec: Array in [["low_basket", LOW_BASKET_LIP, HALF - 0.55], ["high_basket", HIGH_BASKET_LIP, HALF - 0.27]]:
+		var lip: float = spec[1]
+		result.append([spec[0], mirror(Vector3(spec[2], lip - BASKET_DEPTH * 0.5, wall_z), alliance)])
+	return result
+
+
+## Volumen sólido de las 4 canastas (caja exterior, con paredes y fondo), para que el brazo
+## de los robots no las atraviese.
+static func basket_solids() -> Array[AABB]:
+	if not _basket_solids.is_empty():
+		return _basket_solids
+	var result: Array[AABB] = _basket_solids
+	var size := Vector3(BASKET_OPENING.x + 0.012, BASKET_DEPTH + 0.006, BASKET_OPENING.y + 0.012)
+	for alliance: Alliance in [Alliance.RED, Alliance.BLUE]:
+		for basket: Array in baskets(alliance):
+			var center: Vector3 = basket[1] - Vector3(0, 0.003, 0)
+			result.append(AABB(center - size * 0.5, size))
+	return result

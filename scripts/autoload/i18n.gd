@@ -30,13 +30,17 @@ const MESSAGES := {
 	"LIFT": ["Elevador: %.2f m", "Lift: %.2f m"],
 	"CONTROLS_KB": [
 		"WASD mover · flechas izq./der. girar · Espacio recoger · F soltar · flechas arriba/abajo elevador"
-		+ " (bajarlo sobre la barra cuelga el espécimen) · Retroceso detener · C cámara · V pintura · L idioma · clic: mirar",
+		+ " · E/Q estirar/recoger brazo (bajarlo sobre la barra cuelga el espécimen)"
+		+ " · Retroceso detener · C cámara · V pintura · L idioma · clic: mirar",
 		"WASD move · left/right arrows turn · Space intake · F release · lower onto the bar to hang · up/down arrows lift"
+		+ " · E/Q extend/retract arm"
 		+ " · Backspace stop · C camera · V paint · L language · click: look",
 	],
 	"CONTROLS_PAD": [
-		"Control: stick izq. mover · stick der. girar · A recoger · B soltar · RB/LB elevador · Back cámara · Y detener",
-		"Gamepad: left stick move · right stick turn · A intake · B release · RB/LB lift · Back camera · Y stop",
+		"Control: stick izq. mover · stick der. girar · A recoger · B soltar · RB/LB elevador"
+		+ " · RT/LT estirar/recoger brazo · Back cámara · Y detener",
+		"Gamepad: left stick move · right stick turn · A intake · B release · RB/LB lift"
+		+ " · RT/LT extend/retract arm · Back camera · Y stop",
 	],
 	"FINAL_SCORE": ["Puntuación final", "Final score"],
 	"RESTART": ["Enter / Start: ver resultados del evento", "Enter / Start: see the event results"],
@@ -78,6 +82,7 @@ const MESSAGES := {
 	"BLOCK_LIFT": ["Elevador a", "Lift to"],
 	"BLOCK_RAISE_ARM": ["Subir brazo", "Raise arm"],
 	"BLOCK_LOWER_ARM": ["Bajar brazo", "Lower arm"],
+	"BLOCK_EXTEND_ARM": ["Estirar brazo a (cm)", "Extend arm to (cm)"],
 	"BLOCK_INTAKE": ["Recoger muestra", "Pick up sample"],
 	"BLOCK_RELEASE": ["Soltar muestra", "Release sample"],
 	"BLOCK_WAIT": ["Esperar", "Wait"],

@@ -126,6 +126,7 @@ func _physics_process(delta: float) -> void:
 		_robot.drive_input = Vector2.ZERO
 		_robot.turn_input = 0.0
 		_robot.lift_input = 0.0
+		_robot.extension_input = 0.0
 	_status.text = tr("PROG_STATUS") % [_test_time, TEST_SECONDS, _score.total()]
 
 

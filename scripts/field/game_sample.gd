@@ -46,6 +46,14 @@ static func create(sample_color: FieldSpec.SampleColor, material: Material) -> G
 
 
 ## El human player le pone el clip: una pinza gris encima de la muestra.
+## En la garra la muestra no choca con nada: es un cuerpo que se teletransporta cada frame y,
+## en Jolt, eso "barre" su camino y lanzaba muestras y robots (un robot salía disparado a 2 m/s
+## contra el muro y quedaba fuera del campo).
+func set_carried(carried: bool) -> void:
+	collision_layer = 0 if carried else 4
+	collision_mask = 0 if carried else 1 | 2 | 4
+
+
 func make_specimen() -> void:
 	if is_specimen:
 		return

@@ -36,6 +36,7 @@ var _last_totals := {RED: 0, BLUE: 0}
 func _ready() -> void:
 	attract = GameState.attract_mode
 	RobotAI.claimed.clear()
+	RobotAI.basket_users.clear()
 	_venue = VenueBuilder.new()
 	_venue.build(self)
 	zones = FieldBuilder.new().build(self)
@@ -64,6 +65,12 @@ func _ready() -> void:
 			# El compañero de alianza trabaja en la mitad izquierda durante el autónomo.
 			ais[0].auto_lane_max_x = PARTNER_AUTO_LANE_X
 			_hud.auto_note = "AUTO_NOTE_PROGRAM"
+
+
+func _exit_tree() -> void:
+	# Los registros compartidos de la IA no deben retener objetos de un match ya cerrado.
+	RobotAI.claimed.clear()
+	RobotAI.basket_users.clear()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -118,6 +125,7 @@ func _physics_process(delta: float) -> void:
 			ai.robot.drive_input = Vector2.ZERO
 			ai.robot.turn_input = 0.0
 			ai.robot.lift_input = 0.0
+			ai.robot.extension_input = 0.0
 	if clock.phase != MatchClock.Phase.PRE_MATCH:
 		_score_baskets()
 	if clock.is_running():
@@ -145,10 +153,12 @@ func _drive_robot() -> void:
 			robot.drive_input = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 			robot.turn_input = Input.get_axis("turn_left", "turn_right")
 			robot.lift_input = Input.get_axis("lift_down", "lift_up")
+			robot.extension_input = Input.get_axis("retract_arm", "extend_arm")
 		_:
 			robot.drive_input = Vector2.ZERO
 			robot.turn_input = 0.0
 			robot.lift_input = 0.0
+			robot.extension_input = 0.0
 
 
 ## WASD es relativo a la cámara activa: W aleja el robot de la cámara, D lo mueve a la derecha de la pantalla.

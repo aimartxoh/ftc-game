@@ -12,7 +12,7 @@ Borrador 1 (mockup): 16 personas animadas (drive teams, human players y árbitro
 2. Abre Godot → **Import** → elige el archivo `project.godot` de esta carpeta.
 3. Pulsa **Run** (F5).
 
-Controles: WASD mover (relativo a la cámara), flechas izquierda/derecha girar, Espacio recoger, F soltar, bajar el brazo sobre la barra cuelga el espécimen, Retroceso detener el match, flechas arriba/abajo elevador, C cambiar cámara (transmisión, persecución, driver, robot, general), V quitar/poner el acabado pintado, L cambiar idioma, Enter empezar. Con control: stick izquierdo mover, stick derecho girar, A recoger, B soltar, RB/LB elevador, Back cámara, Start empezar o ver resultados, Y detener el match. Cada fase del match tiene su sonido (carga, zumbidos, voz 3-2-1, campanas, silbato, sirena).
+Controles: WASD mover (relativo a la cámara), flechas izquierda/derecha girar, Espacio recoger, F soltar, bajar el brazo sobre la barra cuelga el espécimen, Retroceso detener el match, flechas arriba/abajo elevador, E/Q estirar/recoger el brazo, C cambiar cámara (transmisión, persecución, driver, robot, general), V quitar/poner el acabado pintado, L cambiar idioma, Enter empezar. Con control: stick izquierdo mover, stick derecho girar, A recoger, B soltar, RB/LB elevador, RT/LT estirar/recoger el brazo, Back cámara, Start empezar o ver resultados, Y detener el match. Cada fase del match tiene su sonido (carga, zumbidos, voz 3-2-1, campanas, silbato, sirena).
 
 ## Desarrollo
 
