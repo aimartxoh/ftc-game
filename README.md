@@ -4,7 +4,7 @@ Juego de PC (Godot 4) inspirado en las competencias de robótica juvenil tipo FI
 
 ## Estado
 
-Borrador 1 (mockup): unas 40 personas animadas (drive teams, human players, árbitros y público en gradas); temporada 1 (ABISAL) con 3 regionales, nacional y mundial; la temporada 2 (CIFRA) aparece pero su campo aún no está construido. Cada evento: autónomo por bloques con campo de práctica y un match de ABISAL en un pabellón con luz de atardecer y acabado pintado. Campo con medidas reales, 80 muestras con física, tu robot y 3 robots de la IA, reloj de 30 s + 8 s + 2:00 y marcador con los puntos oficiales. Textos en español e inglés.
+Borrador 1 (mockup): 16 personas animadas (drive teams, human players y árbitros); temporada 1 (ABISAL) con 3 regionales, nacional y mundial; la temporada 2 (CIFRA) aparece pero su campo aún no está construido. Cada evento: autónomo por bloques con campo de práctica y un match de ABISAL en un pabellón con luz de atardecer y acabado pintado. Campo con medidas reales, 80 muestras con física, tu robot y 3 robots de la IA, reloj de 30 s + 8 s + 2:00 y marcador con los puntos oficiales. Textos en español e inglés.
 
 ## Cómo correrlo
 
@@ -12,7 +12,7 @@ Borrador 1 (mockup): unas 40 personas animadas (drive teams, human players, árb
 2. Abre Godot → **Import** → elige el archivo `project.godot` de esta carpeta.
 3. Pulsa **Run** (F5).
 
-Controles: WASD mover (relativo a la cámara), flechas izquierda/derecha girar, Espacio recoger, F soltar (o colgar un espécimen en la barra), Retroceso detener el match, flechas arriba/abajo elevador, C cambiar cámara (transmisión, desde el robot, driver, superior), V quitar/poner el acabado pintado, L cambiar idioma, Enter empezar. Con control: stick izquierdo mover, stick derecho girar, A recoger, B soltar, RB/LB elevador, Back cámara, Start empezar o ver resultados, Y detener el match. Cada fase del match tiene su sonido (carga, zumbidos, voz 3-2-1, campanas, silbato, sirena).
+Controles: WASD mover (relativo a la cámara), flechas izquierda/derecha girar, Espacio recoger, F soltar (o colgar un espécimen en la barra), Retroceso detener el match, flechas arriba/abajo elevador, C cambiar cámara (transmisión, persecución, driver, robot, general), V quitar/poner el acabado pintado, L cambiar idioma, Enter empezar. Con control: stick izquierdo mover, stick derecho girar, A recoger, B soltar, RB/LB elevador, Back cámara, Start empezar o ver resultados, Y detener el match. Cada fase del match tiene su sonido (carga, zumbidos, voz 3-2-1, campanas, silbato, sirena).
 
 ## Desarrollo
 

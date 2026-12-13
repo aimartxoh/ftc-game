@@ -220,6 +220,7 @@ func test_menu_loads() -> bool:
 
 func test_controls_follow_broadcast_camera() -> bool:
 	var match_node := await _load_match()
+	await _frames(2)
 	match_node._align_controls_to_camera()
 	var robot: Robot = match_node.robot
 	check(robot.driver_forward.is_equal_approx(Vector3(-1, 0, 0)), "W aleja el robot de la cámara de transmisión")
@@ -229,7 +230,7 @@ func test_controls_follow_broadcast_camera() -> bool:
 		if event is InputEventKey:
 			turn_keys.append((event as InputEventKey).physical_keycode)
 	check(turn_keys == [KEY_LEFT, KEY_RIGHT], "girar con las flechas izquierda y derecha")
-	check_eq(match_node._cameras.size(), 4, "4 cámaras: transmisión, robot, driver y superior")
+	check_eq(match_node._cameras.cameras.size(), 5, "5 cámaras: transmisión, persecución, driver, robot y general")
 	match_node.queue_free()
 	await _frames(2)
 	return true
@@ -370,7 +371,7 @@ func test_season_hub_loads() -> bool:
 func test_people_animated() -> bool:
 	var match_node := await _load_match()
 	var people: Array[Person] = match_node._venue.people
-	check(people.size() >= 30, "hay drivers, coaches, human players, árbitros y público (%d)" % people.size())
+	check_eq(people.size(), 16, "solo las personas del match: 8 drivers, 4 coaches, 2 human players y 2 árbitros")
 	var roles := {}
 	var drivers_with_pad := 0
 	for person: Person in people:
@@ -380,7 +381,7 @@ func test_people_animated() -> bool:
 		if not person.player.is_playing():
 			_fail("una persona no tiene animación")
 			break
-	check_eq(roles.size(), Person.Role.size(), "aparecen los 6 roles")
+	check_eq(roles.size(), 4, "driver, coach, human player y árbitro (sin público)")
 	check_eq(drivers_with_pad, 8, "los 8 drivers llevan control en las manos")
 	check_eq(people[0].player.get_animation_list().size(), 11, "cada modelo trae 11 clips")
 	match_node.queue_free()
@@ -404,11 +405,9 @@ func test_match_audio_cues() -> bool:
 		if audio.last_cue != heard[-1]:
 			heard.append(audio.last_cue)
 	var expected: Array[String] = [
-		"match_start_charge.wav", "auto_end_buzzers.wav", "announcer_en.wav", "teleop_start_bells.wav",
-		"endgame_whistle.wav", "match_end_buzzer.wav",
+		"match_start_charge.ogg", "auto_end_buzzers.ogg", "announcer.ogg", "teleop_start_bells.ogg",
+		"endgame_whistle.ogg", "match_end_buzzer.ogg",
 	]
-	if TranslationServer.get_locale().begins_with("es"):
-		expected[2] = "announcer_es.wav"
 	check(heard == expected, "los sonidos del match suenan en orden: %s" % [heard])
 	var stopped := MatchClock.new()
 	stopped.start()

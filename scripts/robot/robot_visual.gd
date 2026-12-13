@@ -13,9 +13,9 @@ var _dark: StandardMaterial3D
 
 
 func build(robot: Node3D, alliance: FieldSpec.Alliance, number: String, reach: float) -> void:
-	_aluminum = _mat(Color(0.8, 0.82, 0.86), 0.3, 0.9)
-	_dark = _mat(Color(0.08, 0.08, 0.09), 0.5, 0.2)
-	var plate_color := Color(0.82, 0.12, 0.12) if alliance == FieldSpec.Alliance.RED else Color(0.14, 0.32, 0.85)
+	_aluminum = _mat(Color(0.72, 0.73, 0.75), 0.45, 0.85)  # aluminio satinado
+	_dark = _mat(Color(0.06, 0.06, 0.065), 0.75, 0.0)  # plástico y goma
+	var plate_color := Color(0.62, 0.1, 0.1) if alliance == FieldSpec.Alliance.RED else Color(0.1, 0.22, 0.6)
 	var y0 := 0.015
 
 	# Chasis: dos perfiles laterales, dos transversales y placa base.
@@ -37,9 +37,10 @@ func build(robot: Node3D, alliance: FieldSpec.Alliance, number: String, reach: f
 
 	# Electrónica: hub de control, batería, interruptor y cables.
 	_box(robot, Vector3(0.1, 0.03, 0.14), Vector3(0.07, y0 + 0.11, 0.08), _mat(Color(0.12, 0.12, 0.14), 0.5, 0.2))
-	_box(robot, Vector3(0.1, 0.006, 0.14), Vector3(0.07, y0 + 0.128, 0.08), _mat(Color(0.95, 0.45, 0.1), 0.5, 0.0))
-	_box(robot, Vector3(0.14, 0.045, 0.05), Vector3(-0.07, y0 + 0.115, 0.12), _mat(Color(0.95, 0.75, 0.1), 0.6, 0.0))
-	_box(robot, Vector3(0.03, 0.03, 0.03), Vector3(0.14, y0 + 0.11, 0.17), _mat(Color(0.9, 0.1, 0.1), 0.5, 0.0))
+	_box(robot, Vector3(0.1, 0.004, 0.02), Vector3(0.07, y0 + 0.127, 0.145), _mat(Color(0.8, 0.38, 0.1), 0.6, 0.0))
+	_box(robot, Vector3(0.14, 0.045, 0.05), Vector3(-0.07, y0 + 0.115, 0.12), _mat(Color(0.1, 0.1, 0.1), 0.7, 0.0))
+	_box(robot, Vector3(0.06, 0.046, 0.051), Vector3(-0.07, y0 + 0.115, 0.12), _mat(Color(0.75, 0.62, 0.15), 0.7, 0.0))
+	_box(robot, Vector3(0.03, 0.025, 0.03), Vector3(0.14, y0 + 0.11, 0.17), _dark)
 	for i in 3:
 		var wire_color := Color(0.8, 0.1, 0.1) if i == 0 else Color(0.05, 0.05, 0.05)
 		var wire_pos := Vector3(0.02 * i - 0.02, y0 + 0.13, 0.0)
@@ -53,7 +54,8 @@ func build(robot: Node3D, alliance: FieldSpec.Alliance, number: String, reach: f
 		label.text = number
 		label.font_size = 64
 		label.pixel_size = 0.0012
-		label.modulate = Color.WHITE
+		label.modulate = Color(0.95, 0.95, 0.95)
+		label.shaded = true
 		label.outline_size = 0
 		label.position = Vector3(sx * 0.004, 0, 0)
 		label.rotation.y = PI * 0.5 * sx
@@ -75,7 +77,7 @@ func build(robot: Node3D, alliance: FieldSpec.Alliance, number: String, reach: f
 	robot.add_child(claw)
 	_box(claw, Vector3(0.06, 0.04, 0.05), Vector3(0, 0.03, 0.05), _dark)
 	for sx: float in [-1.0, 1.0]:
-		_box(claw, Vector3(0.012, 0.05, 0.06), Vector3(sx * 0.055, 0.0, 0.0), _mat(Color(0.95, 0.65, 0.1), 0.5, 0.0))
+		_box(claw, Vector3(0.012, 0.05, 0.06), Vector3(sx * 0.055, 0.0, 0.0), _mat(Color(0.12, 0.12, 0.13), 0.65, 0.0))
 
 
 ## Coloca las etapas del elevador según la altura de la garra.

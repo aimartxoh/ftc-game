@@ -349,11 +349,14 @@ def process(src, dst):
     feet = co[co[:, 2] < co[:, 2].min() + 0.02]
     shins = co[(co[:, 2] > co[:, 2].min() + 0.08) & (co[:, 2] < co[:, 2].min() + 0.12)]
     toe = feet.mean(0) - shins.mean(0)
+    # Bake the world transform into the mesh first, then turn the vertices themselves
+    # (rotating the object and applying it was not reliable on these imports).
+    obj.data.transform(obj.matrix_world)
+    obj.matrix_world = Matrix.Identity(4)
     if abs(toe[0]) > abs(toe[1]):
-        obj.rotation_euler.z = -math.pi / 2 if toe[0] > 0 else math.pi / 2
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+        angle = -math.pi / 2 if toe[0] > 0 else math.pi / 2
+        obj.data.transform(Matrix.Rotation(angle, 4, "Z"))
+    obj.data.update()
     arm = build_armature(obj)
     skin(obj, arm)
     bake_clips(arm)

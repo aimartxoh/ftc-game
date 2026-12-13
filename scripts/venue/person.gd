@@ -5,6 +5,7 @@ extends Node3D
 ## Cambia de clip cada pocos segundos con transición, con velocidad y fase distintas,
 ## para que nadie se mueva igual que el de al lado.
 
+## Los roles de público quedan para pantallas futuras; el match ya no tiene público.
 enum Role { DRIVER, COACH, HUMAN_PLAYER, REFEREE, AUDIENCE_STANDING, AUDIENCE_SEATED }
 
 ## Clips por rol con su peso. Un solo clip = no cambia.

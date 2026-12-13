@@ -3,13 +3,13 @@
 shader_type canvas_item;
 
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
-uniform int radius : hint_range(1, 6) = 3;
-uniform float paint_strength : hint_range(0.0, 1.0) = 1.0;
-uniform vec3 shadow_tint = vec3(0.36, 0.28, 0.58);
-uniform vec3 highlight_tint = vec3(1.0, 0.8, 0.58);
-uniform float grade_strength : hint_range(0.0, 1.0) = 0.4;
-uniform float grain_strength : hint_range(0.0, 0.2) = 0.035;
-uniform float vignette_strength : hint_range(0.0, 1.0) = 0.35;
+uniform int radius : hint_range(1, 6) = 2;
+uniform float paint_strength : hint_range(0.0, 1.0) = 0.6;
+uniform vec3 shadow_tint = vec3(0.78, 0.8, 0.9);
+uniform vec3 highlight_tint = vec3(1.0, 0.96, 0.9);
+uniform float grade_strength : hint_range(0.0, 1.0) = 0.25;
+uniform float grain_strength : hint_range(0.0, 0.2) = 0.02;
+uniform float vignette_strength : hint_range(0.0, 1.0) = 0.18;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);

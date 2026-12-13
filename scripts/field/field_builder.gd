@@ -106,8 +106,8 @@ static func spawn_samples(parent: Node3D) -> Array[GameSample]:
 func _make_materials() -> void:
 	# Paleta tomada de las imágenes de referencia del usuario (atardecer cálido, sombras moradas).
 	_materials = {
-		"floor": _mat(Color(0.2, 0.21, 0.27), 0.95),
-		"seam": _mat(Color(0.13, 0.13, 0.18), 0.95),
+		"floor": _mat(Color(0.27, 0.27, 0.29), 0.95),
+		"seam": _mat(Color(0.17, 0.17, 0.18), 0.95),
 		"wall": _polycarbonate(),
 		"rail": _metal(Color(0.78, 0.8, 0.84)),
 		"rail_dark": _mat(Color(0.08, 0.08, 0.1), 0.5),

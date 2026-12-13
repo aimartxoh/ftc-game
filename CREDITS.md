@@ -20,7 +20,5 @@ Referencias consultadas (no se incluyen en el juego): Competition Manuals de FIR
 
 | Archivo | Origen | Licencia | Uso |
 | --- | --- | --- | --- |
-| `assets/audio/*.wav` (salvo la voz) | Sintetizados por código con `tools/make_match_sounds.py` (numpy). La melodía de la carga es el toque de corneta tradicional «Charge», de dominio público | Propios del proyecto | Señales del match |
-| `assets/audio/announcer_en.wav`, `announcer_es.wav` | Voz sintética de espeak-ng (GPL-3.0, usada como herramienta; el audio generado no queda bajo GPL) a través de `espeakng-loader` | Propios del proyecto | Aviso de la transición |
-
-Referencia escuchada pero no incluida: un timer de match de DECODE que compartió el usuario (sonidos oficiales de FIRST, con derechos de FIRST).
+| `assets/audio/*.ogg` | Cortados de una grabación de un timer de match de FIRST Tech Challenge DECODE que dio el usuario (sonidos oficiales de FIRST, publicados por el equipo Electric Quahogs) | © FIRST. Sin licencia para redistribuir: solo uso personal hasta tener permiso | Señales del match |
+| `assets/audio/match_stopped_foghorn.wav` | Sintetizado por código (`tools/make_match_sounds.py`) | Propio del proyecto | Match detenido |
