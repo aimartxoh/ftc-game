@@ -7,7 +7,7 @@ const BLUE := FieldSpec.Alliance.BLUE
 ## Una muestra cuenta en la canasta cuando lleva este tiempo quieta dentro.
 const SETTLE_SECONDS := 0.5
 ## Velocidad (m/s) a la que la garra tira un espécimen de la pared en vez de tomarlo.
-const KNOCK_SPEED := 0.35
+const KNOCK_SPEED := 0.5
 ## Límite x del compañero rojo en el autónomo (nuestro robot sale en x = 0.6).
 const PARTNER_AUTO_LANE_X := -0.35
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"

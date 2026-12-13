@@ -14,9 +14,13 @@ const CLAW_BASE_HEIGHT := 0.10
 ## La muestra suelta hereda la velocidad del robot y nada más: no se lanza (regla G417).
 const RELEASE_COLLISION_GRACE := 0.5
 ## Contacto con la barra: distancia horizontal máxima entre la garra y la barra.
-const HANG_REACH := 0.06
-## Para tomar un espécimen de la pared, la garra debe tocar su clip (distancia al centro).
-const WALL_GRAB_DISTANCE := 0.05
+const HANG_REACH := 0.09
+## Para tomar un espécimen de la pared, la garra debe tocar su clip: distancia horizontal y
+## diferencia de altura máximas.
+const WALL_GRAB_REACH := 0.09
+const WALL_GRAB_HEIGHT := 0.07
+## Distancia mínima entre la garra y la cara interior del muro.
+const CLAW_WALL_GAP := 0.012
 
 @export var stats: RobotStats = RobotStats.new()
 @export var alliance: FieldSpec.Alliance = FieldSpec.Alliance.RED
@@ -107,10 +111,27 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var planar := Vector2(velocity.x, velocity.z).move_toward(
 		Vector2(target.x, target.z), stats.acceleration * dt
 	)
+	planar = _claw_stops_at_walls(planar)
 	state.linear_velocity = Vector3(planar.x, velocity.y, planar.y)
 	var target_spin := -turn_input * stats.turn_speed
 	var spin := move_toward(state.angular_velocity.y, target_spin, stats.turn_acceleration * dt)
 	state.angular_velocity = Vector3(0, spin, 0)
+
+
+## La garra no atraviesa los muros del campo: si ya los toca, el robot no avanza hacia afuera
+## (sin esto, la garra pasaría de largo los especímenes colgados en la pared).
+func _claw_stops_at_walls(planar: Vector2) -> Vector2:
+	var claw := claw_position()
+	var limit := FieldSpec.HALF - CLAW_WALL_GAP
+	if claw.x > limit:
+		planar.x = minf(planar.x, 0.0)
+	elif claw.x < -limit:
+		planar.x = maxf(planar.x, 0.0)
+	if claw.z > limit:
+		planar.y = minf(planar.y, 0.0)
+	elif claw.z < -limit:
+		planar.y = maxf(planar.y, 0.0)
+	return planar
 
 
 func _physics_process(delta: float) -> void:
@@ -183,9 +204,43 @@ func _wall_specimen_at_claw() -> GameSample:
 	for node: Node in get_tree().get_nodes_in_group("samples"):
 		var sample := node as GameSample
 		if sample and sample.on_wall and sample.can_score_for(alliance):
-			if sample.global_position.distance_to(claw) < WALL_GRAB_DISTANCE:
+			var offset := sample.global_position - claw
+			if Vector2(offset.x, offset.z).length() < WALL_GRAB_REACH and absf(offset.y) < WALL_GRAB_HEIGHT:
 				return sample
 	return null
+
+
+## Ayuda para el HUD: qué falta para colgar o tomar un espécimen ("" si nada que decir).
+func hint_key() -> String:
+	if held_sample and held_sample.is_specimen:
+		return _hang_hint(claw_position())
+	if held_sample == null:
+		return _wall_hint(claw_position())
+	return ""
+
+
+func _hang_hint(claw: Vector3) -> String:
+	var distance := absf(claw.z - FieldSpec.chamber_z(alliance))
+	if distance > 0.3 or absf(claw.x) > FieldSpec.CHAMBER_WIDTH * 0.5:
+		return ""
+	var hint := "HINT_RAISE"
+	if claw.y > FieldSpec.LOW_CHAMBER_TOP:
+		hint = "HINT_APPROACH"
+		if distance < HANG_REACH:
+			hint = "HINT_LOWER_HIGH" if claw.y > FieldSpec.HIGH_CHAMBER_TOP else "HINT_LOWER_LOW"
+	return hint
+
+
+func _wall_hint(claw: Vector3) -> String:
+	if _wall_specimen_at_claw():
+		return "HINT_GRAB"
+	for node: Node in get_tree().get_nodes_in_group("samples"):
+		var sample := node as GameSample
+		if sample and sample.on_wall and sample.can_score_for(alliance):
+			var offset := sample.global_position - claw
+			if Vector2(offset.x, offset.z).length() < 0.35:
+				return "HINT_WALL_HEIGHT"
+	return ""
 
 
 ## Empieza el match sujetando esta muestra o espécimen (precarga permitida por el manual).

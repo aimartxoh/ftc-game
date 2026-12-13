@@ -20,8 +20,10 @@ const SAMPLE_MASS := 0.03  # kg, APROX
 const YELLOW_SAMPLES := 40
 const ALLIANCE_SAMPLES := 20
 
-## Zona del sumergible: largo en X, ancho en Z.
-const SUBMERSIBLE_ZONE := Vector2(42.75 * INCH, 27.5 * INCH)
+## Zona del sumergible: el lado corto (27.5 in, en X) da a cada alianza y lleva su chamber;
+## el lado largo (42.75 in, en Z) lleva las barras de ascenso. Así el robot sale de su muro y
+## avanza derecho hasta su chamber.
+const SUBMERSIBLE_ZONE := Vector2(27.5 * INCH, 42.75 * INCH)
 const BARRIER_HEIGHT := 2.0 * INCH
 const OUTRIGGER_LENGTH := 9.25 * INCH
 const LOW_RUNG_TOP := 20.0 * INCH

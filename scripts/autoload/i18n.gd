@@ -152,6 +152,15 @@ const MESSAGES := {
 		"Match detenido (no cuenta) · Enter: volver a jugarlo",
 		"Match stopped (does not count) · Enter: replay it",
 	],
+	"HINT_RAISE": ["Sube el brazo por encima de la barra", "Raise the arm above the bar"],
+	"HINT_APPROACH": ["Acércate hasta tocar la barra", "Move in until you touch the bar"],
+	"HINT_LOWER_HIGH": ["Baja el brazo para colgar en la barra alta", "Lower the arm to hang on the high bar"],
+	"HINT_LOWER_LOW": ["Baja el brazo para colgar en la barra baja", "Lower the arm to hang on the low bar"],
+	"HINT_GRAB": ["Espacio: tomar el espécimen", "Space: grab the specimen"],
+	"HINT_WALL_HEIGHT": [
+		"Pon la garra a la altura del clip (~0.19 m) y tócalo despacio",
+		"Put the claw at clip height (~0.19 m) and touch it gently",
+	],
 }
 
 

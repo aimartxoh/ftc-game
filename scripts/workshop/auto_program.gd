@@ -39,9 +39,9 @@ const BLOCK_TIMEOUT := 6.0
 const EXAMPLE := [
 	{"op": "strafe_left", "value": 45.0},
 	{"op": "lift", "value": 3.0},
-	{"op": "forward", "value": 90.0},
+	{"op": "forward", "value": 71.0},
 	{"op": "lift", "value": 0.0},
-	{"op": "backward", "value": 92.0},
+	{"op": "backward", "value": 73.0},
 	{"op": "strafe_right", "value": 121.0},
 ]
 ## Ejemplo anterior: muestra roja de la marca más cercana a la canasta alta.

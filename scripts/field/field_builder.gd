@@ -62,9 +62,11 @@ static func sample_layout() -> Array:
 		pool[i] = pool[j]
 		pool[j] = tmp
 
-	var cols := 8
-	var spacing := Vector2(0.12, 0.065)
-	var origin := Vector2(-spacing.x * (cols - 1) * 0.5, -spacing.y * 4.0)
+	# Dentro del sumergible: 5 columnas a lo ancho (X) y filas a lo largo (Z).
+	var cols := 5
+	var spacing := Vector2(0.12, 0.068)
+	var rows := ceili(float(pool.size()) / cols)
+	var origin := Vector2(-spacing.x * (cols - 1) * 0.5, -spacing.y * (rows - 1) * 0.5)
 	for i in pool.size():
 		var cell := Vector2(i % cols, i / cols)
 		var pos := origin + cell * spacing
@@ -112,7 +114,7 @@ func _make_materials() -> void:
 		"rail": _metal(Color(0.78, 0.8, 0.84)),
 		"rail_dark": _mat(Color(0.08, 0.08, 0.1), 0.5),
 		"metal": _metal(Color(0.82, 0.84, 0.88)),
-		"rung": _mat(Color(0.82, 0.12, 0.1), 0.45),
+		"rung": _metal(Color(0.7, 0.72, 0.75)),
 		"red": _mat(Color(0.85, 0.13, 0.12), 0.6),
 		"blue": _mat(Color(0.12, 0.28, 0.82), 0.6),
 		"white": _mat(Color(0.95, 0.95, 0.92), 0.8),
@@ -214,45 +216,48 @@ func _attach_box(parent: Node3D, size: Vector3, pos: Vector3, material_key: Stri
 	parent.add_child(mesh_instance)
 
 
+## Sumergible como en el dibujo de la estructura (imagen del usuario, 2026-12-13): marco de
+## 4 postes; en cada lado corto (el que da a una alianza) va el chamber de esa alianza entre los
+## dos postes, con la barra baja abajo y la alta arriba; en los lados largos, la barra baja y
+## la barra alta de ascenso; patas inclinadas hacia afuera en los lados largos.
 func _build_submersible() -> void:
-	var length := FieldSpec.SUBMERSIBLE_ZONE.x
-	var width := FieldSpec.SUBMERSIBLE_ZONE.y
+	var half_x := FieldSpec.SUBMERSIBLE_ZONE.x * 0.5  # lado corto, frente a las alianzas
+	var half_z := FieldSpec.SUBMERSIBLE_ZONE.y * 0.5  # lado largo
 	var bar := 0.025
 	var barrier_h := FieldSpec.BARRIER_HEIGHT
-	_static_box("BarrierRed", Vector3(length, barrier_h, bar), Vector3(0, barrier_h * 0.5, width * 0.5), "metal")
-	_static_box("BarrierBlue", Vector3(length, barrier_h, bar), Vector3(0, barrier_h * 0.5, -width * 0.5), "metal")
-	_static_box("BarrierEast", Vector3(bar, barrier_h, width), Vector3(length * 0.5, barrier_h * 0.5, 0), "metal")
-	_static_box("BarrierWest", Vector3(bar, barrier_h, width), Vector3(-length * 0.5, barrier_h * 0.5, 0), "metal")
+	var size_x := half_x * 2.0
+	var size_z := half_z * 2.0
+	_static_box("BarrierRed", Vector3(size_x, barrier_h, bar), Vector3(0, barrier_h * 0.5, half_z), "rail_dark")
+	_static_box("BarrierBlue", Vector3(size_x, barrier_h, bar), Vector3(0, barrier_h * 0.5, -half_z), "rail_dark")
+	_static_box("BarrierEast", Vector3(bar, barrier_h, size_z), Vector3(half_x, barrier_h * 0.5, 0), "rail_dark")
+	_static_box("BarrierWest", Vector3(bar, barrier_h, size_z), Vector3(-half_x, barrier_h * 0.5, 0), "rail_dark")
 
-	var post_h := FieldSpec.HIGH_RUNG_TOP + 0.05
+	var post := 0.035
+	var top := FieldSpec.HIGH_RUNG_TOP
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			var post_pos := Vector3(sx * length * 0.5, post_h * 0.5, sz * width * 0.5)
-			_static_box("Post", Vector3(0.04, post_h, 0.04), post_pos, "metal")
-
-	# Chamber de cada alianza: un solo marco con dos postes y las dos barras,
-	# la baja abajo y la alta arriba.
-	var pipe := 1.05 * FieldSpec.INCH
-	var half_w := FieldSpec.CHAMBER_WIDTH * 0.5
+			_static_box("Post", Vector3(post, top, post), Vector3(sx * half_x, top * 0.5, sz * half_z), "metal")
+			# Pata inclinada hacia afuera (APROX: según el dibujo, ~9 in más allá del marco).
+			var leg := _visual_box(Vector3(0.03, 0.62, 0.03), Vector3.ZERO, "metal")
+			leg.position = Vector3(sx * (half_x + FieldSpec.OUTRIGGER_LENGTH * 0.5), 0.27, sz * half_z)
+			leg.rotation.z = sx * 0.42
+	# Marco de arriba en los lados cortos.
 	for sz: float in [-1.0, 1.0]:
-		var z := sz * width * 0.5
-		for top: float in [FieldSpec.LOW_CHAMBER_TOP, FieldSpec.HIGH_CHAMBER_TOP]:
-			var chamber_pos := Vector3(0, top - pipe * 0.5, z)
-			_static_box("Chamber", Vector3(FieldSpec.CHAMBER_WIDTH + pipe * 2.0, pipe, pipe), chamber_pos, "metal")
-		var chamber_post_h := FieldSpec.HIGH_CHAMBER_TOP - barrier_h
-		for sx: float in [-1.0, 1.0]:
-			var chamber_post_pos := Vector3(sx * (half_w + pipe * 0.5), barrier_h + chamber_post_h * 0.5, z)
-			_static_box("ChamberPost", Vector3(pipe, chamber_post_h, pipe), chamber_post_pos, "metal")
+		_static_box("TopBar", Vector3(size_x, 0.03, 0.03), Vector3(0, top - 0.015, sz * half_z), "metal")
 
+	# Chamber de cada alianza, en su lado corto, entre los dos postes.
+	var pipe := 1.05 * FieldSpec.INCH
+	for sz: float in [-1.0, 1.0]:
+		var color := "red" if sz > 0.0 else "blue"
+		for chamber_top: float in [FieldSpec.LOW_CHAMBER_TOP, FieldSpec.HIGH_CHAMBER_TOP]:
+			var chamber_pos := Vector3(0, chamber_top - pipe * 0.5, sz * half_z)
+			_static_box("Chamber", Vector3(size_x - post, pipe, pipe), chamber_pos, color)
+
+	# Barras de ascenso en los lados largos: baja (nivel 1) y alta (arriba del marco).
 	var r := FieldSpec.RUNG_DIAMETER * 0.5
-	var low_x := length * 0.5 + FieldSpec.OUTRIGGER_LENGTH
 	for sx: float in [-1.0, 1.0]:
-		_static_rung("HighRung", Vector3(sx * length * 0.5, FieldSpec.HIGH_RUNG_TOP - r, 0))
-		_static_rung("LowRung", Vector3(sx * low_x, FieldSpec.LOW_RUNG_TOP - r, 0))
-		for sz: float in [-1.0, 1.0]:
-			var z := sz * FieldSpec.RUNG_LENGTH * 0.5
-			var h := FieldSpec.LOW_RUNG_TOP - r
-			_static_box("OutriggerPost", Vector3(0.03, h, 0.03), Vector3(sx * low_x, h * 0.5, z), "metal")
+		_static_rung("HighRung", Vector3(sx * half_x, FieldSpec.HIGH_RUNG_TOP - r, 0))
+		_static_rung("LowRung", Vector3(sx * half_x, FieldSpec.LOW_RUNG_TOP - r, 0))
 
 
 func _build_baskets(alliance: FieldSpec.Alliance) -> void:
@@ -321,8 +326,8 @@ func _build_observation_zone(alliance: FieldSpec.Alliance) -> void:
 
 
 func _build_ascent_zone(alliance: FieldSpec.Alliance) -> void:
-	# APROX: la alianza roja asciende por el lado +X del sumergible.
-	var low_x := FieldSpec.SUBMERSIBLE_ZONE.x * 0.5 + FieldSpec.OUTRIGGER_LENGTH
+	# APROX: la alianza roja asciende por el lado largo +X del sumergible.
+	var low_x := FieldSpec.SUBMERSIBLE_ZONE.x * 0.5
 	var r := FieldSpec.RUNG_DIAMETER * 0.5
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.08, 0.08, FieldSpec.RUNG_LENGTH)

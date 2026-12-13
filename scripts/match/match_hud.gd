@@ -81,6 +81,9 @@ func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: 
 			_note.text = tr(auto_note)
 		MatchClock.Phase.STOPPED:
 			_note.text = tr("MATCH_STOPPED")
+		MatchClock.Phase.TELEOP:
+			var hint := robot.hint_key()
+			_note.text = tr(hint) if not hint.is_empty() else ""
 		_:
 			_note.text = ""
 	var holding := tr("HOLDING_NONE")

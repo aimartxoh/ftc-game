@@ -27,7 +27,7 @@ func _initialize() -> void:
 		"test_ai_robots_score", "test_menu_loads", "test_controls_follow_broadcast_camera",
 		"test_example_program_scores", "test_match_needs_program", "test_specimen_hangs",
 		"test_human_player_clips", "test_match_runs_player_program", "test_season_hub_loads", "test_people_animated",
-		"test_match_audio_cues",
+		"test_match_audio_cues", "test_teleop_hang_and_wall_grab",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -443,4 +443,72 @@ func test_match_audio_cues() -> bool:
 	audio.queue_free()
 	await _frames(2)
 	return true
+
+
+## Como lo haría un jugador, solo con las acciones de entrada (sin mover el robot a mano):
+## colgar el espécimen precargado en la barra alta y luego tomar uno de la pared.
+func test_teleop_hang_and_wall_grab() -> bool:
+	var match_node := await _load_match()
+	var robot: Robot = match_node.robot
+	match_node.clock.start()
+	match_node.clock._enter(MatchClock.Phase.TELEOP)
+	match_node._cameras.set_view(MatchCameras.View.CHASE)
+	var chamber_z := FieldSpec.chamber_z(RED)
+	# 1) A la izquierda hasta quedar frente al chamber, brazo arriba de la barra alta.
+	await _hold_until("move_left", func() -> bool: return robot.global_position.x < 0.15, 3.0)
+	await _hold_until("lift_up", func() -> bool: return robot.claw_position().y > FieldSpec.HIGH_CHAMBER_TOP + 0.05, 3.0)
+	# 2) Adelante hasta tocar la barra.
+	await _hold_until("move_forward", func() -> bool: return robot.claw_position().z < chamber_z + 0.04, 4.0)
+	await _frames(20)
+	var specimen := robot.held_sample
+	# 3) Bajar el brazo: se cuelga al tocar.
+	await _hold_until("lift_down", func() -> bool: return specimen.hung, 2.0)
+	check(specimen.hung, "en el periodo manual, bajar el brazo sobre la barra cuelga el espécimen")
+	check_eq((match_node.scores[RED] as AllianceScore).teleop_points, 10, "10 puntos en el periodo manual")
+	# 4) Un espécimen en la pared: dar la vuelta, ir enfrente, poner la garra a su altura,
+	# acercarse despacio y pulsar recoger.
+	var wall: GameSample = null
+	for each: GameSample in match_node.samples:
+		if each.color == FieldSpec.SampleColor.RED and not each.is_specimen:
+			wall = each
+			break
+	wall.make_specimen()
+	match_node.hang_on_wall(wall, RED, 2)
+	await _hold_until("move_back", func() -> bool: return robot.global_position.z > 1.0, 3.0)
+	await _hold_until("turn_right", func() -> bool: return absf(wrapf(robot.rotation.y - PI, -PI, PI)) < 0.2, 4.0)
+	await _hold_until("turn_right", func() -> bool: return absf(wrapf(robot.rotation.y - PI, -PI, PI)) < 0.02, 4.0, 0.15)
+	await _frames(20)
+	# Con la cámara de persecución, W es "hacia donde mira el robot" (ahora +Z) y D es su derecha.
+	var side := "move_left" if wall.global_position.x > robot.claw_position().x else "move_right"
+	await _hold_until(side, func() -> bool: return absf(wall.global_position.x - robot.claw_position().x) < 0.03, 4.0)
+	var target_y := wall.global_position.y
+	var lift_action := "lift_up" if robot.claw_position().y < target_y else "lift_down"
+	await _hold_until(lift_action, func() -> bool: return absf(robot.claw_position().y - target_y) < 0.02, 3.0)
+	await _hold_until(
+		"move_forward", func() -> bool: return wall.global_position.z - robot.claw_position().z < 0.04, 6.0, 0.3
+	)
+	await _frames(20)
+	# Ya en el muro: corregir de lado, despacio, hasta quedar justo enfrente.
+	side = "move_left" if wall.global_position.x > robot.claw_position().x else "move_right"
+	await _hold_until(side, func() -> bool: return absf(wall.global_position.x - robot.claw_position().x) < 0.03, 3.0, 0.2)
+	await _frames(20)
+	check(wall.on_wall, "acercarse despacio no tira el espécimen de la pared")
+	check_eq(robot.hint_key(), "HINT_GRAB", "el HUD avisa que ya se puede tomar")
+	var press := InputEventAction.new()
+	press.action = "intake"
+	press.pressed = true
+	match_node._unhandled_input(press)
+	check(robot.held_sample == wall, "con Espacio el robot toma el espécimen de la pared")
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+func _hold_until(action: String, done: Callable, timeout: float, strength := 1.0) -> void:
+	Input.action_press(action, strength)
+	var frames := 0
+	while not done.call() and frames < int(timeout * 60.0):
+		await physics_frame
+		frames += 1
+	Input.action_release(action)
 
