@@ -13,14 +13,18 @@ const CHASSIS_SIZE := Vector3(0.42, 0.12, 0.42)
 const CLAW_BASE_HEIGHT := 0.10
 ## La muestra suelta hereda la velocidad del robot y nada más: no se lanza (regla G417).
 const RELEASE_COLLISION_GRACE := 0.5
-## Contacto con la barra: distancia horizontal máxima entre la garra y la barra.
-const HANG_REACH := 0.09
+## Contacto real del clip con la barra: la distancia horizontal entre el centro del espécimen
+## (en la garra) y el eje de la barra no puede pasar de medio espécimen + radio del tubo
+## + 1 cm de holgura. Si no, al bajar el brazo el clip pasa de largo y no se cuelga.
+const HANG_REACH := FieldSpec.SAMPLE_SIZE.z * 0.5 + FieldSpec.CHAMBER_PIPE * 0.5 + 0.01
 ## Para tomar un espécimen de la pared, la garra debe tocar su clip: distancia horizontal y
 ## diferencia de altura máximas.
 const WALL_GRAB_REACH := 0.09
 const WALL_GRAB_HEIGHT := 0.07
 ## Distancia mínima entre la garra y la cara interior del muro.
 const CLAW_WALL_GAP := 0.012
+## A qué distancia de la barra se detiene el clip (queda tocándola).
+const BAR_STOP_GAP := 0.01
 
 @export var stats: RobotStats = RobotStats.new()
 @export var alliance: FieldSpec.Alliance = FieldSpec.Alliance.RED
@@ -131,6 +135,23 @@ func _claw_stops_at_walls(planar: Vector2) -> Vector2:
 		planar.y = minf(planar.y, 0.0)
 	elif claw.z < -limit:
 		planar.y = maxf(planar.y, 0.0)
+	return _specimen_stops_at_bar(planar, claw)
+
+
+## Con un espécimen en la garra a la altura de las barras, el clip choca con la barra de su
+## alianza: el robot se detiene con el clip tocándola (y entonces bajar el brazo lo cuelga).
+func _specimen_stops_at_bar(planar: Vector2, claw: Vector3) -> Vector2:
+	if held_sample == null or not held_sample.is_specimen:
+		return planar
+	if absf(claw.x) > FieldSpec.CHAMBER_WIDTH * 0.5:
+		return planar
+	if claw.y < FieldSpec.LOW_CHAMBER_TOP - 0.1 or claw.y > FieldSpec.HIGH_CHAMBER_TOP + 0.12:
+		return planar
+	var bar_z := FieldSpec.chamber_z(alliance)
+	var outside := signf(bar_z)  # de qué lado de la barra llega el robot de esta alianza
+	var gap := (claw.z - bar_z) * outside
+	if gap > -0.03 and gap < BAR_STOP_GAP:
+		planar.y = maxf(planar.y, 0.0) if outside > 0.0 else minf(planar.y, 0.0)
 	return planar
 
 

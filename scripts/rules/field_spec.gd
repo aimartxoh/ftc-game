@@ -33,6 +33,8 @@ const RUNG_DIAMETER := 1.0 * INCH
 const LOW_CHAMBER_TOP := 13.0 * INCH
 const HIGH_CHAMBER_TOP := 26.0 * INCH
 const CHAMBER_WIDTH := 26.5 * INCH
+## Diámetro del tubo de las barras del chamber (APROX: tubo de 1 in).
+const CHAMBER_PIPE := 1.05 * INCH
 ## APROX: lo que tarda el human player en poner el clip a una muestra (el manual no lo fija).
 const SPECIMEN_CLIP_SECONDS := 3.0
 ## Lugares en la pared del fondo de la zona de observación donde el human player cuelga

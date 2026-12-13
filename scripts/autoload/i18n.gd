@@ -76,6 +76,8 @@ const MESSAGES := {
 	"BLOCK_TURN_LEFT": ["Girar a la izquierda", "Turn left"],
 	"BLOCK_TURN_RIGHT": ["Girar a la derecha", "Turn right"],
 	"BLOCK_LIFT": ["Elevador a", "Lift to"],
+	"BLOCK_RAISE_ARM": ["Subir brazo", "Raise arm"],
+	"BLOCK_LOWER_ARM": ["Bajar brazo", "Lower arm"],
 	"BLOCK_INTAKE": ["Recoger muestra", "Pick up sample"],
 	"BLOCK_RELEASE": ["Soltar muestra", "Release sample"],
 	"BLOCK_WAIT": ["Esperar", "Wait"],

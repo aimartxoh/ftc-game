@@ -251,7 +251,7 @@ func _build_submersible() -> void:
 		_static_box("TopBar", Vector3(size_x, 0.03, 0.03), Vector3(0, top - 0.015, sz * half_z), "metal")
 
 	# Chamber de cada alianza, en su lado corto, entre los dos postes.
-	var pipe := 1.05 * FieldSpec.INCH
+	var pipe := FieldSpec.CHAMBER_PIPE
 	for sz: float in [-1.0, 1.0]:
 		var color := "red" if sz > 0.0 else "blue"
 		for chamber_top: float in [FieldSpec.LOW_CHAMBER_TOP, FieldSpec.HIGH_CHAMBER_TOP]:

@@ -9,20 +9,22 @@ signal finished
 ## op -> [clave de texto, categoría, valor por defecto, mínimo, máximo, paso]
 ## Categorías: "move" (azul), "mech" (naranja), "control" (amarillo).
 const BLOCKS := {
-	"forward": ["BLOCK_FORWARD", "move", 60.0, 5.0, 300.0, 5.0],
-	"backward": ["BLOCK_BACKWARD", "move", 30.0, 5.0, 300.0, 5.0],
-	"strafe_left": ["BLOCK_STRAFE_LEFT", "move", 30.0, 5.0, 300.0, 5.0],
-	"strafe_right": ["BLOCK_STRAFE_RIGHT", "move", 30.0, 5.0, 300.0, 5.0],
+	"forward": ["BLOCK_FORWARD", "move", 60.0, 1.0, 300.0, 1.0],
+	"backward": ["BLOCK_BACKWARD", "move", 30.0, 1.0, 300.0, 1.0],
+	"strafe_left": ["BLOCK_STRAFE_LEFT", "move", 30.0, 1.0, 300.0, 1.0],
+	"strafe_right": ["BLOCK_STRAFE_RIGHT", "move", 30.0, 1.0, 300.0, 1.0],
 	"turn_left": ["BLOCK_TURN_LEFT", "move", 90.0, 5.0, 360.0, 5.0],
 	"turn_right": ["BLOCK_TURN_RIGHT", "move", 90.0, 5.0, 360.0, 5.0],
 	"lift": ["BLOCK_LIFT", "mech", 2.0, 0.0, 5.0, 1.0],
+	"raise_arm": ["BLOCK_RAISE_ARM", "mech", 10.0, 1.0, 125.0, 1.0],
+	"lower_arm": ["BLOCK_LOWER_ARM", "mech", 10.0, 1.0, 125.0, 1.0],
 	"intake": ["BLOCK_INTAKE", "mech", 0.0, 0.0, 0.0, 0.0],
 	"release": ["BLOCK_RELEASE", "mech", 0.0, 0.0, 0.0, 0.0],
 	"wait": ["BLOCK_WAIT", "control", 1.0, 0.25, 10.0, 0.25],
 }
 const BLOCK_ORDER: Array[String] = [
 	"forward", "backward", "strafe_left", "strafe_right", "turn_left", "turn_right",
-	"lift", "intake", "release", "wait",
+	"lift", "raise_arm", "lower_arm", "intake", "release", "wait",
 ]
 const CATEGORY_COLORS := {
 	"move": Color(0.22, 0.45, 0.85), "mech": Color(0.92, 0.5, 0.15), "control": Color(0.85, 0.7, 0.15),
@@ -34,14 +36,16 @@ const LIFT_TARGETS := [0.0, 0.7, 99.0, 0.60, 0.27, 0.19]
 const BLOCK_TIMEOUT := 6.0
 
 ## Ejemplo para el robot rojo: sube el espécimen precargado sobre la barra alta, avanza hasta
-## tocarla y baja el brazo para colgarlo (10 puntos); luego se estaciona en la zona de
-## observación (3 puntos al final del autónomo).
+## que el clip queda pegado a la barra, baja el brazo 10 cm para que el clip la toque y se
+## cuelgue (10 puntos); luego baja el elevador y se estaciona en la zona de observación
+## (3 puntos al final del autónomo).
 const EXAMPLE := [
 	{"op": "strafe_left", "value": 45.0},
 	{"op": "lift", "value": 3.0},
 	{"op": "forward", "value": 71.0},
-	{"op": "lift", "value": 0.0},
+	{"op": "lower_arm", "value": 10.0},
 	{"op": "backward", "value": 73.0},
+	{"op": "lift", "value": 0.0},
 	{"op": "strafe_right", "value": 121.0},
 ]
 ## Ejemplo anterior: muestra roja de la marca más cercana a la canasta alta.
@@ -115,6 +119,10 @@ func _next() -> void:
 			_target = deg_to_rad(float(block["value"])) * (1.0 + error * 0.5)
 		"lift":
 			_target = minf(LIFT_TARGETS[int(block["value"])], robot.stats.lift_max_height)
+		"raise_arm":
+			_target = minf(robot.lift_height + float(block["value"]) / 100.0, robot.stats.lift_max_height)
+		"lower_arm":
+			_target = maxf(robot.lift_height - float(block["value"]) / 100.0, 0.0)
 	block_started.emit(index)
 
 
@@ -136,7 +144,7 @@ func _run(block: Dictionary, _delta: float) -> bool:
 				skipped.append(index)
 		"turn_left", "turn_right":
 			finished_block = _turn(_start_yaw + (_target if op == "turn_left" else -_target))
-		"lift":
+		"lift", "raise_arm", "lower_arm":
 			var difference := _target - robot.lift_height
 			robot.lift_input = clampf(difference * 8.0, -1.0, 1.0)
 			finished_block = absf(difference) < 0.015

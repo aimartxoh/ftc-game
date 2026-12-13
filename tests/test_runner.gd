@@ -28,7 +28,7 @@ func _initialize() -> void:
 		"test_example_program_scores", "test_match_needs_program", "test_specimen_hangs",
 		"test_human_player_clips", "test_match_runs_player_program", "test_season_hub_loads", "test_people_animated",
 		"test_match_audio_cues", "test_teleop_hang_and_wall_grab",
-		"test_samples_stay_still_at_start",
+		"test_samples_stay_still_at_start", "test_example_survives_editor",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -292,6 +292,16 @@ func test_specimen_hangs() -> bool:
 	robot.release()
 	robot.preload_sample(specimen)
 	check(not specimen.hung, "soltar con F no cuelga el espécimen")
+	# Si el clip queda a 6 cm de la barra (sin tocarla), bajar el brazo no lo cuelga.
+	robot.global_position.z += 0.06
+	await _frames(2)
+	for i in 12:
+		robot.lift_height -= 0.01
+		await _frames(1)
+	check(not specimen.hung, "sin tocar la barra, bajar el brazo no cuelga el espécimen")
+	robot.global_position.z -= 0.06
+	robot.lift_height = FieldSpec.HIGH_CHAMBER_TOP + 0.04 - Robot.CLAW_BASE_HEIGHT
+	await _frames(3)
 	# Bajar el brazo: al tocar la barra alta, se cuelga.
 	for i in 12:
 		robot.lift_height -= 0.01
@@ -532,5 +542,20 @@ func test_samples_stay_still_at_start() -> bool:
 		check_eq(moved, 0, "ninguna muestra se mueve sola al abrir %s" % path.get_file())
 		node.queue_free()
 		await _frames(2)
+	return true
+
+
+## El ejemplo cargado en el editor de bloques conserva sus valores (antes los SpinBox de 5 en 5
+## redondeaban 71 a 70 y 73 a 75) y sigue haciendo los mismos puntos.
+func test_example_survives_editor() -> bool:
+	var workshop: Control = (load(PROGRAMMING_SCENE) as PackedScene).instantiate()
+	root.add_child(workshop)
+	await _frames(3)
+	workshop.program = AutoProgram.EXAMPLE.duplicate(true)
+	workshop._rebuild_list()
+	await _frames(3)
+	check(workshop.program == AutoProgram.EXAMPLE, "el editor no cambia los valores del ejemplo")
+	workshop.queue_free()
+	await _frames(2)
 	return true
 
