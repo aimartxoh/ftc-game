@@ -30,7 +30,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func start_role(role: GameState.Role) -> void:
 	GameState.role = role
 	GameState.attract_mode = false
-	get_tree().change_scene_to_file(MATCH_SCENE)
+	match role:
+		GameState.Role.MECHANIC:
+			get_tree().change_scene_to_file("res://scenes/workshop/shop.tscn")
+		GameState.Role.PROGRAMMER:
+			get_tree().change_scene_to_file("res://scenes/workshop/programming_workshop.tscn")
+		_:
+			get_tree().change_scene_to_file(MATCH_SCENE)
 
 
 func _build_ui() -> void:

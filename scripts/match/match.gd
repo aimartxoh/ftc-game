@@ -32,6 +32,12 @@ var _head_yaw := 0.0
 var _head_pitch := 0.0
 var _post: PainterlyPost
 var _orbit_angle := 0.0
+## Cámara en primera persona montada en nuestro robot.
+var _robot_camera: Camera3D
+## Autónomo con bloques del programador (null = estacionarse por defecto).
+var _program: AutoProgram
+## Si el jugador no es el driver, la IA maneja nuestro robot en el periodo manual.
+var _player_ai: RobotAI
 
 
 func _ready() -> void:
@@ -51,6 +57,12 @@ func _ready() -> void:
 	if attract:
 		_overhead_camera.current = true
 		clock.start()
+	else:
+		if not GameState.program.is_empty():
+			_program = AutoProgram.new(robot, GameState.program)
+		if GameState.role != GameState.Role.DRIVER:
+			_player_ai = RobotAI.new(robot, samples, _high_basket(RED), FieldSpec.observation_zone_center(RED))
+		_hud.role_note = _role_note()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -114,7 +126,12 @@ func _drive_robot() -> void:
 		return
 	match clock.phase:
 		MatchClock.Phase.AUTO:
-			_run_autonomous()
+			if _program:
+				_program.update(get_physics_process_delta_time())
+			else:
+				_run_autonomous()
+		MatchClock.Phase.TELEOP when _player_ai != null:
+			_player_ai.update(get_physics_process_delta_time(), clock)
 		MatchClock.Phase.TELEOP:
 			_align_controls_to_camera()
 			robot.drive_input = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
@@ -192,19 +209,18 @@ func _score_period_end(in_auto: bool) -> void:
 			score.add("park", in_auto)
 
 
+func _role_note() -> String:
+	match GameState.role:
+		GameState.Role.PROGRAMMER:
+			return "ROLE_NOTE_PROGRAMMER"
+		GameState.Role.MECHANIC:
+			return "ROLE_NOTE_MECHANIC"
+		_:
+			return ""
+
+
 func _spawn_samples() -> void:
-	var materials := {}
-	for color: FieldSpec.SampleColor in GameSample.COLORS:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = GameSample.COLORS[color]
-		material.roughness = 0.55
-		materials[color] = material
-	for entry: Array in FieldBuilder.sample_layout():
-		var sample := GameSample.create(entry[0], materials[entry[0]])
-		sample.position = entry[1]
-		sample.rotation.y = entry[2]
-		add_child(sample)
-		samples.append(sample)
+	samples = FieldBuilder.spawn_samples(self)
 
 
 ## El jugador maneja el robot rojo 1; los otros tres (compañero rojo y dos azules) son de la IA.
@@ -223,6 +239,8 @@ func _spawn_robots() -> void:
 		each.name = setup[0]
 		each.alliance = alliance
 		each.team_number = setup[3]
+		if setup[0] == "RedRobot":
+			each.stats = GameState.robot_stats()
 		each.position = setup[2]
 		each.rotation.y = 0.0 if alliance == RED else PI
 		each.driver_forward = Vector3.FORWARD if alliance == RED else Vector3.BACK
@@ -268,6 +286,14 @@ func _setup_cameras() -> void:
 	add_child(_broadcast_camera)
 	_broadcast_camera.look_at(Vector3(-0.6, 0.0, 0.0))
 
-	_cameras = [_broadcast_camera, _driver_camera, _overhead_camera]
+	# Primera persona desde nuestro robot: encima del chasis, mirando hacia la garra.
+	_robot_camera = Camera3D.new()
+	_robot_camera.position = Vector3(0.15, 0.3, -0.1)
+	_robot_camera.rotation.x = deg_to_rad(-14.0)
+	_robot_camera.fov = 75.0
+	_robot_camera.near = 0.02
+	robot.add_child(_robot_camera)
+
+	_cameras = [_broadcast_camera, _robot_camera, _driver_camera, _overhead_camera]
 	_camera_index = 0
 	_broadcast_camera.current = true

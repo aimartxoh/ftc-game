@@ -85,6 +85,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var dt := state.step
 	var input := drive_input.limit_length(1.0)
 	var target := (driver_right * input.x + driver_forward * input.y) * stats.max_speed
+	if not stats.can_strafe:
+		# Chasis tanque: solo se mueve en la dirección a la que apunta.
+		var heading := -global_basis.z
+		heading.y = 0.0
+		heading = heading.normalized()
+		target = heading * target.dot(heading)
 	var velocity := state.linear_velocity
 	var planar := Vector2(velocity.x, velocity.z).move_toward(
 		Vector2(target.x, target.z), stats.acceleration * dt

@@ -53,6 +53,7 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 | `scripts/venue/` | Pabellón: luz de atardecer por ventanas, lona, banderas, personas. |
 | `scripts/visual/`, `shaders/` | Postproceso pintado (Kuwahara + gradación cálida/morada + grano). |
 | `scripts/menu/` | Menú principal y elección de rol. |
+| `scripts/workshop/` | Roles de taller: tienda del mecánico (`PartCatalog`, `shop.gd`) y programación por bloques (`AutoProgram`, `programming_workshop.gd`). |
 | `assets/characters/` | Personajes 3D (TRELLIS). |
 | `scenes/match/` | Escena principal (solo un nodo con script). |
 | `tests/` | Pruebas headless y herramienta de captura. |
@@ -68,7 +69,10 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 - Controles del jugador: WASD relativo a la cámara activa, flechas izquierda/derecha para girar, flechas arriba/abajo para el elevador (pedido del usuario).
 - Dirección de arte: 7 imágenes de referencia del usuario (atardecer dorado por ventanas altas, sombras moradas, pinceladas, muros de policarbonato con riel de aluminio, alfombra azul). Se aproxima con: foco con textura de ventana (`light_projector`, solo Forward+/Mobile), relleno lila sin sombras, y un postproceso de Kuwahara (tecla V).
 - Nada de marcas o personas reales: evento «Copa Engranaje», equipos y números ficticios (90417, 93105, 95522, 97048). Las referencias tenían marcas reales (lona del evento, playeras, logotipos, números de equipos) que no se usan.
-- Solo el rol de driver es jugable en el borrador 1; los otros 3 robots los maneja `RobotAI` (buscar muestra → canasta alta → repetir; estacionarse en los últimos 12 s).
+- Roles jugables en el borrador 1: mecánico, programador y driver. Los otros 3 robots los maneja `RobotAI` (buscar muestra → canasta alta → repetir; estacionarse en los últimos 12 s). Si el jugador no es el driver, `RobotAI` también maneja nuestro robot en el periodo manual.
+- Mecánico: tienda con presupuesto de 5,000 USD, piezas ficticias de VOLT Robotics y Gear Tork, reglas de inspección (chasis, 4 motores de tracción, hub, batería, interruptor, garra; más de 4 motores pide hub de expansión; máximo 8 motores). Lo comprado define `RobotStats` (`PartCatalog.build_stats`).
+- Programador: autónomo por bloques (avanzar, retroceder, desplazar, girar, elevador, recoger, soltar, esperar), con arrastrar y soltar, campo de práctica de 30 s y puntos. Sin odometría las distancias se desvían hasta un 5 %; con odometría, 0.5 %. El kit recomendado incluye odometría.
+- Cámaras del match: transmisión (por defecto), primera persona desde nuestro robot, driver y superior (tecla C).
 
 ## Pendiente conocido
 

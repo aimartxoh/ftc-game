@@ -10,3 +10,6 @@ extends Resource
 @export var lift_speed := 0.9  ## m/s
 @export var intake_reach := 0.32  ## m delante del centro del chasis
 @export var mass := 12.0  ## kg, APROX
+@export var can_strafe := true  ## Mecanum sí; chasis tanque solo avanza y retrocede.
+## Qué tan exacto es el autónomo (1 = perfecto). Sin odometría las distancias se desvían.
+@export var auto_precision := 0.95

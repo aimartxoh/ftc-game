@@ -1,0 +1,392 @@
+extends Control
+## Taller del programador: arma el autónomo con bloques (arrastrar y soltar, o clic para añadir),
+## pruébalo en un campo de práctica y úsalo en el match.
+
+const MATCH_SCENE := "res://scenes/match/match.tscn"
+const MENU_SCENE := "res://scenes/menu/main_menu.tscn"
+const TEST_SECONDS := 30.0
+const PANEL_BG := Color(0.12, 0.09, 0.2, 0.92)
+
+
+## Bloque de la paleta: se arrastra al programa o se añade con un clic.
+class PaletteBlock:
+	extends Button
+	var op := ""
+	var workshop: Control
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		var preview := Label.new()
+		preview.text = tr(AutoProgram.BLOCKS[op][0])
+		set_drag_preview(preview)
+		return {"new_op": op}
+
+
+## Lista del programa: recibe bloques soltados y permite reordenarlos arrastrando.
+class ProgramList:
+	extends VBoxContainer
+	var workshop: Control
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		return data is Dictionary and (data.has("new_op") or data.has("move_from"))
+
+	func _drop_data(at_position: Vector2, data: Variant) -> void:
+		var at := _index_at(at_position.y)
+		if data.has("new_op"):
+			workshop.insert_block(AutoProgram.make_block(data["new_op"]), at)
+		else:
+			workshop.move_block(int(data["move_from"]), at)
+
+	func _index_at(y: float) -> int:
+		var index := 0
+		for child: Control in get_children():
+			if child.has_meta("block_index") and y > child.position.y + child.size.y * 0.5:
+				index = int(child.get_meta("block_index")) + 1
+		return index
+
+
+## Fila de un bloque del programa: se arrastra para reordenar.
+class BlockRow:
+	extends PanelContainer
+	var index := 0
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		var preview := Label.new()
+		preview.text = "="
+		set_drag_preview(preview)
+		return {"move_from": index}
+
+	func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
+		return (get_parent() as Control)._can_drop_data(at_position + position, data)
+
+	func _drop_data(at_position: Vector2, data: Variant) -> void:
+		(get_parent() as Control)._drop_data(at_position + position, data)
+
+
+var program: Array = []
+var current_block := -1
+
+var _list: ProgramList
+var _status: Label
+var _preview_viewport: SubViewport
+var _preview_world: Node3D
+var _robot: Robot
+var _runner: AutoProgram
+var _zones: Dictionary
+var _score := AllianceScore.new()
+var _test_time := 0.0
+
+
+func _ready() -> void:
+	program = GameState.program.duplicate(true)
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var background := ColorRect.new()
+	background.set_anchors_preset(Control.PRESET_FULL_RECT)
+	background.color = Color(0.09, 0.06, 0.15)
+	add_child(background)
+
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 10)
+	for side: String in ["left", "top", "right", "bottom"]:
+		root.set("offset_" + side, 16 if side in ["left", "top"] else -16)
+	add_child(root)
+	root.add_child(_top_bar())
+
+	var columns := HBoxContainer.new()
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("separation", 12)
+	root.add_child(columns)
+	columns.add_child(_palette_panel())
+	columns.add_child(_program_panel())
+	columns.add_child(_preview_panel())
+	_rebuild_list()
+	_reset_preview()
+
+
+func _physics_process(delta: float) -> void:
+	if _runner == null:
+		return
+	_test_time += delta
+	_runner.update(delta)
+	for zone: ScoringZone in _zones["baskets"]:
+		for sample: GameSample in zone.settled_samples(0.5):
+			if zone.alliance == FieldSpec.Alliance.RED and sample.can_score_for(FieldSpec.Alliance.RED):
+				sample.scored = true
+				_score.add(zone.event, true)
+	if _test_time >= TEST_SECONDS:
+		_runner.done = true
+	if _runner.done:
+		_robot.drive_input = Vector2.ZERO
+		_robot.turn_input = 0.0
+		_robot.lift_input = 0.0
+	_status.text = tr("PROG_STATUS") % [_test_time, TEST_SECONDS, _score.total()]
+
+
+# --- Edición del programa ---------------------------------------------------------------
+
+func insert_block(block: Dictionary, at: int) -> void:
+	program.insert(clampi(at, 0, program.size()), block)
+	_rebuild_list()
+
+
+func move_block(from: int, to: int) -> void:
+	if from < 0 or from >= program.size():
+		return
+	var block: Dictionary = program[from]
+	program.remove_at(from)
+	if to > from:
+		to -= 1
+	program.insert(clampi(to, 0, program.size()), block)
+	_rebuild_list()
+
+
+func remove_block(index: int) -> void:
+	program.remove_at(index)
+	_rebuild_list()
+
+
+func _rebuild_list() -> void:
+	for child: Node in _list.get_children():
+		child.queue_free()
+	var hat := _block_panel(Color(0.3, 0.7, 0.35))
+	hat.add_child(_text("PROG_HAT", 18, Color.WHITE))
+	_list.add_child(hat)
+	for i in program.size():
+		_list.add_child(_block_row(i))
+	var hint := _text("PROG_DROP_HINT", 14, Color(1, 1, 1, 0.5))
+	_list.add_child(hint)
+
+
+func _block_row(i: int) -> BlockRow:
+	var block: Dictionary = program[i]
+	var info: Array = AutoProgram.BLOCKS[block["op"]]
+	var row := BlockRow.new()
+	row.index = i
+	row.set_meta("block_index", i)
+	var color: Color = AutoProgram.CATEGORY_COLORS[info[1]]
+	if i == current_block:
+		color = color.lightened(0.35)
+	row.add_theme_stylebox_override("panel", _style(color, 8))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	row.add_child(line)
+	var label := Label.new()
+	label.text = tr(info[0])
+	label.add_theme_font_size_override("font_size", 17)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(label)
+	if block["op"] == "lift":
+		var options := OptionButton.new()
+		for key: String in ["LIFT_DOWN", "LIFT_LOW", "LIFT_HIGH"]:
+			options.add_item(tr(key))
+		options.selected = int(block["value"])
+		options.item_selected.connect(func(item: int) -> void: block["value"] = float(item))
+		line.add_child(options)
+	elif float(info[5]) > 0.0:
+		var spin := SpinBox.new()
+		spin.min_value = info[3]
+		spin.max_value = info[4]
+		spin.step = info[5]
+		spin.value = block["value"]
+		spin.suffix = _unit(block["op"])
+		spin.value_changed.connect(func(value: float) -> void: block["value"] = value)
+		line.add_child(spin)
+	for action: Array in [["^", -1], ["v", 2], ["x", 0]]:
+		var button := Button.new()
+		button.text = action[0]
+		button.custom_minimum_size = Vector2(34, 0)
+		var shift: int = action[1]
+		if shift == 0:
+			button.pressed.connect(remove_block.bind(i))
+		else:
+			button.pressed.connect(move_block.bind(i, i + shift))
+		line.add_child(button)
+	return row
+
+
+func _unit(op: String) -> String:
+	if op.begins_with("turn"):
+		return "°"
+	if op == "wait":
+		return "s"
+	return "cm"
+
+
+# --- Prueba en el campo de práctica ----------------------------------------------------
+
+func _run_test() -> void:
+	_reset_preview()
+	_runner = AutoProgram.new(_robot, program)
+	_runner.block_started.connect(func(index: int) -> void:
+		current_block = index
+		_rebuild_list())
+	_runner.finished.connect(func() -> void:
+		current_block = -1
+		_rebuild_list())
+
+
+func _reset_preview() -> void:
+	_runner = null
+	_test_time = 0.0
+	_score = AllianceScore.new()
+	current_block = -1
+	if _preview_world:
+		_preview_world.queue_free()
+	_preview_world = Node3D.new()
+	_preview_viewport.add_child(_preview_world)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-55, 35, 0)
+	light.light_color = Color(1.0, 0.82, 0.62)
+	light.shadow_enabled = true
+	_preview_world.add_child(light)
+	var environment := WorldEnvironment.new()
+	environment.environment = Environment.new()
+	environment.environment.background_mode = Environment.BG_COLOR
+	environment.environment.background_color = Color(0.16, 0.13, 0.24)
+	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.environment.ambient_light_color = Color(0.6, 0.55, 0.85)
+	_preview_world.add_child(environment)
+	_zones = FieldBuilder.new().build(_preview_world)
+	FieldBuilder.spawn_samples(_preview_world)
+	_robot = Robot.new()
+	_robot.stats = GameState.robot_stats()
+	_robot.team_number = GameState.team_number
+	_robot.position = Vector3(0.6, 0, FieldSpec.HALF - FieldSpec.ROBOT_START_CUBE * 0.5 - 0.02)
+	_preview_world.add_child(_robot)
+	var camera := Camera3D.new()
+	camera.position = Vector3(3.2, 4.0, 3.2)
+	camera.fov = 50.0
+	_preview_world.add_child(camera)
+	camera.look_at(Vector3(0.2, 0, 0))
+	camera.current = true
+	_status.text = tr("PROG_STATUS") % [0.0, TEST_SECONDS, 0]
+	_rebuild_list()
+
+
+# --- Interfaz ----------------------------------------------------------------------------
+
+func _top_bar() -> HBoxContainer:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 8)
+	var title := _text("PROG_TITLE", 30, Color(1.0, 0.82, 0.5))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	bar.add_child(_button("BTN_BACK", func() -> void: get_tree().change_scene_to_file(MENU_SCENE)))
+	bar.add_child(title)
+	bar.add_child(_button("BTN_EXAMPLE", func() -> void:
+		program = AutoProgram.EXAMPLE.duplicate(true)
+		_rebuild_list()))
+	bar.add_child(_button("BTN_CLEAR", func() -> void:
+		program.clear()
+		_rebuild_list()))
+	bar.add_child(_button("BTN_TEST", _run_test))
+	bar.add_child(_button("BTN_RESET", _reset_preview))
+	var go := _button("BTN_USE_IN_MATCH", func() -> void:
+		GameState.program = program.duplicate(true)
+		get_tree().change_scene_to_file(MATCH_SCENE))
+	go.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	bar.add_child(go)
+	return bar
+
+
+func _palette_panel() -> PanelContainer:
+	var panel := _panel(250)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	panel.add_child(box)
+	box.add_child(_text("PROG_PALETTE", 20, Color.WHITE))
+	box.add_child(_text("PROG_PALETTE_HINT", 13, Color(1, 1, 1, 0.6)))
+	var last_category := ""
+	for op: String in AutoProgram.BLOCK_ORDER:
+		var info: Array = AutoProgram.BLOCKS[op]
+		if info[1] != last_category:
+			last_category = info[1]
+			box.add_child(_text("CAT_BLOCK_" + last_category.to_upper(), 14, Color(1, 1, 1, 0.75)))
+		var block := PaletteBlock.new()
+		block.op = op
+		block.workshop = self
+		block.text = tr(info[0])
+		block.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var color: Color = AutoProgram.CATEGORY_COLORS[info[1]]
+		block.add_theme_stylebox_override("normal", _style(color, 8))
+		block.add_theme_stylebox_override("hover", _style(color.lightened(0.15), 8))
+		block.add_theme_stylebox_override("pressed", _style(color.darkened(0.1), 8))
+		block.pressed.connect(func() -> void: insert_block(AutoProgram.make_block(op), program.size()))
+		box.add_child(block)
+	return panel
+
+
+func _program_panel() -> PanelContainer:
+	var panel := _panel(430)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	box.add_child(_text("PROG_PROGRAM", 20, Color.WHITE))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	_list = ProgramList.new()
+	_list.workshop = self
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 4)
+	scroll.add_child(_list)
+	if not GameState.robot_stats().can_strafe:
+		box.add_child(_text("PROG_TANK_WARNING", 13, Color(1.0, 0.7, 0.5)))
+	return panel
+
+
+func _preview_panel() -> PanelContainer:
+	var panel := _panel(0)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	box.add_child(_text("PROG_PREVIEW", 20, Color.WHITE))
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(container)
+	_preview_viewport = SubViewport.new()
+	_preview_viewport.own_world_3d = true
+	container.add_child(_preview_viewport)
+	_status = _text("", 17, Color(1.0, 0.82, 0.5))
+	box.add_child(_status)
+	return panel
+
+
+func _panel(width: float) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(width, 0)
+	panel.add_theme_stylebox_override("panel", _style(PANEL_BG, 12))
+	return panel
+
+
+func _block_panel(color: Color) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(color, 8))
+	return panel
+
+
+func _style(color: Color, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	style.set_content_margin_all(8)
+	return style
+
+
+func _text(key: String, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = key
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+
+func _button(key: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = key
+	button.add_theme_font_size_override("font_size", 17)
+	button.pressed.connect(action)
+	return button

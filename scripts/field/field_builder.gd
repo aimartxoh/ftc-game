@@ -72,6 +72,24 @@ static func sample_layout() -> Array:
 	return layout
 
 
+## Crea las 80 muestras en su posición inicial como hijas de `parent`.
+static func spawn_samples(parent: Node3D) -> Array[GameSample]:
+	var materials := {}
+	for color: FieldSpec.SampleColor in GameSample.COLORS:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = GameSample.COLORS[color]
+		material.roughness = 0.55
+		materials[color] = material
+	var spawned: Array[GameSample] = []
+	for entry: Array in sample_layout():
+		var sample := GameSample.create(entry[0], materials[entry[0]])
+		sample.position = entry[1]
+		sample.rotation.y = entry[2]
+		parent.add_child(sample)
+		spawned.append(sample)
+	return spawned
+
+
 func _make_materials() -> void:
 	# Paleta tomada de las imágenes de referencia del usuario (atardecer cálido, sombras moradas).
 	_materials = {
