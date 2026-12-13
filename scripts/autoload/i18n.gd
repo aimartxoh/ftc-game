@@ -98,8 +98,8 @@ const MESSAGES := {
 	"LIFT_WALL": ["pared (especímenes)", "wall (specimens)"],
 	"MENU_TITLE": ["ROBOTS DE TEMPORADA", "ROBOT SEASON"],
 	"MENU_SUBTITLE": [
-		"Temporadas · 3 regionales, nacional y mundial · Primero programas, luego manejas",
-		"Seasons · 3 regionals, nationals and worlds · Program first, then drive",
+		"Temporadas · 3 regionales, nacional y mundial · Mejoras el robot, lo programas y lo manejas",
+		"Seasons · 3 regionals, nationals and worlds · Upgrade, program, then drive",
 	],
 	"MENU_FOOTER": [
 		"Borrador 1 · L: idioma",
@@ -107,12 +107,17 @@ const MESSAGES := {
 	],
 	"TELEOP_POINTS": ["Manual: %d", "Teleop: %d"],
 	"MENU_START": ["Empezar temporada", "Start season"],
-	"STEP_1_TITLE": ["1 · Programa el autónomo", "1 · Program the autonomous"],
+	"STEP_0_TITLE": ["1 · Mejora el robot", "1 · Upgrade the robot"],
+	"STEP_0_DESC": [
+		"Antes de cada evento, en el taller de ingeniería: arrastra piezas al chasis con tu presupuesto.",
+		"Before each event, in the engineering workshop: drag parts onto the chassis within your budget.",
+	],
+	"STEP_1_TITLE": ["2 · Programa el autónomo", "2 · Program the autonomous"],
 	"STEP_1_DESC": [
 		"Arma con bloques lo que hará tu robot solo en los primeros 30 s y pruébalo en el campo de práctica.",
 		"Build with blocks what your robot does on its own in the first 30 s and test it on the practice field.",
 	],
-	"STEP_2_TITLE": ["2 · Compite como driver", "2 · Compete as the driver"],
+	"STEP_2_TITLE": ["3 · Compite como driver", "3 · Compete as the driver"],
 	"STEP_2_DESC": [
 		"Tu programa corre en el autónomo; después manejas el robot tú en los 2 minutos del periodo manual.",
 		"Your program runs in the autonomous; then you drive the robot for the 2-minute teleop.",

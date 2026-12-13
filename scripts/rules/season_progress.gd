@@ -194,4 +194,7 @@ static func load_or_new(path := SAVE_PATH) -> SeasonProgress:
 	# Guardados viejos (antes de los torneos) no tienen torneo: se empieza el evento de nuevo.
 	if not data.is_empty() and data.has("rng_state"):
 		progress.tournament = Tournament.from_dict(data)
+	# Guardados de antes del taller de ingeniería: el evento en curso deja pasar por el taller una vez.
+	if garage_data.is_empty():
+		progress.garage.unlocked_event = progress.event_id()
 	return progress

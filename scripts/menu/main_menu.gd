@@ -6,6 +6,7 @@ extends Node
 const MATCH_SCENE := "res://scenes/match/match.tscn"
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
 const SETTINGS_SCENE := "res://scenes/menu/controls_settings.tscn"
+const ENGINEERING_SCENE := "res://scenes/workshop/engineering_workshop.tscn"
 const GOLD := Color(1.0, 0.82, 0.5)
 
 var start_button: Button
@@ -62,6 +63,7 @@ func _build_ui() -> void:
 	steps.add_theme_constant_override("separation", 16)
 	steps.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_child(steps)
+	steps.add_child(_step_card("STEP_0_TITLE", "STEP_0_DESC"))
 	steps.add_child(_step_card("STEP_1_TITLE", "STEP_1_DESC"))
 	steps.add_child(_step_card("STEP_2_TITLE", "STEP_2_DESC"))
 
@@ -77,6 +79,15 @@ func _build_ui() -> void:
 	buttons.add_theme_constant_override("separation", 16)
 	center.add_child(buttons)
 	buttons.add_child(start_button)
+	var workshop := Button.new()
+	workshop.text = "BTN_ENGINEERING"
+	workshop.custom_minimum_size = Vector2(300, 56)
+	workshop.add_theme_font_size_override("font_size", 22)
+	workshop.disabled = not GameState.season.is_playable()
+	workshop.pressed.connect(func() -> void:
+		GameState.attract_mode = false
+		get_tree().change_scene_to_file(ENGINEERING_SCENE))
+	buttons.add_child(workshop)
 	var settings := Button.new()
 	settings.text = "MENU_SETTINGS"
 	settings.custom_minimum_size = Vector2(240, 56)
@@ -92,7 +103,7 @@ func _build_ui() -> void:
 
 func _step_card(title_key: String, desc_key: String) -> PanelContainer:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(360, 150)
+	card.custom_minimum_size = Vector2(340, 150)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.13, 0.09, 0.22, 0.82)
 	style.border_color = GOLD

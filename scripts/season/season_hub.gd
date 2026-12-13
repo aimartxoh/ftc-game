@@ -109,7 +109,7 @@ func _build() -> void:
 	bar.add_child(_button("BTN_RESET_SEASON", func() -> void:
 		GameState.reset_season()
 		_build()))
-	if GameState.engineering_open() and not GameState.needs_engineering():
+	if season.is_playable() and not GameState.needs_engineering():
 		bar.add_child(_button("BTN_ENGINEERING", func() -> void: get_tree().change_scene_to_file(ENGINEERING_SCENE)))
 	var key := _next_key(season, t)
 	next_button = _button(key, next_step)

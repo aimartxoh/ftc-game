@@ -111,7 +111,15 @@ func select_part(id: String) -> void:
 
 
 ## Monta `id` en `socket` del robot en armado (no se paga hasta confirmar).
+## Con el evento ya empezado el taller solo se puede ver (los cambios van entre eventos).
+func locked() -> bool:
+	return not GameState.engineering_open()
+
+
 func install(socket: String, id: String) -> bool:
+	if locked():
+		_status(tr("ENG_LOCKED"), BAD)
+		return false
 	if socket.is_empty():
 		_status(tr("ENG_DROP_ON_POINT"), BAD)
 		return false
@@ -127,6 +135,9 @@ func install(socket: String, id: String) -> bool:
 
 
 func remove(socket: String) -> bool:
+	if locked():
+		_status(tr("ENG_LOCKED"), BAD)
+		return false
 	var id: String = garage.working.get(socket, "")
 	var owned_before := int(garage.owned.get(id, 0)) > 0
 	var reason := garage.remove(socket)
@@ -154,6 +165,9 @@ func discard() -> void:
 
 func go_next() -> void:
 	if garage.has_changes():
+		return
+	if locked() or not GameState.season.is_playable():
+		get_tree().change_scene_to_file(SEASON_SCENE)
 		return
 	GameState.finish_engineering()
 	get_tree().change_scene_to_file(PROGRAMMING_SCENE)
@@ -189,7 +203,8 @@ func _status(text: String, color: Color) -> void:
 func _top_bar() -> HBoxContainer:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 14)
-	var title := _label(tr("ENG_TITLE") % GameState.season.event_label(tr), 24, GOLD)
+	var event := GameState.season.event_label(tr) if GameState.season.is_playable() else tr("ENG_NO_EVENT")
+	var title := _label(tr("ENG_TITLE") % event, 24, GOLD)
 	title.set_meta("key", "title")
 	bar.add_child(title)
 	bar.add_child(_label(tr("ENG_STEPS"), 15, DIM))
@@ -329,6 +344,9 @@ func refresh() -> void:
 	discard_button.disabled = not garage.has_changes()
 	next_button.disabled = garage.has_changes()
 	next_button.tooltip_text = tr("ENG_CONFIRM_FIRST") if garage.has_changes() else ""
+	if locked():
+		next_button.text = tr("BTN_BACK_SEASON")
+		_status(tr("ENG_LOCKED"), GOLD)
 	_fill_catalog()
 	_fill_tree()
 	_fill_stats(garage.stats(), stats)

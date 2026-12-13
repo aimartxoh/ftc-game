@@ -36,7 +36,11 @@ func robot_stats() -> RobotStats:
 ## El taller de ingeniería se abre antes del primer partido de cada evento.
 func engineering_open() -> bool:
 	var t := tournament()
-	return season.is_playable() and (t == null or (t.phase == Tournament.Phase.QUALS and t.history.is_empty()))
+	if not season.is_playable():
+		return false
+	if season.garage.unlocked_event == season.event_id() and season.garage.engineered_event != season.event_id():
+		return true
+	return t == null or (t.phase == Tournament.Phase.QUALS and t.history.is_empty())
 
 
 ## Todavía no pasa por el taller en este evento: el siguiente paso es ingeniería.

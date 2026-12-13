@@ -25,6 +25,8 @@ var installed := PartsCatalog.BASE_BUILD.duplicate()
 var working := PartsCatalog.BASE_BUILD.duplicate()
 ## Evento para el que ya se pasó por el taller (no se vuelve a pedir antes de programar).
 var engineered_event := ""
+## Evento que ya estaba empezado cuando apareció el taller (guardados viejos): se abre una vez igual.
+var unlocked_event := ""
 
 
 static func with_build(build: Dictionary) -> RobotGarage:
@@ -159,7 +161,7 @@ static func prize_for(summary: Dictionary) -> int:
 func to_dict() -> Dictionary:
 	return {
 		"money": money, "owned": owned, "installed": installed, "working": working,
-		"engineered_event": engineered_event,
+		"engineered_event": engineered_event, "unlocked_event": unlocked_event,
 	}
 
 
@@ -170,4 +172,5 @@ static func from_dict(data: Dictionary) -> RobotGarage:
 	garage.installed = data.get("installed", garage.installed)
 	garage.working = data.get("working", garage.installed).duplicate()
 	garage.engineered_event = String(data.get("engineered_event", ""))
+	garage.unlocked_event = String(data.get("unlocked_event", ""))
 	return garage

@@ -45,6 +45,13 @@ const MESSAGES := {
 	"ENG_DISCARDED": ["Cambios descartados", "Changes discarded"],
 	"ENG_IN_INVENTORY": ["Tuya ×%d", "Owned ×%d"],
 	"ENG_MOUNTED": ["Montada", "Mounted"],
+	"ENG_NO_EVENT": ["sin evento", "no event"],
+	"ENG_LOCKED": [
+		"El evento ya empezó: aquí puedes ver tu robot e inventario. Las piezas se cambian antes del primer "
+			+ "partido de cada evento.",
+		"The event has started: you can look at your robot and inventory here. Parts are changed before the "
+			+ "first match of each event.",
+	],
 	"ENG_GOES": ["Va en: %s", "Goes on: %s"],
 	"ENG_CARD_TIP": [
 		"Arrástrala al robot o haz clic y luego clic en el punto",

@@ -43,7 +43,7 @@ func _initialize() -> void:
 		"test_clip_after_two_seconds_in_zone", "test_practice_field_makes_clips",
 		"test_hook_hang_with_keys", "test_ai_ascends", "test_controllers_picked_up", "test_fouls",
 		"test_player_on_blue_alliance", "test_rebind_controls", "test_event_screen_phases",
-		"test_base_robot_limits", "test_claw_on_back", "test_engineering_screen",
+		"test_base_robot_limits", "test_claw_on_back", "test_engineering_screen", "test_old_save_opens_workshop",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = self if has_method(test_name) else (extra if extra.has_method(test_name) else engineering)
