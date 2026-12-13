@@ -292,6 +292,7 @@ func _hang(sample: GameSample, level: String) -> void:
 	sample.held = false
 	sample.hung = true
 	sample.scored = true
+	sample.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	sample.global_transform = Transform3D(
 		Basis.IDENTITY, Vector3(claw.x, top - FieldSpec.SAMPLE_SIZE.y * 0.5, FieldSpec.chamber_z(alliance))
 	)

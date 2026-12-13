@@ -83,6 +83,11 @@ static func preload_specimen(parent: Node3D, robot: Robot) -> GameSample:
 	material.roughness = 0.55
 	var sample := GameSample.create(color, material)
 	sample.make_specimen()
+	# Se pone en la garra ANTES de entrar al árbol: si nace en el origen y luego se teletransporta
+	# como cuerpo cinemático, Jolt lo "barre" por el camino y lanza las muestras del sumergible.
+	sample.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	sample.freeze = true
+	sample.transform = Transform3D(robot.global_basis, robot.claw_position())
 	parent.add_child(sample)
 	robot.preload_sample(sample)
 	return sample

@@ -28,6 +28,7 @@ func _initialize() -> void:
 		"test_example_program_scores", "test_match_needs_program", "test_specimen_hangs",
 		"test_human_player_clips", "test_match_runs_player_program", "test_season_hub_loads", "test_people_animated",
 		"test_match_audio_cues", "test_teleop_hang_and_wall_grab",
+		"test_samples_stay_still_at_start",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -511,4 +512,25 @@ func _hold_until(action: String, done: Callable, timeout: float, strength := 1.0
 		await physics_frame
 		frames += 1
 	Input.action_release(action)
+
+
+## Al abrir el campo de práctica o el match, ninguna muestra debe salir volando
+## (pasaba cuando el espécimen precargado nacía en el centro y se teletransportaba a la garra).
+func test_samples_stay_still_at_start() -> bool:
+	for path: String in [PROGRAMMING_SCENE, MATCH_SCENE]:
+		var node: Node = (load(path) as PackedScene).instantiate()
+		root.add_child(node)
+		await physics_frame
+		var start := {}
+		for sample: GameSample in node.find_children("*", "GameSample", true, false):
+			start[sample] = sample.global_position
+		await _frames(90)
+		var moved := 0
+		for sample: GameSample in start:
+			if not sample.held and sample.global_position.distance_to(start[sample]) > 0.03:
+				moved += 1
+		check_eq(moved, 0, "ninguna muestra se mueve sola al abrir %s" % path.get_file())
+		node.queue_free()
+		await _frames(2)
+	return true
 

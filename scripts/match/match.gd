@@ -200,7 +200,8 @@ func _human_player_clips() -> void:
 
 func hang_on_wall(sample: GameSample, alliance: FieldSpec.Alliance, slot: int) -> void:
 	sample.on_wall = true
-	sample.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	# Estático: al moverlo a la pared no empuja nada por el camino (un cinemático sí lo haría).
+	sample.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	sample.freeze = true
 	sample.linear_velocity = Vector3.ZERO
 	sample.global_transform = Transform3D(Basis.IDENTITY, FieldSpec.wall_specimen_slot(alliance, slot))
