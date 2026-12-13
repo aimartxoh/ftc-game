@@ -20,6 +20,7 @@ const BINDINGS := {
 	"restart": [["key", KEY_BACKSPACE], ["button", JOY_BUTTON_START]],
 	"toggle_camera": [["key", KEY_C], ["button", JOY_BUTTON_BACK]],
 	"toggle_language": [["key", KEY_L]],
+	"toggle_paint": [["key", KEY_V]],
 }
 
 

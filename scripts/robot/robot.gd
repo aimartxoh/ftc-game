@@ -23,9 +23,11 @@ var held_sample: GameSample = null
 var driver_forward := Vector3.FORWARD
 var driver_right := Vector3.RIGHT
 
+## Número de equipo en las placas (ficticio).
+var team_number := "00000"
+var visual: RobotVisual
 var lift_tip: Area3D
 var _intake_area: Area3D
-var _carriage: MeshInstance3D
 
 
 func _ready() -> void:
@@ -45,7 +47,6 @@ func _ready() -> void:
 
 
 func _build_body() -> void:
-	var color := Color(0.75, 0.2, 0.18) if alliance == FieldSpec.Alliance.RED else Color(0.18, 0.32, 0.78)
 	var chassis_shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = CHASSIS_SIZE
@@ -53,18 +54,8 @@ func _build_body() -> void:
 	chassis_shape.position.y = CHASSIS_SIZE.y * 0.5 + 0.015
 	add_child(chassis_shape)
 
-	_add_mesh(BoxMesh.new(), CHASSIS_SIZE, Vector3(0, CHASSIS_SIZE.y * 0.5 + 0.015, 0), color)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			var wheel := CylinderMesh.new()
-			wheel.top_radius = 0.048
-			wheel.bottom_radius = 0.048
-			wheel.height = 0.04
-			var wheel_instance := _add_mesh(wheel, Vector3.ONE, Vector3(sx * 0.2, 0.048, sz * 0.15), Color(0.1, 0.1, 0.1))
-			wheel_instance.rotation.z = PI * 0.5
-	# Torre del elevador (visual) en la parte delantera.
-	_add_mesh(BoxMesh.new(), Vector3(0.05, 0.5, 0.05), Vector3(0, 0.38, -0.16), Color(0.6, 0.62, 0.66))
-	_carriage = _add_mesh(BoxMesh.new(), Vector3(0.16, 0.04, 0.16), Vector3.ZERO, Color(0.95, 0.6, 0.1))
+	visual = RobotVisual.new()
+	visual.build(self, alliance, team_number, stats.intake_reach)
 
 	_intake_area = Area3D.new()
 	_intake_area.collision_layer = 0
@@ -90,20 +81,6 @@ func _build_body() -> void:
 	_update_lift_nodes()
 
 
-func _add_mesh(mesh: PrimitiveMesh, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
-	if mesh is BoxMesh:
-		(mesh as BoxMesh).size = size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.5
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.position = pos
-	add_child(instance)
-	return instance
-
-
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var dt := state.step
 	var input := drive_input.limit_length(1.0)
@@ -127,7 +104,7 @@ func _physics_process(delta: float) -> void:
 
 func _update_lift_nodes() -> void:
 	var local_claw := Vector3(0, CLAW_BASE_HEIGHT + lift_height, -stats.intake_reach)
-	_carriage.position = local_claw - Vector3(0, 0.03, 0)
+	visual.update_lift(local_claw, stats.intake_reach)
 	lift_tip.position = local_claw
 	_intake_area.position = Vector3(0, 0.15, -stats.intake_reach)
 

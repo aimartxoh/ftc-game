@@ -16,7 +16,8 @@ func _initialize() -> void:
 		if call(test_name) != true:
 			_fail("%s no terminó (¿error en tiempo de ejecución?)" % test_name)
 	var physics_tests: Array[String] = [
-		"test_sample_scores_in_high_basket", "test_robot_intake_and_release", "test_autonomous_parks"
+		"test_sample_scores_in_high_basket", "test_robot_intake_and_release", "test_autonomous_parks",
+		"test_ai_robots_score", "test_menu_loads",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -176,5 +177,33 @@ func test_autonomous_parks() -> bool:
 	check_eq(match_node.clock.phase, MatchClock.Phase.TRANSITION, "el autónomo terminó")
 	check_eq(score.counts.get("park", 0), 1, "el autónomo se estaciona: 3 puntos")
 	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+func test_ai_robots_score() -> bool:
+	var match_node := await _load_match()
+	match_node.clock.start()
+	await _frames(60 * 60)
+	var blue: AllianceScore = match_node.scores[FieldSpec.Alliance.BLUE]
+	print("IA azul tras 60 s: %d puntos, %s" % [blue.total(), blue.counts])
+	check(blue.total() > 0, "los robots de la IA suman puntos en 60 s")
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+func test_menu_loads() -> bool:
+	var menu: Node = (load("res://scenes/menu/main_menu.tscn") as PackedScene).instantiate()
+	root.add_child(menu)
+	await _frames(30)
+	var playable := 0
+	for button: Button in menu.play_buttons:
+		if not button.disabled:
+			playable += 1
+	check_eq(menu.play_buttons.size(), 5, "el menú muestra los 5 roles")
+	check_eq(playable, 1, "solo el driver es jugable en este borrador")
+	menu.queue_free()
+	root.get_node("GameState").set("attract_mode", false)
 	await _frames(2)
 	return true

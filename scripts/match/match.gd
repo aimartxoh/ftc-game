@@ -13,8 +13,12 @@ const MAX_HEAD_PITCH := 0.45
 var clock := MatchClock.new()
 var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
 var zones: Dictionary
+## Robot del jugador (rojo).
 var robot: Robot
+var robots: Array[Robot] = []
+var ais: Array[RobotAI] = []
 var samples: Array[GameSample] = []
+var attract := false
 
 var _hud: MatchHud
 var _driver_head: Node3D
@@ -22,21 +26,35 @@ var _driver_camera: Camera3D
 var _overhead_camera: Camera3D
 var _head_yaw := 0.0
 var _head_pitch := 0.0
+var _post: PainterlyPost
+var _orbit_angle := 0.0
 
 
 func _ready() -> void:
-	_setup_environment()
+	attract = GameState.attract_mode
+	RobotAI.claimed.clear()
+	VenueBuilder.new().build(self)
 	zones = FieldBuilder.new().build(self)
 	_spawn_samples()
-	_spawn_robot()
+	_spawn_robots()
 	_setup_cameras()
+	_post = PainterlyPost.new()
+	add_child(_post)
 	_hud = MatchHud.new()
+	_hud.visible = not attract
 	add_child(_hud)
 	clock.phase_changed.connect(_on_phase_changed)
+	if attract:
+		_overhead_camera.current = true
+		clock.start()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.PRE_MATCH:
+	if attract:
+		return
+	if event.is_action_pressed("toggle_paint"):
+		_post.toggle()
+	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.PRE_MATCH:
 		clock.start()
 	elif event.is_action_pressed("restart") and clock.phase == MatchClock.Phase.ENDED:
 		get_tree().reload_current_scene()
@@ -62,16 +80,34 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	clock.tick(delta)
+	if attract and clock.phase == MatchClock.Phase.ENDED:
+		get_tree().reload_current_scene()
+		return
 	_drive_robot()
+	var ai_active := clock.phase == MatchClock.Phase.AUTO or clock.phase == MatchClock.Phase.TELEOP
+	for ai: RobotAI in ais:
+		if ai_active:
+			ai.update(delta, clock)
+		else:
+			ai.robot.drive_input = Vector2.ZERO
+			ai.robot.turn_input = 0.0
+			ai.robot.lift_input = 0.0
 	if clock.phase != MatchClock.Phase.PRE_MATCH:
 		_score_baskets()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if attract:
+		_orbit_angle += delta * 0.12
+		_overhead_camera.position = Vector3(sin(_orbit_angle) * 4.2, 2.6, cos(_orbit_angle) * 4.2)
+		_overhead_camera.look_at(Vector3(0, 0.3, 0))
+		return
 	_hud.refresh(clock, scores[RED], scores[BLUE], robot)
 
 
 func _drive_robot() -> void:
+	if attract:
+		return
 	match clock.phase:
 		MatchClock.Phase.AUTO:
 			_run_autonomous()
@@ -127,13 +163,14 @@ func _score_period_end(in_auto: bool) -> void:
 			for sample: GameSample in zone.settled_samples(0.0):
 				if sample.can_score_for(alliance):
 					score.add("net_zone", in_auto)
-	if robot.alliance == RED:
-		var rung: ScoringZone = zones["low_rungs"][RED]
-		var observation: ScoringZone = zones["observation"][RED]
-		if rung.overlaps_area(robot.lift_tip):
-			scores[RED].add("ascent_1", in_auto)
-		elif observation.contains(robot):
-			scores[RED].add("park", in_auto)
+	for each: Robot in robots:
+		var rung: ScoringZone = zones["low_rungs"][each.alliance]
+		var observation: ScoringZone = zones["observation"][each.alliance]
+		var score: AllianceScore = scores[each.alliance]
+		if rung.overlaps_area(each.lift_tip):
+			score.add("ascent_1", in_auto)
+		elif observation.contains(each):
+			score.add("park", in_auto)
 
 
 func _spawn_samples() -> void:
@@ -151,14 +188,40 @@ func _spawn_samples() -> void:
 		samples.append(sample)
 
 
-func _spawn_robot() -> void:
-	robot = Robot.new()
-	robot.name = "RedRobot"
-	robot.alliance = RED
-	robot.position = Vector3(0.6, 0.0, FieldSpec.HALF - FieldSpec.ROBOT_START_CUBE * 0.5 - 0.02)
-	robot.driver_forward = Vector3.FORWARD
-	robot.driver_right = Vector3.RIGHT
-	add_child(robot)
+## El jugador maneja el robot rojo 1; los otros tres (compañero rojo y dos azules) son de la IA.
+## Números de equipo ficticios.
+func _spawn_robots() -> void:
+	var start_z := FieldSpec.HALF - FieldSpec.ROBOT_START_CUBE * 0.5 - 0.02
+	var setups := [
+		["RedRobot", RED, Vector3(0.6, 0, start_z), GameState.team_number],
+		["RedPartner", RED, Vector3(-0.6, 0, start_z), "93105"],
+		["BlueRobot1", BLUE, Vector3(-0.6, 0, -start_z), "95522"],
+		["BlueRobot2", BLUE, Vector3(0.6, 0, -start_z), "97048"],
+	]
+	for setup: Array in setups:
+		var alliance: FieldSpec.Alliance = setup[1]
+		var each := Robot.new()
+		each.name = setup[0]
+		each.alliance = alliance
+		each.team_number = setup[3]
+		each.position = setup[2]
+		each.rotation.y = 0.0 if alliance == RED else PI
+		each.driver_forward = Vector3.FORWARD if alliance == RED else Vector3.BACK
+		each.driver_right = Vector3.RIGHT if alliance == RED else Vector3.LEFT
+		add_child(each)
+		robots.append(each)
+	robot = robots[0]
+	var first := 0 if attract else 1
+	for i in range(first, robots.size()):
+		var each := robots[i]
+		ais.append(RobotAI.new(each, samples, _high_basket(each.alliance), FieldSpec.observation_zone_center(each.alliance)))
+
+
+func _high_basket(alliance: FieldSpec.Alliance) -> ScoringZone:
+	for zone: ScoringZone in zones["baskets"]:
+		if zone.alliance == alliance and zone.event == "high_basket":
+			return zone
+	return null
 
 
 func _setup_cameras() -> void:
@@ -178,37 +241,3 @@ func _setup_cameras() -> void:
 	_overhead_camera.fov = 60.0
 	add_child(_overhead_camera)
 	_overhead_camera.look_at(Vector3.ZERO)
-
-
-func _setup_environment() -> void:
-	var environment := Environment.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.18, 0.2, 0.26)
-	sky_material.sky_horizon_color = Color(0.35, 0.36, 0.4)
-	sky_material.ground_horizon_color = Color(0.2, 0.2, 0.22)
-	var sky := Sky.new()
-	sky.sky_material = sky_material
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var world := WorldEnvironment.new()
-	world.environment = environment
-	add_child(world)
-
-	var light := DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-55, 30, 0)
-	light.shadow_enabled = true
-	light.light_energy = 1.1
-	add_child(light)
-
-	# Suelo del pabellón alrededor del campo (solo visual).
-	var hall := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(16, 16)
-	hall.mesh = plane
-	hall.position.y = -0.021
-	var hall_material := StandardMaterial3D.new()
-	hall_material.albedo_color = Color(0.16, 0.16, 0.18)
-	hall.material_override = hall_material
-	add_child(hall)

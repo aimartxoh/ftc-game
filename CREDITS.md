@@ -5,6 +5,12 @@
 | Godot Engine 4.7 | Godot Engine contributors | MIT | Motor del juego |
 | Fuente por defecto de Godot | Incluida en Godot | La que distribuye el motor | Textos del HUD (provisional) |
 
-Toda la geometría actual (campo, robot, muestras) está hecha por código en este repositorio.
+| `assets/characters/student_blue_hoodie.glb` | Generado por el usuario con TRELLIS.2 (Microsoft, MIT) a partir de una imagen hecha con ChatGPT | Modelo y textura generados con IA | Personas del pabellón |
+
+Semilla de TRELLIS del personaje: no registrada (lo generó el usuario en la web del Space).
+
+Campo, robots, muestras, pabellón y lona están hechos por código en este repositorio. El evento («Copa Engranaje»), los equipos y sus números son ficticios.
+
+**Contenido generado con IA que llega al jugador:** el personaje de arriba (modelo 3D y textura). Steam pide declararlo.
 
 Referencias consultadas (no se incluyen en el juego): Competition Manual de FIRST Tech Challenge INTO THE DEEP 2024-2025 para medidas y puntos. El juego no usa nombres, logotipos ni modelos de FIRST, REV Robotics ni goBILDA.

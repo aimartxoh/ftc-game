@@ -1,21 +1,27 @@
 extends SceneTree
-## Captura de pantalla del match para revisar el aspecto.
-## xvfb-run godot --rendering-driver opengl3 --fixed-fps 60 --path . \
-##   --script res://tests/tools/capture.gd -- <salida.png> [overhead]
+## Captura de pantalla para revisar el aspecto.
+## xvfb-run godot --rendering-driver vulkan --fixed-fps 60 --resolution 1600x900 --path . \
+##   --script res://tests/tools/capture.gd -- <salida.png> [driver|overhead|menu] [segundos_de_juego]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out := args[0] if args.size() > 0 else "/tmp/capture.png"
-	var m: Node3D = (load("res://scenes/match/match.tscn") as PackedScene).instantiate()
-	root.add_child(m)
+	var mode := args[1] if args.size() > 1 else "driver"
+	var seconds := float(args[2]) if args.size() > 2 else 0.0
+	var scene := "res://scenes/menu/main_menu.tscn" if mode == "menu" else "res://scenes/match/match.tscn"
+	var node: Node = (load(scene) as PackedScene).instantiate()
+	root.add_child(node)
 	for i in 20:
 		await process_frame
-	if args.size() > 1 and args[1] == "overhead":
-		var ev := InputEventAction.new()
-		ev.action = "toggle_camera"
-		ev.pressed = true
-		m._unhandled_input(ev)
-	for i in 30:
+	if mode != "menu":
+		if seconds > 0.0:
+			node.clock.start()
+		if mode == "overhead":
+			var ev := InputEventAction.new()
+			ev.action = "toggle_camera"
+			ev.pressed = true
+			node._unhandled_input(ev)
+	for i in int(seconds * 60.0) + 30:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_viewport().get_texture().get_image().save_png(out)

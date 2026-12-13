@@ -12,6 +12,8 @@ Juego de PC para un jugador, inspirado en FIRST Tech Challenge. Temporada 1: el 
 - Física 3D: **Jolt** (`project.godot` → `3d/physics_engine="Jolt Physics"`).
 - Textos en español e inglés: `scripts/autoload/i18n.gd` (las traducciones se registran en código).
 - Entrada: `scripts/autoload/game_input.gd` registra las acciones de teclado y gamepad al arrancar.
+- Estado global: `scripts/autoload/game_state.gd` (rol elegido, modo demostración del menú, equipo ficticio).
+- Escena principal: `scenes/menu/main_menu.tscn` (match de demostración detrás + elección de rol). El match está en `scenes/match/match.tscn`.
 
 ## Comandos
 
@@ -25,9 +27,11 @@ godot --headless --fixed-fps 60 --path . --script res://tests/test_runner.gd
 # Prueba de humo del match (buscar "SCRIPT ERROR" o "ERROR:" en el log)
 godot --headless --fixed-fps 60 --path . --quit-after 600 res://scenes/match/match.tscn
 
-# Captura de pantalla en Linux sin pantalla
-xvfb-run -a godot --rendering-driver opengl3 --fixed-fps 60 --resolution 1600x900 --path . \
-  --script res://tests/tools/capture.gd -- /tmp/captura.png [overhead]
+# Captura de pantalla en Linux sin GPU (Forward+ con Vulkan por software: apt install mesa-vulkan-drivers)
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a godot --rendering-driver vulkan \
+  --fixed-fps 60 --resolution 1600x900 --path . \
+  --script res://tests/tools/capture.gd -- /tmp/captura.png [driver|overhead|menu] [segundos]
+# Ojo: en software cada segundo de juego tarda mucho en renderizar; usar pocos segundos.
 
 # Lint (configuración en gdlintrc, líneas de hasta 120 caracteres)
 pip install "gdtoolkit==4.*" && gdlint scripts tests
@@ -41,6 +45,10 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 | `scripts/field/` | Construcción del campo por código, muestras y zonas de puntuación. |
 | `scripts/robot/` | Robot holonómico y sus estadísticas (`RobotStats`). |
 | `scripts/match/` | Orquestador del match y HUD. |
+| `scripts/venue/` | Pabellón: luz de atardecer por ventanas, lona, banderas, personas. |
+| `scripts/visual/`, `shaders/` | Postproceso pintado (Kuwahara + gradación cálida/morada + grano). |
+| `scripts/menu/` | Menú principal y elección de rol. |
+| `assets/characters/` | Personajes 3D (TRELLIS). |
 | `scenes/match/` | Escena principal (solo un nodo con script). |
 | `tests/` | Pruebas headless y herramienta de captura. |
 
@@ -52,8 +60,14 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 - El robot no tiene fricción: las ruedas se simulan con control de velocidad en `_integrate_forces`. Con fricción el robot quedaba clavado.
 - Simplificaciones del prototipo: muestras en la zona de red y posición del robot se evalúan al final del autónomo y al final del match; la zona de observación es un rectángulo; todavía no hay especímenes, cámaras de especímenes, human player, ascensos de nivel 2 y 3, faltas automáticas ni robots de la IA.
 - La cámara del driver está baja y pegada al muro, en diagonal, según el video de referencia del usuario (driver en un torneo real).
+- Dirección de arte: 7 imágenes de referencia del usuario (atardecer dorado por ventanas altas, sombras moradas, pinceladas, muros de policarbonato con riel de aluminio, alfombra azul). Se aproxima con: foco con textura de ventana (`light_projector`, solo Forward+/Mobile), relleno lila sin sombras, y un postproceso de Kuwahara (tecla V).
+- Nada de marcas o personas reales: evento «Copa Engranaje», equipos y números ficticios (90417, 93105, 95522, 97048). Las referencias tenían marcas reales (lona del evento, playeras, logotipos, números de equipos) que no se usan.
+- Solo el rol de driver es jugable en el borrador 1; los otros 3 robots los maneja `RobotAI` (buscar muestra → canasta alta → repetir; estacionarse en los últimos 12 s).
 
 ## Pendiente conocido
+
+- Las personas son un solo modelo de TRELLIS repetido y sin animar (falta rig con Mixamo).
+- La IA es fuerte para un borrador (en la prueba, 2 robots azules meten 8 muestras en la canasta alta en 60 s); falta balancearla.
 
 - `WARNING: Jolt Physics job system exceeded the maximum number of jobs` aparece en las pruebas que cargan varios matches seguidos; no aparece en la prueba de humo de un solo match.
 - Las muestras del sumergible deben ir amontonadas en varias capas (así se ve en el video de referencia); ahora van en una sola capa. Medir rendimiento antes de cambiarlo.

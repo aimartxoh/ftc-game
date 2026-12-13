@@ -73,15 +73,20 @@ static func sample_layout() -> Array:
 
 
 func _make_materials() -> void:
+	# Paleta tomada de las imágenes de referencia del usuario (atardecer cálido, sombras moradas).
 	_materials = {
-		"floor": _mat(Color(0.32, 0.33, 0.35), 0.9),
-		"seam": _mat(Color(0.2, 0.2, 0.22), 0.9),
-		"wall": _mat(Color(0.12, 0.13, 0.16), 0.6),
-		"metal": _mat(Color(0.62, 0.64, 0.68), 0.35),
-		"rung": _mat(Color(0.85, 0.75, 0.2), 0.4),
-		"red": _mat(Color(0.8, 0.15, 0.12), 0.6),
-		"blue": _mat(Color(0.12, 0.3, 0.8), 0.6),
-		"white": _mat(Color(0.92, 0.92, 0.9), 0.8),
+		"floor": _mat(Color(0.2, 0.21, 0.27), 0.95),
+		"seam": _mat(Color(0.13, 0.13, 0.18), 0.95),
+		"wall": _polycarbonate(),
+		"rail": _metal(Color(0.78, 0.8, 0.84)),
+		"rail_dark": _mat(Color(0.08, 0.08, 0.1), 0.5),
+		"metal": _metal(Color(0.82, 0.84, 0.88)),
+		"rung": _mat(Color(0.82, 0.12, 0.1), 0.45),
+		"red": _mat(Color(0.85, 0.13, 0.12), 0.6),
+		"blue": _mat(Color(0.12, 0.28, 0.82), 0.6),
+		"white": _mat(Color(0.95, 0.95, 0.92), 0.8),
+		"tag_white": _mat(Color(0.96, 0.96, 0.94), 0.9),
+		"tag_black": _mat(Color(0.03, 0.03, 0.04), 0.9),
 	}
 
 
@@ -89,6 +94,20 @@ func _mat(color: Color, roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = roughness
+	return material
+
+
+func _metal(color: Color) -> StandardMaterial3D:
+	var material := _mat(color, 0.32)
+	material.metallic = 0.85
+	return material
+
+
+func _polycarbonate() -> StandardMaterial3D:
+	var material := _mat(Color(0.85, 0.9, 1.0, 0.14), 0.05)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.metallic_specular = 0.9
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return material
 
 
@@ -102,16 +121,66 @@ func _build_floor_and_walls() -> void:
 	var h := FieldSpec.WALL_HEIGHT
 	_static_box("Floor", Vector3(size + 2.0 * t, 0.02, size + 2.0 * t), Vector3(0, -0.01, 0), "floor")
 	var edge := FieldSpec.HALF + t * 0.5
-	_static_box("WallNorth", Vector3(size + 2.0 * t, h, t), Vector3(0, h * 0.5, -edge), "wall")
-	_static_box("WallSouth", Vector3(size + 2.0 * t, h, t), Vector3(0, h * 0.5, edge), "wall")
-	_static_box("WallWest", Vector3(t, h, size), Vector3(-edge, h * 0.5, 0), "wall")
-	_static_box("WallEast", Vector3(t, h, size), Vector3(edge, h * 0.5, 0), "wall")
+	# Muros de policarbonato con riel de aluminio arriba y perfil oscuro abajo.
+	var spans := [
+		[Vector3(size + 2.0 * t, h, t), Vector3(0, 0, -edge)],
+		[Vector3(size + 2.0 * t, h, t), Vector3(0, 0, edge)],
+		[Vector3(t, h, size), Vector3(-edge, 0, 0)],
+		[Vector3(t, h, size), Vector3(edge, 0, 0)],
+	]
+	for span: Array in spans:
+		var wall_size: Vector3 = span[0]
+		var base: Vector3 = span[1]
+		_static_box("Wall", wall_size, base + Vector3(0, h * 0.5, 0), "wall")
+		var rail_size := Vector3(maxf(wall_size.x, 0.03), 0.03, maxf(wall_size.z, 0.03))
+		_visual_box(rail_size, base + Vector3(0, h, 0), "rail")
+		_visual_box(rail_size, base + Vector3(0, h * 0.55, 0), "rail")
+		_visual_box(Vector3(rail_size.x, 0.05, rail_size.z), base + Vector3(0, 0.025, 0), "rail_dark")
+	_build_wall_markers()
 	# Juntas de las 36 losetas de 24 in.
 	var tile := 24.0 * FieldSpec.INCH
 	for i in range(1, 6):
 		var offset := -FieldSpec.HALF + tile * i
 		_visual_box(Vector3(0.006, 0.001, size), Vector3(offset, 0.0005, 0), "seam")
 		_visual_box(Vector3(size, 0.001, 0.006), Vector3(0, 0.0005, offset), "seam")
+
+
+## Marcadores tipo AprilTag en los muros (patrón inventado, solo decorativo).
+func _build_wall_markers() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var spots := [
+		[Vector3(-0.9, 0, -1), 0.0], [Vector3(0.9, 0, -1), 0.0],
+		[Vector3(-0.9, 0, 1), PI], [Vector3(0.9, 0, 1), PI],
+		[Vector3(-1, 0, 0), PI * 0.5], [Vector3(1, 0, 0), -PI * 0.5],
+	]
+	var h := FieldSpec.WALL_HEIGHT
+	for spot: Array in spots:
+		var dir: Vector3 = spot[0]
+		var pos := Vector3(dir.x * (FieldSpec.HALF if dir.z == 0 else 1.0), h * 0.6, dir.z * FieldSpec.HALF)
+		if dir.z != 0:
+			pos.x = dir.x
+		pos += Vector3(-dir.x if dir.z == 0 else 0.0, 0, -dir.z) * 0.02
+		var holder := Node3D.new()
+		holder.position = pos
+		holder.rotation.y = spot[1]
+		_root.add_child(holder)
+		_attach_box(holder, Vector3(0.2, 0.2, 0.004), Vector3.ZERO, "tag_white")
+		for gx in 4:
+			for gy in 4:
+				if gx == 0 or gy == 0 or gx == 3 or gy == 3 or rng.randf() < 0.5:
+					var cell := Vector3(-0.06 + gx * 0.04, -0.06 + gy * 0.04, 0.003)
+					_attach_box(holder, Vector3(0.04, 0.04, 0.002), cell, "tag_black")
+
+
+func _attach_box(parent: Node3D, size: Vector3, pos: Vector3, material_key: String) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = _materials[material_key]
+	mesh_instance.position = pos
+	parent.add_child(mesh_instance)
 
 
 func _build_submersible() -> void:

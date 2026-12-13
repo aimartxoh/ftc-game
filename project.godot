@@ -12,7 +12,7 @@ config_version=5
 
 config/name="FTC Game"
 config/description="Juego de robótica juvenil inspirado en FIRST Tech Challenge."
-run/main_scene="res://scenes/match/match.tscn"
+run/main_scene="res://scenes/menu/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
 
@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 I18n="*res://scripts/autoload/i18n.gd"
 GameInput="*res://scripts/autoload/game_input.gd"
+GameState="*res://scripts/autoload/game_state.gd"
 
 [display]
 
