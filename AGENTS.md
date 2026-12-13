@@ -33,6 +33,11 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a godot --render
   --script res://tests/tools/capture.gd -- /tmp/captura.png [driver|overhead|menu] [segundos]
 # Ojo: en software cada segundo de juego tarda mucho en renderizar; usar pocos segundos.
 
+# Versión web para publicar como artefacto de Claude (archivos de hasta 32 MiB, sin .pck):
+# exporta, parte el .wasm en 2 y pasa el .pck a base64 en game-pck.txt; el loader del
+# head_include del preset "Web" los vuelve a unir en el navegador.
+GODOT=godot ./tools_build_web.sh   # salida en build/web/
+
 # Lint (configuración en gdlintrc, líneas de hasta 120 caracteres)
 pip install "gdtoolkit==4.*" && gdlint scripts tests
 ```
@@ -65,6 +70,8 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 - Solo el rol de driver es jugable en el borrador 1; los otros 3 robots los maneja `RobotAI` (buscar muestra → canasta alta → repetir; estacionarse en los últimos 12 s).
 
 ## Pendiente conocido
+
+- La versión web usa el renderer Compatibility: sin manchas de ventana del sol (light_projector no existe ahí) y con menos rendimiento que en escritorio.
 
 - Las personas son un solo modelo de TRELLIS repetido y sin animar (falta rig con Mixamo).
 - La IA es fuerte para un borrador (en la prueba, 2 robots azules meten 8 muestras en la canasta alta en 60 s); falta balancearla.

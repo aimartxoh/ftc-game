@@ -29,8 +29,8 @@ const MESSAGES := {
 	"COLOR_BLUE": ["azul", "blue"],
 	"LIFT": ["Elevador: %.2f m", "Lift: %.2f m"],
 	"CONTROLS_KB": [
-		"WASD mover · Q/E girar · Espacio recoger · F soltar · ↑/↓ elevador · C cámara · V pintura · L idioma · clic: mirar",
-		"WASD move · Q/E turn · Space intake · F release · ↑/↓ lift · C camera · V paint · L language · click: look",
+		"WASD mover · Q/E girar · Espacio recoger · F soltar · flechas arriba/abajo elevador · C cámara · V pintura · L idioma · clic: mirar",
+		"WASD move · Q/E turn · Space intake · F release · arrows up/down lift · C camera · V paint · L language · click: look",
 	],
 	"CONTROLS_PAD": [
 		"Control: stick izq. mover · stick der. girar · A recoger · B soltar · RB/LB elevador · Back cámara",

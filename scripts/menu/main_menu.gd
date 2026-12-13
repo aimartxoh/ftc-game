@@ -79,7 +79,7 @@ func _build_ui() -> void:
 func _role_card(role: GameState.Role, name_key: String, desc_key: String) -> PanelContainer:
 	var playable := GameState.PLAYABLE_ROLES.has(role)
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(250, 230)
+	card.custom_minimum_size = Vector2(205, 230)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.13, 0.09, 0.22, 0.82)
 	style.border_color = GOLD if playable else Color(1, 1, 1, 0.25)
