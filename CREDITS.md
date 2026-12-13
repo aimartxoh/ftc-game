@@ -31,3 +31,6 @@ Referencias consultadas (no se incluyen en el juego): Competition Manuals de FIR
 | Archivo | Autor | Licencia | Uso |
 | --- | --- | --- | --- |
 | `assets/fonts/barlow-condensed-latin-{700,900}-italic.woff2` | The Barlow Project Authors (Jeremy Tribby), vía el paquete npm `@fontsource/barlow-condensed` 5.3.1 | SIL Open Font License 1.1 (`assets/fonts/OFL-barlow-condensed.txt`); uso comercial permitido | Anuncio del ganador |
+
+| `assets/fonts/Barlow-*.ttf`, `assets/fonts/BarlowCondensed-*.ttf` | Barlow y Barlow Condensed (The Barlow Project Authors), descargadas de github.com/google/fonts | SIL Open Font License 1.1 (`assets/fonts/OFL-barlow.txt`, `OFL-barlow-condensed.txt`) | Textos, títulos y botones de todas las pantallas |
+| `assets/audio/ui/*.ogg` | Sintetizados por código (`tools/make_ui_sounds.py`) | Propios | Sonidos de interfaz (pasar el ratón, clic, confirmar, compra, error, montar pieza) |

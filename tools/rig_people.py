@@ -84,6 +84,35 @@ def segment_distance(points, a, b):
     return np.linalg.norm(points - closest, axis=1)
 
 
+def smooth_weights(obj, weight, rounds=3):
+    """Averages each vertex's normalized weights with its mesh neighbours: where the arm meets the
+    body the skin stretches gradually instead of tearing into spikes. Vertices at the same spot
+    (split at texture seams) are treated as one, so the seams don't open."""
+    weight = weight / np.maximum(weight.sum(axis=1, keepdims=True), 1e-12)
+    co = np.array([v.co[:] for v in obj.data.vertices])
+    _, uid = np.unique(np.round(co / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    uid = uid.reshape(-1)
+    n = uid.max() + 1
+    uw = np.zeros((n, weight.shape[1]))
+    np.add.at(uw, uid, weight)
+    uw /= np.maximum(uw.sum(axis=1, keepdims=True), 1e-12)
+    edges = np.array([e.vertices[:] for e in obj.data.edges])
+    if len(edges) == 0:
+        return weight
+    edges = uid[edges]
+    edges = edges[edges[:, 0] != edges[:, 1]]
+    count = np.zeros(n)
+    np.add.at(count, edges[:, 0], 1.0)
+    np.add.at(count, edges[:, 1], 1.0)
+    for _ in range(rounds):
+        acc = np.zeros_like(uw)
+        np.add.at(acc, edges[:, 0], uw[edges[:, 1]])
+        np.add.at(acc, edges[:, 1], uw[edges[:, 0]])
+        mean = acc / np.maximum(count, 1.0)[:, None]
+        uw = np.where(count[:, None] > 0, 0.5 * uw + 0.5 * mean, uw)
+    return uw[uid]
+
+
 def skin(obj, arm):
     co = np.array([obj.matrix_world @ v.co for v in obj.data.vertices])
     names = [b.name for b in arm.data.bones]
@@ -101,6 +130,18 @@ def skin(obj, arm):
             d[co[:, 2] > 0.0] = np.inf
         if b.name in ("head", "neck"):
             d[co[:, 2] < 0.2] = np.inf
+        # The arm does not pull the side of the torso (with the arms up the sweater tore away).
+        # Only what is outside the line of the bone (minus the limb's radius) belongs to the arm:
+        # the side of the torso and the pants next to the hanging hand stay with the body
+        # (otherwise raising the arm dragged them along like a membrane).
+        if b.name.startswith("upper_arm"):
+            margin = {"upper_arm": 0.035, "forearm": 0.04, "hand": 0.05}[b.name.split(".")[0]]
+            head_x, tail_x = abs(a[0]), abs(t[0])
+            span = t[2] - a[2]
+            k = np.clip((co[:, 2] - a[2]) / span, 0.0, 1.0) if abs(span) > 1e-6 else np.zeros(len(co))
+            line_x = head_x + (tail_x - head_x) * k
+            own = {"upper_arm": 0.0, "forearm": 0.03, "hand": 0.03}[b.name.split(".")[0]]
+            d[(np.abs(co[:, 0]) < line_x - margin) & (d > own)] = np.inf
         if b.name.startswith("shoulder"):
             d = d * 1.6  # deforms little: only the top of the shoulder
         dist[:, i] = d
@@ -109,6 +150,9 @@ def skin(obj, arm):
     # Hair and head move together.
     head = names.index("head")
     above = co[:, 2] > 0.31
+    weight[above] = 0.0
+    weight[above, head] = 1.0
+    weight = smooth_weights(obj, weight)
     weight[above] = 0.0
     weight[above, head] = 1.0
     top = np.argsort(-weight, axis=1)[:, :3]
@@ -121,9 +165,106 @@ def skin(obj, arm):
         for bi, wv in zip(top[vi], w / total):
             if wv > 0.02:
                 groups[names[bi]].add([vi], float(wv), "REPLACE")
+    measure_palms(co, weight, names, arm)
     mod = obj.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     obj.parent = arm
+
+
+# Palm normal of each hand in its bone's rest frame (measured on the mesh): the hand is flat, so
+# the direction of least spread of its vertices is the palm normal. TRELLIS A-pose palms face the
+# thighs, so the sign is chosen pointing toward the body.
+PALM_LOCAL = {}
+
+
+def measure_palms(co, weight, names, arm):
+    for side, s in ((LEFT, ".L"), (RIGHT, ".R")):
+        idx = names.index("hand" + s)
+        share = weight[:, idx] / np.maximum(weight.sum(axis=1), 1e-12)
+        pts = co[share > 0.6]
+        normal = Vector((-side, 0.0, 0.0))
+        if len(pts) > 20:
+            cov = np.cov((pts - pts.mean(0)).T)
+            vals, vecs = np.linalg.eigh(cov)
+            n = vecs[:, 0]
+            if n[0] * side > 0:
+                n = -n
+            normal = Vector((float(n[0]), float(n[1]), float(n[2])))
+        rest = arm.data.bones["hand" + s].matrix_local.to_3x3()
+        PALM_LOCAL[s] = (rest.inverted() @ normal).normalized()
+
+
+# --- Arm IK --------------------------------------------------------------------------
+# A pose may carry pose["ik"] = {".L": {...}, ".R": {...}} with, in armature space and relative
+# to the shoulder joint: "wrist" (target), "pole" (where the elbow points), "hand" (direction of
+# the fingers) and "palm" (where the palm faces). Solving it after the FK pose places the hands
+# exactly (claps that touch without crossing, palms toward the thighs when the arms hang).
+
+
+def _aim_bone(pb, direction):
+    m = pb.matrix.copy()
+    y = m.col[1].xyz.normalized()
+    rot = y.rotation_difference(direction.normalized()).to_matrix()
+    new = rot @ m.to_3x3()
+    pb.matrix = Matrix.Translation(m.translation) @ new.to_4x4()
+    bpy.context.view_layer.update()
+
+
+def _orient_hand(pb, side, hand_dir, palm):
+    y = hand_dir.normalized()
+    n = (palm - y * palm.dot(y)).normalized()
+    x = y.cross(n)
+    y0 = Vector((0.0, 1.0, 0.0))
+    n0 = PALM_LOCAL.get(side, Vector((1.0, 0.0, 0.0)))
+    n0 = (n0 - y0 * n0.dot(y0)).normalized()
+    x0 = y0.cross(n0)
+    local = Matrix((x0, y0, n0)).transposed()  # columns = rest axes in bone space
+    wanted = Matrix((x, y, n)).transposed()
+    rot = wanted @ local.inverted()
+    head = pb.matrix.translation.copy()
+    pb.matrix = Matrix.Translation(head) @ rot.to_4x4()
+    bpy.context.view_layer.update()
+
+
+def solve_arm(arm, side, target):
+    bpy.context.view_layer.update()
+    ua = arm.pose.bones["upper_arm" + side]
+    fa = arm.pose.bones["forearm" + side]
+    hand = arm.pose.bones["hand" + side]
+    shoulder = ua.head.copy()
+    l1, l2 = ua.bone.length, fa.bone.length
+    wrist = shoulder + Vector(target["wrist"])
+    d = wrist - shoulder
+    dist = min(max(d.length, abs(l1 - l2) + 1e-4), l1 + l2 - 1e-4)
+    axis = d.normalized()
+    a = (l1 * l1 - l2 * l2 + dist * dist) / (2.0 * dist)
+    h = math.sqrt(max(l1 * l1 - a * a, 0.0))
+    pole = Vector(target["pole"])
+    pole = (pole - axis * pole.dot(axis)).normalized()
+    elbow = shoulder + axis * a + pole * h
+    wrist = shoulder + axis * dist
+    _aim_bone(ua, elbow - shoulder)
+    _aim_bone(fa, wrist - elbow)
+    _orient_hand(hand, side, Vector(target["hand"]), Vector(target["palm"]))
+
+
+def arm_reach(arm, side):
+    return arm.data.bones["upper_arm" + side].length + arm.data.bones["forearm" + side].length
+
+
+def hang(side, reach, swing=0.0, spread=0.06, lift=0.0):
+    """Arm hanging relaxed: a little out from the hip, elbow back and soft, palm toward the thigh."""
+    s = LEFT if side == ".L" else RIGHT
+    return {
+        "wrist": (s * spread, 0.02 - swing, -reach * 0.95 + lift),
+        "pole": (s * 0.25, 1.0, 0.0),
+        "hand": (s * 0.08, -0.05, -1.0),
+        "palm": (-s, 0.25, 0.0),
+    }
+
+
+# Arm reach (shoulder to wrist) of the armature being baked; clip functions use it for IK targets.
+REACH = {".L": 0.33, ".R": 0.33}
 
 
 # --- Clips ---------------------------------------------------------------------------
@@ -156,7 +297,8 @@ def breathe(pose, t, period=4.0, amount=1.5):
 
 def clip_idle(t, length):
     pose = {}
-    arms_down(pose, 2.5 * wave(t, length, 0.25))
+    swing = 0.006 * wave(t, length, 0.25)
+    pose["ik"] = {s: hang(s, REACH[s], swing) for s in (".L", ".R")}
     breathe(pose, t, length / 2)
     pose["hips"] = [("Y", 2.0 * wave(t, length))]
     pose["head"] = [("Z", 10.0 * wave(t, length, 0.1)), ("X", 3.0 * wave(t, length / 2))]
@@ -178,23 +320,37 @@ def clip_drive(t, length):
 
 
 def clip_clap(t, length):
+    """Two claps per second. The hands come together in front of the chest with the palms facing
+    and fingers up-forward; at the clap the wrists stop at 1.3 cm from the middle each (the palms
+    just touch), so they never cross."""
     pose = {}
-    beat = 0.5 + 0.5 * wave(t, 0.5)  # 2 claps per second
-    sym(pose, "upper_arm", [("X", -45.0), ("Z", -(18.0 + 18.0 * beat))])
-    sym(pose, "forearm", [("X", -45.0), ("Z", -(10.0 + 10.0 * beat))])
+    phase = (t * 2.0) % 1.0
+    close = smooth(1.0 - abs(phase - 0.5) * 2.0) ** 2  # 1 at the clap, quick and snappy
+    gap = 0.013 + 0.075 * (1.0 - close)
+    pose["ik"] = {}
+    for side, sgn in ((".L", LEFT), (".R", RIGHT)):
+        pose["ik"][side] = {
+            "wrist": (sgn * (gap - 0.085 * 1.0), -0.2, -0.12 + 0.01 * close),
+            "pole": (sgn * 0.6, 0.2, -1.0),
+            "hand": (sgn * -0.08 * (1.0 - close), -0.55, 0.85),
+            "palm": (-sgn, 0.0, 0.0),
+        }
     breathe(pose, t, 2.0, 2.0)
     pose["head"] = [("X", -4.0), ("Z", 6.0 * wave(t, length))]
-    pose["loc"] = (0.0, 0.0, 0.004 * beat)
+    pose["loc"] = (0.0, 0.0, 0.003 * close)
     return pose
 
 
 def clip_cheer(t, length):
-    pose = {}
-    hop = max(0.0, wave(t, 0.8))  # jumps
-    sym(pose, "upper_arm", [("X", -150.0), ("Y", -20.0 - 15.0 * hop)])
-    sym(pose, "forearm", [("X", -15.0 - 20.0 * (1.0 - hop))])
+    """Celebration: small jumps while clapping fast above the chest. (Raising the hands over the
+    head is avoided: in these models the hand and sleeve are fused to the hip, and lifting them
+    high stretched the mesh.)"""
+    pose = clip_clap(t * 1.5, length)
+    hop = max(0.0, wave(t, 0.8))
+    for side in (".L", ".R"):
+        x, y, z = pose["ik"][side]["wrist"]
+        pose["ik"][side]["wrist"] = (x, y - 0.02, z + 0.05 + 0.03 * hop)
     pose["head"] = [("X", -12.0)]
-    pose["spine"] = [("X", -4.0)]
     crouch = 1.0 - hop
     sym(pose, "thigh", [("X", -25.0 * crouch)])
     sym(pose, "shin", [("X", 45.0 * crouch)])
@@ -207,8 +363,7 @@ def clip_point(t, length):
     pose = {}
     pose["upper_arm.R"] = [("X", -80.0 + 4.0 * wave(t, 0.6)), ("Y", -8.0)]
     pose["forearm.R"] = [("X", -8.0)]
-    pose["upper_arm.L"] = [("Y", 20.0), ("X", 3.0 * wave(t, length))]
-    pose["forearm.L"] = [("X", -15.0)]
+    pose["ik"] = {".L": hang(".L", REACH[".L"], 0.004 * wave(t, length))}
     pose["spine"] = [("Z", -6.0)]
     pose["head"] = [("Z", -8.0), ("X", 4.0 * wave(t, 0.6))]
     breathe(pose, t, 2.0)
@@ -246,11 +401,14 @@ def clip_sit_cheer(t, length):
 
 def clip_watch(t, length):
     pose = {}
-    sym(pose, "upper_arm", [("Y", 22.0), ("X", 12.0)])
-    sym(pose, "forearm", [("X", -35.0), ("Z", 30.0)])
+    pose["ik"] = {
+        ".L": hang(".L", REACH[".L"], 0.004 * wave(t, length), 0.07),
+        ".R": hang(".R", REACH[".R"], -0.004 * wave(t, length), 0.05),
+    }
     breathe(pose, t, length / 3)
     pose["head"] = [("Z", 28.0 * wave(t, length)), ("X", 5.0)]
-    pose["hips"] = [("Y", 1.5 * wave(t, length, 0.25))]
+    pose["hips"] = [("Y", 3.0 * wave(t, length, 0.25))]
+    pose["loc"] = (0.006 * wave(t, length, 0.25), 0.0, 0.0)
     return pose
 
 
@@ -258,8 +416,7 @@ def clip_talk(t, length):
     pose = {}
     pose["upper_arm.R"] = [("Y", -10.0), ("X", -25.0 - 10.0 * wave(t, 1.1))]
     pose["forearm.R"] = [("X", -70.0 + 20.0 * wave(t, 0.55)), ("Z", 20.0)]
-    pose["upper_arm.L"] = [("Y", 18.0), ("X", -10.0)]
-    pose["forearm.L"] = [("X", -40.0 + 10.0 * wave(t, 1.1, 0.3))]
+    pose["ik"] = {".L": hang(".L", REACH[".L"], 0.004 * wave(t, 1.1, 0.3))}
     pose["head"] = [("X", 6.0 * wave(t, 0.9)), ("Z", 12.0 * wave(t, length))]
     breathe(pose, t, 2.0)
     return pose
@@ -281,10 +438,18 @@ def clip_ready(t, length):
 
 def clip_wave(t, length):
     pose = {}
-    pose["upper_arm.R"] = [("X", -20.0), ("Z", 0.0), ("Y", -100.0)]
-    pose["forearm.R"] = [("Y", -30.0 - 25.0 * wave(t, 0.7))]
-    pose["upper_arm.L"] = [("Y", 20.0)]
-    pose["forearm.L"] = [("X", -12.0)]
+    sway = wave(t, 0.7)
+    pose["ik"] = {
+        ".L": hang(".L", REACH[".L"]),
+        # Right hand up in front of the shoulder, palm to the front, rocking side to side
+        # (not higher: these meshes tear when the arm is raised over the head).
+        ".R": {
+            "wrist": (RIGHT * (0.07 + 0.03 * sway), -0.17, -0.02),
+            "pole": (RIGHT * 0.3, 0.3, -1.0),
+            "hand": (RIGHT * 0.3 * sway, -0.2, 1.0),
+            "palm": (0.0, -1.0, 0.0),
+        },
+    }
     pose["head"] = [("Z", -6.0), ("X", -6.0)]
     breathe(pose, t, 2.0)
     return pose
@@ -401,9 +566,13 @@ def apply_pose(arm, pose):
     hips = arm.pose.bones["hips"]
     rest = hips.bone.matrix_local.to_3x3()
     hips.location = rest.inverted() @ Vector(loc)
+    for side, target in pose.get("ik", {}).items():
+        solve_arm(arm, side, target)
 
 
 def bake_clips(arm):
+    for side in (".L", ".R"):
+        REACH[side] = arm_reach(arm, side)
     arm.animation_data_create()
     for name, (func, seconds) in CLIPS.items():
         action = bpy.data.actions.new(name)

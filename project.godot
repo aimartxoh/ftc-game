@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 I18n="*res://scripts/autoload/i18n.gd"
 GameInput="*res://scripts/autoload/game_input.gd"
 GameState="*res://scripts/autoload/game_state.gd"
+GameTheme="*res://scripts/autoload/game_theme.gd"
 
 [display]
 

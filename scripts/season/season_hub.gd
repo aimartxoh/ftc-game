@@ -10,14 +10,12 @@ extends Control
 const MENU_SCENE := "res://scenes/menu/main_menu.tscn"
 const PROGRAMMING_SCENE := "res://scenes/workshop/programming_workshop.tscn"
 const ENGINEERING_SCENE := "res://scenes/workshop/engineering_workshop.tscn"
-const GOLD := Color(1.0, 0.82, 0.5)
-const DIM := Color(1, 1, 1, 0.55)
-const GOOD := Color(0.55, 0.9, 0.55)
-const BAD := Color(0.95, 0.5, 0.45)
+const GOLD := GameTheme.GOLD
+const DIM := GameTheme.DIM
+const GOOD := GameTheme.GOOD
+const BAD := GameTheme.BAD
 const RED_TEXT := Color(1.0, 0.5, 0.45)
-const BLUE_TEXT := Color(0.55, 0.7, 1.0)
-const BG := Color(0.09, 0.06, 0.15)
-const PANEL := Color(0.13, 0.09, 0.22, 0.92)
+const BLUE_TEXT := Color(0.55, 0.72, 1.0)
 
 ## Botón de la acción principal (jugar, continuar, siguiente temporada...).
 var next_button: Button
@@ -28,10 +26,7 @@ var _notice := ""
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var background := ColorRect.new()
-	background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	background.color = BG
-	add_child(background)
+	add_child(GameBackdrop.new())
 	_column = VBoxContainer.new()
 	_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_column.offset_left = 40
@@ -75,15 +70,16 @@ func _build() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 20)
 	_column.add_child(header)
-	var title := _label(tr(info["title"]) % info["game"], 30, GOLD)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	header.add_child(title)
-	var money := _label(tr("HUB_MONEY") % season.garage.money, 18, GOOD)
-	money.tooltip_text = tr("HUB_PRIZE_RULES")
-	money.mouse_filter = Control.MOUSE_FILTER_PASS
-	header.add_child(money)
-	header.add_child(_ladder(season))
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", -6)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(titles)
+	var kicker := _label(tr("HUB_KICKER") % [season.team_number, season.team_name], 18, GameTheme.CYAN)
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	titles.add_child(kicker)
+	titles.add_child(GameTheme.title(tr(info["title"]) % info["game"], 52))
+	header.add_child(_money_chip(season))
+	_column.add_child(_ladder(season))
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -102,7 +98,7 @@ func _build() -> void:
 		_season_panel(season, left)
 
 	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.alignment = BoxContainer.ALIGNMENT_BEGIN
 	bar.add_theme_constant_override("separation", 12)
 	_column.add_child(bar)
 	bar.add_child(_button("BTN_MENU", func() -> void: get_tree().change_scene_to_file(MENU_SCENE)))
@@ -112,9 +108,12 @@ func _build() -> void:
 	if season.is_playable() and not GameState.needs_engineering():
 		bar.add_child(_button("BTN_ENGINEERING", func() -> void: get_tree().change_scene_to_file(ENGINEERING_SCENE)))
 	var key := _next_key(season, t)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(spacer)
 	next_button = _button(key, next_step)
-	next_button.custom_minimum_size = Vector2(380, 50)
-	next_button.add_theme_color_override("font_color", GOLD)
+	next_button.custom_minimum_size = Vector2(420, 62)
+	next_button.theme_type_variation = "PrimaryButton"
 	next_button.disabled = key == "BTN_COMING_SOON" or key == "BTN_WAIT_SELECTION"
 	next_button.visible = not season.choice_pending
 	bar.add_child(next_button)
@@ -138,10 +137,39 @@ func _next_key(season: SeasonProgress, t: Tournament) -> String:
 
 # --- Temporada -----------------------------------------------------------------------------
 
-## Fila de eventos con lo que pasó en cada uno.
+## Presupuesto del equipo (con las reglas del dinero al pasar el ratón).
+func _money_chip(season: SeasonProgress) -> PanelContainer:
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", GameTheme.box(Color(0.06, 0.16, 0.1, 0.95), GOOD,
+		Vector4(2, 2, 2, 2), GameTheme.SKEW, 3, Vector4(22, 6, 22, 6)))
+	chip.tooltip_text = tr("HUB_PRIZE_RULES")
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", -4)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(box)
+	var caption := _label(tr("HUB_BUDGET"), 14, Color(GOOD, 0.8))
+	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	box.add_child(caption)
+	var amount := GameTheme.title("$%s" % _thousands(season.garage.money), 38, GOOD)
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(amount)
+	return chip
+
+
+static func _thousands(value: int) -> String:
+	var text := str(absi(value))
+	var out := ""
+	while text.length() > 3:
+		out = "," + text.substr(text.length() - 3) + out
+		text = text.substr(0, text.length() - 3)
+	return ("-" if value < 0 else "") + text + out
+
+
+## Camino de la temporada: 5 eventos unidos por una línea, con lo que pasó en cada uno.
 func _ladder(season: SeasonProgress) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 0)
 	var played := {}
 	for result: Dictionary in season.results:
 		var key := String(result["event"]).replace("_PRACTICE", "")
@@ -156,25 +184,56 @@ func _ladder(season: SeasonProgress) -> HBoxContainer:
 	var current := season.event_key().replace("_PRACTICE", "")
 	if season.stage == SeasonProgress.Stage.REGIONAL:
 		current += str(season.regional + 1)
-	for event: Array in events:
-		var text: String = event[1]
-		var color := DIM
+	for i in events.size():
+		var event: Array = events[i]
+		var detail := "—"
+		var color := Color(DIM, 0.7)
+		var is_current := false
 		if played.has(event[0]):
 			var result: Dictionary = played[event[0]]
-			text += "\n" + tr(String(result.get("finish", "FINISH_NO_PLAYOFFS")))
-			text += "  $%d" % int(result.get("prize", 0))
+			detail = "%s · $%d" % [tr(String(result.get("finish", "FINISH_NO_PLAYOFFS"))), int(result.get("prize", 0))]
 			color = GOOD if result.get("advanced", false) else (GOLD if result.get("practice", false) else BAD)
 		elif event[0] == current and season.is_playable():
-			text += "\n" + tr("EVENT_CURRENT")
-			color = GOLD
-		else:
-			text += "\n-"
-		row.add_child(_card(_label(text, 15, color), Vector2(150, 64), color))
+			detail = tr("EVENT_CURRENT")
+			color = GameTheme.CYAN
+			is_current = true
+		if i > 0:
+			var link := ColorRect.new()
+			link.color = Color(color, 0.5)
+			link.custom_minimum_size = Vector2(0, 3)
+			link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(link)
+		row.add_child(_ladder_node(String(event[1]), detail, color, is_current))
 	return row
 
 
+func _ladder_node(name_text: String, detail: String, color: Color, is_current: bool) -> PanelContainer:
+	var node := PanelContainer.new()
+	var bg := Color(color, 0.22) if is_current else GameTheme.PANEL
+	node.add_theme_stylebox_override("panel", GameTheme.box(bg, color, Vector4(2, 2, 2, 2), GameTheme.SKEW, 3,
+		Vector4(18, 6, 18, 6)))
+	node.custom_minimum_size = Vector2(190, 0)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", -2)
+	node.add_child(box)
+	var name_label := Label.new()
+	name_label.text = name_text
+	name_label.uppercase = true
+	name_label.add_theme_font_override("font", GameTheme.FONT_HEAD)
+	name_label.add_theme_font_size_override("font_size", 22)
+	name_label.add_theme_color_override("font_color", Color.WHITE if is_current else color.lightened(0.2))
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(name_label)
+	var detail_label := _label(detail, 13, color)
+	detail_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	detail_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	box.add_child(detail_label)
+	return node
+
+
 func _season_panel(season: SeasonProgress, parent: VBoxContainer) -> void:
-	parent.add_child(_label(tr("SEASON_RULES"), 18, Color(1, 1, 1, 0.85)))
+	parent.add_child(_card(_label(tr("SEASON_RULES"), 18, Color(1, 1, 1, 0.85)), Vector2.ZERO, GameTheme.CYAN))
 	_last_event(parent)
 	if season.choice_pending:
 		parent.add_child(_label(tr("CHOICE_QUALIFIED") % (season.regional + 2), 22, GOLD))
@@ -225,7 +284,7 @@ func _last_event(parent: VBoxContainer) -> void:
 func _event_panel(t: Tournament, parent: VBoxContainer) -> void:
 	var season := GameState.season
 	var heading := "%s · %s" % [season.event_label(tr), tr("LEVEL_TEAMS") % _team_count(t)]
-	parent.add_child(_label(heading, 24, GOLD))
+	parent.add_child(GameTheme.header(heading, GOLD, 30))
 	_last_match(parent)
 	match t.phase:
 		Tournament.Phase.QUALS:
@@ -278,17 +337,39 @@ func _next_match_card(t: Tournament, parent: VBoxContainer) -> void:
 			title = tr("MATCH_PLAYOFF") % int(setup["label"])
 		_:
 			title = tr("MATCH_FINAL_SEMI") if int(setup["label"]) == 1 else tr("MATCH_FINAL")
-	box.add_child(_label(tr("NEXT_MATCH") % title, 22, Color.WHITE))
+	box.add_child(GameTheme.title(tr("NEXT_MATCH") % title, 30))
 	var mine: FieldSpec.Alliance = setup["player_alliance"]
 	var rival := FieldSpec.Alliance.BLUE if mine == FieldSpec.Alliance.RED else FieldSpec.Alliance.RED
+	var versus := HBoxContainer.new()
+	versus.add_theme_constant_override("separation", 10)
+	box.add_child(versus)
 	for alliance: FieldSpec.Alliance in [mine, rival]:
-		var color := RED_TEXT if alliance == FieldSpec.Alliance.RED else BLUE_TEXT
-		var key := "YOUR_ALLIANCE" if alliance == mine else "RIVAL_ALLIANCE"
-		var name_key := "HUD_RED" if alliance == FieldSpec.Alliance.RED else "HUD_BLUE"
-		box.add_child(_label(tr(key) % tr(name_key), 19, color))
-		for team: Dictionary in setup["teams"][alliance]:
-			box.add_child(_team_line(t, String(team["number"]), color))
+		if alliance == rival:
+			var vs := GameTheme.title("VS", 46, GameTheme.GOLD)
+			vs.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			versus.add_child(vs)
+		versus.add_child(_alliance_sticker(t, setup, alliance, alliance == mine))
 	parent.add_child(_card(box, Vector2(0, 0), GOLD))
+
+
+## Estampa de una alianza: su color de fondo, quién es y los equipos con sus datos.
+func _alliance_sticker(t: Tournament, setup: Dictionary, alliance: FieldSpec.Alliance, mine: bool) -> PanelContainer:
+	var red := alliance == FieldSpec.Alliance.RED
+	var bg := Color(0.72, 0.14, 0.2) if red else Color(0.16, 0.3, 0.78)
+	var sticker := PanelContainer.new()
+	sticker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sticker.add_theme_stylebox_override("panel", GameTheme.box(bg, GameTheme.CREAM, Vector4(3, 3, 3, 3), 0.0, 6,
+		Vector4(14, 10, 14, 10), 6))
+	sticker.rotation_degrees = -1.0 if mine else 1.0
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	sticker.add_child(col)
+	var key := "YOUR_ALLIANCE" if mine else "RIVAL_ALLIANCE"
+	var heading := GameTheme.title(tr(key) % tr("HUD_RED" if red else "HUD_BLUE"), 24)
+	col.add_child(heading)
+	for team: Dictionary in setup["teams"][alliance]:
+		col.add_child(_team_line(t, String(team["number"]), GameTheme.CREAM))
+	return sticker
 
 
 ## Una línea con los datos de un equipo: número, nombre, lugar y promedios.
@@ -446,36 +527,53 @@ func _awards_panel(t: Tournament, parent: VBoxContainer) -> void:
 
 ## Tabla de clasificación: lugar, equipo, puntos de ranking, G-P-E, promedios y máximo.
 func _rankings_panel(t: Tournament) -> Control:
-	var grid := GridContainer.new()
-	grid.columns = 8
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 3)
-	for key: String in ["TBL_RANK", "TBL_TEAM", "TBL_RS", "TBL_WLT", "TBL_AVG", "TBL_AUTO", "TBL_ASCENT", "TBL_HIGH"]:
-		grid.add_child(_cell(tr(key), GOLD))
+	const WIDTHS := [34, 230, 56, 70, 64, 56, 64, 56]
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 2)
+	rows.add_child(_rank_row([tr("TBL_RANK"), tr("TBL_TEAM"), tr("TBL_RS"), tr("TBL_WLT"), tr("TBL_AVG"),
+		tr("TBL_AUTO"), tr("TBL_ASCENT"), tr("TBL_HIGH")], WIDTHS, GameTheme.CYAN, Color.TRANSPARENT, Color.TRANSPARENT))
 	var rank := 0
 	for idx: int in t.rankings():
 		rank += 1
 		var team := t.teams[idx]
-		var color := GOLD if idx == t.player else Color(1, 1, 1, 0.88)
+		var mine := idx == t.player
 		var cells := [
 			str(rank), "%s %s" % [team.number, team.name], "%.2f" % team.ranking_score(),
 			"%d-%d-%d" % [team.wins, team.losses, team.ties], "%.1f" % team.average(team.points_sum),
 			"%.1f" % team.average(team.auto_sum), "%.1f" % team.average(team.ascent_sum), str(team.high_score),
 		]
-		for text: String in cells:
-			grid.add_child(_cell(text, color))
+		var bg := Color(GOLD, 0.18) if mine else Color(1, 1, 1, 0.035 if rank % 2 == 0 else 0.0)
+		var accent := GOLD if mine else (Color(GameTheme.GOOD, 0.7) if rank <= t.alliance_count() else Color.TRANSPARENT)
+		rows.add_child(_rank_row(cells, WIDTHS, GOLD if mine else GameTheme.TEXT, bg, accent))
 	var box := VBoxContainer.new()
-	box.add_child(_label(tr("RANKINGS_TITLE"), 20, GOLD))
-	box.add_child(grid)
+	box.add_theme_constant_override("separation", 8)
+	box.add_child(GameTheme.header(tr("RANKINGS_TITLE"), GameTheme.CYAN, 26))
+	box.add_child(rows)
 	var scroll := _scroll(box)
 	scroll.size_flags_stretch_ratio = 1.25
-	return _card(scroll, Vector2(0, 0), DIM)
+	return _card(scroll, Vector2(0, 0), GameTheme.CYAN)
+
+
+## Una fila de la tabla: fondo (alterno o dorado para tu equipo) y barra a la izquierda (verde =
+## lugares que eligen alianza).
+func _rank_row(cells: Array, widths: Array, color: Color, bg: Color, accent: Color) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", GameTheme.box(bg, accent, Vector4(3, 0, 0, 0), 0.0, 2, Vector4(8, 2, 6, 2)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	panel.add_child(row)
+	for i in cells.size():
+		var cell := _cell(String(cells[i]), color)
+		cell.custom_minimum_size = Vector2(widths[i], 0)
+		cell.clip_text = true
+		row.add_child(cell)
+	return panel
 
 
 func _cell(text: String, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", color)
 	return label
 
@@ -496,13 +594,7 @@ func _card(content: Control, min_size: Vector2, color: Color) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = min_size
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL
-	style.border_color = color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.set_content_margin_all(12)
-	card.add_theme_stylebox_override("panel", style)
+	card.add_theme_stylebox_override("panel", GameTheme.card_style(color, GameTheme.PANEL))
 	card.add_child(content)
 	return card
 
@@ -510,7 +602,6 @@ func _card(content: Control, min_size: Vector2, color: Color) -> PanelContainer:
 func _button(key: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = key
-	button.add_theme_font_size_override("font_size", 19)
 	button.pressed.connect(action)
 	return button
 

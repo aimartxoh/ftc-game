@@ -45,6 +45,11 @@ const NAME_END := [
 	"Builders", "Makers", "Dragons", "Pumas", "Linces", "Comets", "Sparks", "Rangers", "Krakens",
 ]
 
+## Números de equipo del juego: FIRST ya asignó números hasta los 33,000 y tantos (temporada
+## 2025-26, ftcscout.org); del 60000 al 99999 no hay equipos reales y no los habrá en años.
+const NUMBER_MIN := 60000
+const NUMBER_MAX := 99999
+
 var number := ""
 var name := ""
 var tier := Tier.MID
@@ -172,3 +177,26 @@ static func from_dict(data: Dictionary) -> TeamProfile:
 	for key: String in data:
 		team.set(key, data[key])
 	return team
+
+
+## Piezas visibles del robot de un equipo de la IA según su nivel (solo cambia cómo se ve; su
+## desempeño sale del perfil). Así cada equipo trae un robot distinto, como en un torneo real.
+static func visual_parts(tier_value: int, team_number: String) -> Dictionary:
+	var pick := absi(team_number.hash())
+	var options := [
+		[{"drive": "drive_traction", "front_claw": "claw_basic"},
+			{"drive": "drive_traction", "front_claw": "claw_wrist", "left": "bumper", "right": "bumper"}],
+		[{"drive": "drive_mecanum", "front_claw": "claw_wrist", "back_hook": "hook_l2"},
+			{"drive": "drive_mecanum", "front_claw": "claw_basic", "top": "camera", "back_hook": "hook_l1"}],
+		[{"drive": "drive_mecanum", "gearbox": "gear_speed", "electronics": "expansion_hub", "bottom": "odometry_pods",
+			"front_claw": "claw_wrist", "back_hook": "hook_l3"},
+			{"drive": "drive_omni_x", "electronics": "expansion_hub", "bottom": "odometry_2wheel",
+			"front_claw": "claw_sensor", "back_hook": "hook_l2", "left": "bumper_alu", "right": "bumper_alu"}],
+		[{"drive": "drive_mecanum_pro", "gearbox": "gear_brushless", "electronics": "expansion_hub",
+			"bottom": "odometry_pods", "top": "camera_apriltag", "front_claw": "claw_roller", "back_hook": "hook_l3_fast",
+			"battery": "battery_hd"},
+			{"drive": "drive_swerve", "electronics": "expansion_hub", "bottom": "odometry_pods", "top": "camera_apriltag",
+			"front_claw": "claw_diff", "back_hook": "hook_l3", "frame": "frame_light"}],
+	]
+	var level: Array = options[clampi(tier_value, 0, options.size() - 1)]
+	return (level[pick % level.size()] as Dictionary).duplicate()

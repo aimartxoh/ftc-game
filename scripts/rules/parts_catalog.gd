@@ -38,8 +38,8 @@ const CATEGORIES := [
 	["lifting", ["lift", "slide"]],
 	["grabbing", ["claw"]],
 	["ascent", ["hook"]],
-	["control", ["odometry", "camera", "electronics"]],
-	["structure", ["bumper", "ballast"]],
+	["control", ["odometry", "camera", "sensor", "electronics", "battery"]],
+	["structure", ["bumper", "ballast", "frame"]],
 ]
 
 ## Lugares del chasis donde se monta una pieza. `side`: -1 adelante, 1 atrás, 0 centro.
@@ -50,8 +50,10 @@ const SOCKETS := {
 	"electronics": {"cats": ["electronics"], "side": 0, "pos": Vector3(0.07, 0.16, 0.08)},
 	"bottom": {"cats": ["odometry"], "side": 0, "pos": Vector3(0.0, 0.02, 0.0)},
 	"top": {"cats": ["camera", "ballast"], "side": 0, "pos": Vector3(-0.08, 0.2, 0.02)},
-	"left": {"cats": ["bumper"], "side": 0, "pos": Vector3(-0.23, 0.08, 0.0)},
-	"right": {"cats": ["bumper"], "side": 0, "pos": Vector3(0.23, 0.08, -0.05)},
+	"battery": {"cats": ["battery"], "side": 0, "pos": Vector3(-0.07, 0.15, 0.13)},
+	"frame": {"cats": ["frame"], "side": 0, "pos": Vector3(0.15, 0.07, 0.17)},
+	"left": {"cats": ["bumper", "sensor"], "side": 0, "pos": Vector3(-0.23, 0.08, 0.0)},
+	"right": {"cats": ["bumper", "sensor"], "side": 0, "pos": Vector3(0.23, 0.08, -0.05)},
 	"front_lift": {"cats": ["lift"], "side": -1, "pos": Vector3(0.0, 0.42, -0.2)},
 	"front_slide": {"cats": ["slide"], "side": -1, "pos": Vector3(0.05, 0.16, -0.26)},
 	"front_claw": {"cats": ["claw"], "side": -1, "pos": Vector3(0.0, 0.12, -0.36)},
@@ -103,7 +105,45 @@ const PARTS := {
 		"fx": {"motor_ports": 4, "servo_ports": 6}},
 	"bumper": {"cat": "bumper", "price": 35, "mass": 0.35, "motors": 0, "servos": 0, "protrude": 0.012, "fx": {}},
 	"ballast": {"cat": "ballast", "price": 30, "mass": 1.5, "motors": 0, "servos": 0, "height": 0.18, "fx": {}},
+	# --- Se desbloquean al avanzar en la temporada (`tier`: 1 = desde el 2.º evento, 2 = nacional,
+	# 3 = mundial). Las de arriba son tier 0 (desde el primer regional).
+	"hook_l1": {"cat": "hook", "price": 45, "mass": 0.15, "motors": 0, "servos": 0, "protrude": 0.008,
+		"height": 0.3, "fx": {"hook_ext": 0.3}},
+	"odometry_2wheel": {"cat": "odometry", "price": 150, "mass": 0.2, "motors": 0, "servos": 0,
+		"fx": {"precision": 0.975}},
+	"distance_sensor": {"cat": "sensor", "price": 60, "mass": 0.05, "motors": 0, "servos": 0, "protrude": 0.006,
+		"fx": {"precision_add": 0.01}},
+	"drive_mecanum_pro": {"cat": "drive", "price": 420, "mass": 1.7, "motors": 4, "servos": 0, "tier": 1,
+		"fx": {"speed": 1.35, "turn": 3.4, "accel": 5.8, "strafe": true}},
+	"drive_omni_x": {"cat": "drive", "price": 340, "mass": 1.4, "motors": 4, "servos": 0, "tier": 1,
+		"fx": {"speed": 1.45, "turn": 3.0, "accel": 4.4, "strafe": true}},
+	"lift_3_dual": {"cat": "lift", "price": 450, "mass": 1.15, "motors": 2, "servos": 0, "tier": 1,
+		"height": 0.455, "fx": {"stages": 3, "lift_speed": 1.2}},
+	"claw_sensor": {"cat": "claw", "price": 240, "mass": 0.3, "motors": 0, "servos": 2, "protrude": 0.012, "tier": 1,
+		"fx": {"intake": Vector3(0.29, 0.3, 0.24), "precision_add": 0.01}},
+	"battery_hd": {"cat": "battery", "price": 90, "mass": 0.2, "motors": 0, "servos": 0, "tier": 1,
+		"fx": {"speed_mul": 1.03, "lift_mul": 1.05}},
+	"bumper_alu": {"cat": "bumper", "price": 70, "mass": 0.9, "motors": 0, "servos": 0, "protrude": 0.012, "tier": 1,
+		"fx": {}},
+	"lift_4_fast": {"cat": "lift", "price": 780, "mass": 1.5, "motors": 2, "servos": 0, "tier": 2,
+		"height": 0.455, "fx": {"stages": 4, "lift_speed": 1.4}},
+	"claw_diff": {"cat": "claw", "price": 420, "mass": 0.5, "motors": 0, "servos": 3, "protrude": 0.02, "tier": 2,
+		"fx": {"intake": Vector3(0.38, 0.3, 0.3)}},
+	"hook_l3_fast": {"cat": "hook", "price": 560, "mass": 0.8, "motors": 2, "servos": 0, "protrude": 0.02,
+		"height": 0.32, "tier": 2, "fx": {"hook_ext": 0.85, "hook_speed": 1.3}},
+	"camera_apriltag": {"cat": "camera", "price": 260, "mass": 0.2, "motors": 0, "servos": 0, "height": 0.40, "tier": 2,
+		"fx": {"precision_add": 0.05}},
+	"drive_swerve": {"cat": "drive", "price": 980, "mass": 3.0, "motors": 4, "servos": 4, "tier": 3,
+		"fx": {"speed": 1.6, "turn": 3.8, "accel": 6.2, "strafe": true}},
+	"gear_brushless": {"cat": "gearbox", "price": 520, "mass": 0.3, "motors": 0, "servos": 0, "tier": 3,
+		"fx": {"speed_mul": 1.12, "accel_mul": 1.2}},
+	"slide_carbon": {"cat": "slide", "price": 560, "mass": 0.35, "motors": 1, "servos": 0, "protrude": 0.006,
+		"tier": 3, "fx": {"ext": 0.45, "ext_speed": 1.6}},
+	"frame_light": {"cat": "frame", "price": 380, "mass": -1.5, "motors": 0, "servos": 0, "tier": 3, "fx": {}},
 }
+
+## Evento desde el que se puede comprar cada nivel de pieza.
+const TIER_EVENTS := ["EVENT_REGIONAL", "TIER_SECOND_EVENT", "EVENT_NATIONAL", "EVENT_WORLDS"]
 
 ## Robot de inicio de temporada y robot competitivo completo (para pruebas y para la IA de nivel élite).
 const BASE_BUILD := {"drive": "drive_traction"}
@@ -120,6 +160,10 @@ static func part(id: String) -> Dictionary:
 
 static func category_of(id: String) -> String:
 	return String(part(id).get("cat", ""))
+
+
+static func tier_of(id: String) -> int:
+	return int(part(id).get("tier", 0))
 
 
 ## Altura máxima del elevador (sobre la posición baja de la garra) con `stages` piezas.
@@ -154,23 +198,29 @@ static func stats_for(build: Dictionary) -> RobotStats:
 		mass += float(part(build[socket]).get("mass", 0.0))
 	var drive: Dictionary = part(build.get("drive", "")).get("fx", {})
 	var gear: Dictionary = part(build.get("gearbox", "")).get("fx", {})
-	stats.max_speed = float(drive.get("speed", 0.0)) * float(gear.get("speed_mul", 1.0))
+	var battery: Dictionary = part(build.get("battery", "")).get("fx", {})
+	stats.max_speed = float(drive.get("speed", 0.0)) * float(gear.get("speed_mul", 1.0)) * float(
+		battery.get("speed_mul", 1.0))
 	stats.turn_speed = float(drive.get("turn", 0.0))
 	# Más peso, menos aceleración (APROX: 12 kg = la referencia).
 	var weight := clampf(12.0 / mass, 0.85, 1.25)
 	stats.acceleration = float(drive.get("accel", 0.0)) * float(gear.get("accel_mul", 1.0)) * weight
 	stats.can_strafe = bool(drive.get("strafe", false))
 	stats.mass = mass
-	stats.auto_precision = 0.99 if build.has("bottom") else 0.93
-	if build.get("top", "") == "camera":
-		stats.auto_precision = minf(0.995, stats.auto_precision + 0.03)
+	stats.auto_precision = 0.93
+	if build.has("bottom"):
+		stats.auto_precision = float(part(build["bottom"])["fx"]["precision"])
+	var extra := 0.0
+	for socket: String in build:
+		extra += float(part(build[socket]).get("fx", {}).get("precision_add", 0.0))
+	stats.auto_precision = minf(0.995, stats.auto_precision + extra)
 	var side := arm_side(build)
 	stats.claw_side = -1 if side == 0 else side
 	var prefix := "front_" if stats.claw_side < 0 else "back_"
 	var lift: Dictionary = part(build.get(prefix + "lift", "")).get("fx", {})
 	stats.lift_stages = int(lift.get("stages", 0))
 	stats.lift_max_height = lift_max(stats.lift_stages)
-	stats.lift_speed = float(lift.get("lift_speed", 0.0))
+	stats.lift_speed = float(lift.get("lift_speed", 0.0)) * float(battery.get("lift_mul", 1.0))
 	stats.stage_length = STAGE_LENGTH
 	var slide: Dictionary = part(build.get(prefix + "slide", "")).get("fx", {})
 	stats.extension_max = float(slide.get("ext", 0.0))
@@ -184,6 +234,7 @@ static func stats_for(build: Dictionary) -> RobotStats:
 	if stats.hook_side != 0:
 		var hook_id: String = build["front_hook" if stats.hook_side < 0 else "back_hook"]
 		stats.hook_max_extension = float(part(hook_id)["fx"]["hook_ext"])
+		stats.hook_speed = float(part(hook_id)["fx"].get("hook_speed", 1.0))
 	stats.parts = build.duplicate()
 	return stats
 
@@ -297,14 +348,21 @@ static func effect_text(id: String, translate: Callable) -> String:
 				int(round((fx["accel_mul"] - 1.0) * 100))])
 		"lift":
 			bits.append(translate.call("FX_LIFT") % lift_max(int(fx["stages"])))
+			bits.append(translate.call("FX_SPEED") % fx["lift_speed"])
 		"slide":
 			bits.append(translate.call("FX_SLIDE") % int(round(fx["ext"] * 100)))
+			bits.append(translate.call("FX_SPEED") % fx["ext_speed"])
+		"hook":
+			var level := "FX_HOOK_L3" if fx["hook_ext"] > 0.7 else ("FX_HOOK_L2" if fx["hook_ext"] > 0.35 else "FX_HOOK_L1")
+			bits.append(translate.call(level))
 		"claw":
 			bits.append(translate.call("FX_CLAW") % int(round(fx["intake"].x * 100)))
-		"hook":
-			bits.append(translate.call("FX_HOOK_L3" if fx["hook_ext"] > 0.7 else "FX_HOOK_L2"))
-		"odometry", "camera":
+		"odometry", "camera", "sensor":
 			bits.append(translate.call("FX_PRECISION"))
+		"battery":
+			bits.append(translate.call("FX_BATTERY"))
+		"frame":
+			bits.append(translate.call("FX_LIGHTER") % -float(p["mass"]))
 		"electronics":
 			bits.append(translate.call("FX_PORTS"))
 		_:

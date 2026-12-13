@@ -63,7 +63,7 @@ func _build_stage() -> void:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color(0.82, 0.84, 0.87)  # fondo claro de programa CAD
+	env.environment.background_color = Color(0.1, 0.05, 0.17)  # fondo de plano morado oscuro
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.75, 0.77, 0.8)
 	env.environment.ambient_light_energy = 1.0
@@ -83,7 +83,7 @@ func _build_stage() -> void:
 	var lines := ImmediateMesh.new()
 	var grid_mat := StandardMaterial3D.new()
 	grid_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	grid_mat.albedo_color = Color(0.55, 0.58, 0.63)
+	grid_mat.albedo_color = Color(0.42, 0.22, 0.55)
 	lines.surface_begin(Mesh.PRIMITIVE_LINES, grid_mat)
 	for i in range(-10, 11):
 		var t := i * 0.1
@@ -267,8 +267,9 @@ func _draw_sockets() -> void:
 			draw_on.draw_circle(at, 3.5, color.darkened(0.4))
 		if socket == hover_socket or not active_part.is_empty():
 			var text := tr("SOCK_" + socket.to_upper())
-			var ink := Color(0.08, 0.1, 0.14)
-			draw_on.draw_string(font, at + Vector2(radius + 6, 5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ink)
+			var at_text := at + Vector2(radius + 6, 5)
+			draw_on.draw_string_outline(font, at_text, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.8))
+			draw_on.draw_string(font, at_text, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 
 
 func _gui_input(event: InputEvent) -> void:

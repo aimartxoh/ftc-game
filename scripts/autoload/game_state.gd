@@ -6,8 +6,13 @@ extends Node
 
 ## En modo demostración el match corre solo detrás del menú: sin HUD y con cámara orbitando.
 var attract_mode := false
-var team_number := "90417"  # Ficticio.
-var team_name := "Engranes del Valle"  # Ficticio.
+## Equipo del jugador (lo registra él mismo; se guarda con la temporada).
+var team_number: String:
+	get:
+		return season.team_number
+var team_name: String:
+	get:
+		return season.team_name
 ## Avance de la temporada (torneos, resultados, programa). Se guarda en user://.
 var season := SeasonProgress.load_or_new()
 ## Programa del autónomo (lista de bloques de AutoProgram).
@@ -131,10 +136,26 @@ func start_next_season() -> void:
 
 func reset_season() -> void:
 	var kept := season.program
+	var old := season
 	season = SeasonProgress.new()
 	season.program = kept
+	season.team_number = old.team_number
+	season.team_name = old.team_name
+	season.team_registered = old.team_registered
 	last_result = {}
 	last_match = {}
+	save()
+
+
+## Registra el equipo del jugador (primera pantalla del juego).
+func register_team(team_name_text: String, number: String) -> void:
+	season.team_name = team_name_text.strip_edges()
+	season.team_number = number
+	season.team_registered = true
+	var t := tournament()
+	if t != null:
+		t.teams[t.player].number = number
+		t.teams[t.player].name = season.team_name
 	save()
 
 

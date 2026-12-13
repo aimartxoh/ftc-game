@@ -15,10 +15,7 @@ var _status: Label
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var background := ColorRect.new()
-	background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	background.color = Color(0.09, 0.06, 0.15)
-	add_child(background)
+	add_child(GameBackdrop.new())
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	column.offset_left = 80
@@ -27,7 +24,9 @@ func _ready() -> void:
 	column.offset_bottom = -30
 	column.add_theme_constant_override("separation", 12)
 	add_child(column)
-	column.add_child(_label(tr("SETTINGS_TITLE"), 34, GOLD))
+	var title := GameTheme.title(tr("SETTINGS_TITLE"), 56)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	column.add_child(title)
 	column.add_child(_label(tr("SETTINGS_HELP"), 17, Color(1, 1, 1, 0.8)))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -36,7 +35,11 @@ func _ready() -> void:
 	_rows = VBoxContainer.new()
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 6)
-	scroll.add_child(_rows)
+	var sheet := PanelContainer.new()
+	sheet.add_theme_stylebox_override("panel", GameTheme.panel_style(GameTheme.PINK))
+	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet.add_child(_rows)
+	scroll.add_child(sheet)
 	_status = _label("", 18, GOLD)
 	column.add_child(_status)
 	var bar := HBoxContainer.new()

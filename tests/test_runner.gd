@@ -23,6 +23,7 @@ func _initialize() -> void:
 		"test_season_qualifies_on_rank", "test_season_award_and_elimination", "test_season_save_load",
 		"test_double_elimination", "test_alliance_selection", "test_team_tiers",
 		"test_garage_money_and_inventory", "test_parts_rules", "test_prize_money", "test_competitive_build_matches_robot",
+		"test_unlocks_and_numbers",
 	]
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)

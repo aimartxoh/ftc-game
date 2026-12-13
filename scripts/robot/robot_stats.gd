@@ -31,3 +31,4 @@ extends Resource
 @export var hook_max_extension := 0.85
 ## Piezas montadas ({lugar: pieza}); vacío = robot de la IA sin detalle de piezas.
 @export var parts := {}
+@export var hook_speed := 1.0  ## multiplica la velocidad del gancho

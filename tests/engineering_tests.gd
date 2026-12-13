@@ -278,3 +278,33 @@ func test_old_save_opens_workshop() -> bool:
 	await r._frames(2)
 	state.set("season", saved)
 	return true
+
+
+## Piezas que se desbloquean al avanzar, números de equipo ficticios y registro del equipo.
+func test_unlocks_and_numbers() -> bool:
+	var g := RobotGarage.new()
+	r.check_eq(g.install("drive", "drive_swerve"), "RULE_LOCKED", "el swerve no está disponible en el primer regional")
+	g.unlock(3)
+	g.install("electronics", "expansion_hub")
+	r.check_eq(g.install("drive", "drive_swerve"), "", "desbloqueado, se puede montar")
+	var season := SeasonProgress.new()
+	var t := season.current_tournament()
+	for team: TeamProfile in t.teams:
+		if not team.is_player:
+			r.check(team.number.to_int() >= TeamProfile.NUMBER_MIN, "número de la IA fuera de los equipos reales")
+			break
+	var hook := PartsCatalog.stats_for({"drive": "drive_traction", "back_hook": "hook_l1"})
+	r.check(RobotHook.BASE_HEIGHT + hook.hook_max_extension < FieldSpec.LOW_RUNG_TOP,
+		"el gancho fijo no pasa sobre la barra baja")
+	r.check(PartsCatalog.PARTS.size() >= 37, "hay al menos 37 piezas")
+	for id: String in PartsCatalog.PARTS:
+		r.check(PartModels.build(id).get_child_count() > 0, "%s tiene modelo 3D" % id)
+	var state := r.root.get_node("GameState")
+	var saved: SeasonProgress = state.get("season")
+	state.set("season", SeasonProgress.new())
+	state.register_team("  Los Tornillos  ", "77777")
+	r.check_eq(state.get("season").team_name, "Los Tornillos", "se guarda el nombre del equipo")
+	state.reset_season()
+	r.check_eq(state.get("season").team_number, "77777", "reiniciar la temporada conserva el equipo")
+	state.set("season", saved)
+	return true

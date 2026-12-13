@@ -97,7 +97,7 @@ func update(delta: float) -> void:
 		_pull_up(delta)
 		_update_visual()
 		return
-	extension = clampf(extension + input * SPEED * delta, 0.0, max_extension())
+	extension = clampf(extension + input * SPEED * _robot.stats.hook_speed * delta, 0.0, max_extension())
 	_update_visual()
 	var tip := tip_position()
 	var level := _crossed_rung(_last_tip_y, tip)
@@ -157,7 +157,7 @@ func _pull_up(delta: float) -> void:
 	var origin := _robot.global_position
 	var target: float = HANG_ORIGIN[hung_level]
 	if origin.y < target:
-		origin.y = minf(origin.y + PULL_SPEED * delta, target)
+		origin.y = minf(origin.y + PULL_SPEED * _robot.stats.hook_speed * delta, target)
 		_robot.global_position = origin
 	extension = clampf(_rung_top - origin.y - BASE_HEIGHT, 0.0, max_extension())
 

@@ -372,6 +372,9 @@ func _spawn_robots() -> void:
 			var player_slot := bool(team.get("is_player", false)) and not attract
 			if player_slot:
 				each.stats = GameState.robot_stats()
+			elif team.has("tier"):
+				each.stats = RobotStats.new()
+				each.stats.parts = TeamProfile.visual_parts(int(team["tier"]), String(team["number"]))
 			each.position = FieldSpec.mirror(Vector3(0.6 if slot == 0 else -0.6, 0, start_z), alliance)
 			each.rotation.y = 0.0 if alliance == RED else PI
 			each.driver_forward = Vector3.FORWARD if alliance == RED else Vector3.BACK

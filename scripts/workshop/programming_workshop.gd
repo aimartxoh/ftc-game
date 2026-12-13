@@ -5,7 +5,6 @@ extends Control
 const MATCH_SCENE := "res://scenes/match/match.tscn"
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
 const TEST_SECONDS := 30.0
-const PANEL_BG := Color(0.12, 0.09, 0.2, 0.92)
 
 
 ## Bloque de la paleta: se arrastra al programa o se añade con un clic.
@@ -84,10 +83,7 @@ var _human_player := HumanPlayer.new()
 func _ready() -> void:
 	program = GameState.program.duplicate(true)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var background := ColorRect.new()
-	background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	background.color = Color(0.09, 0.06, 0.15)
-	add_child(background)
+	add_child(GameBackdrop.new())
 
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -298,11 +294,11 @@ func _reset_preview() -> void:
 func _top_bar() -> HBoxContainer:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8)
-	var title := _text("PROG_TITLE", 26, Color(1.0, 0.82, 0.5))
+	var title := GameTheme.title(tr("PROG_TITLE"), 34)
 	if GameState.season.is_playable():
 		title.text = "%s · %s" % [GameState.season.event_label(tr), tr("PROG_TITLE")]
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.clip_text = true
 	bar.add_child(_button("BTN_BACK_SEASON", func() -> void: get_tree().change_scene_to_file(SEASON_SCENE)))
 	bar.add_child(title)
 	bar.add_child(_button("BTN_EXAMPLE", func() -> void:
@@ -314,7 +310,7 @@ func _top_bar() -> HBoxContainer:
 	bar.add_child(_button("BTN_TEST", _run_test))
 	bar.add_child(_button("BTN_RESET", _reset_preview))
 	go_button = _button("BTN_TO_MATCH", go_to_match)
-	go_button.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	go_button.theme_type_variation = "PrimaryButton"
 	bar.add_child(go_button)
 	return bar
 
@@ -324,7 +320,7 @@ func _palette_panel() -> PanelContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
-	box.add_child(_text("PROG_PALETTE", 20, Color.WHITE))
+	box.add_child(GameTheme.header(tr("PROG_PALETTE"), GameTheme.GOLD, 22))
 	box.add_child(_text("PROG_PALETTE_HINT", 13, Color(1, 1, 1, 0.6)))
 	var last_category := ""
 	for op: String in AutoProgram.BLOCK_ORDER:
@@ -337,6 +333,8 @@ func _palette_panel() -> PanelContainer:
 		block.workshop = self
 		block.text = tr(info[0])
 		block.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		block.add_theme_color_override("font_color", Color(0.1, 0.03, 0.12))
+		block.add_theme_color_override("font_hover_color", Color(0.1, 0.03, 0.12))
 		var color: Color = AutoProgram.CATEGORY_COLORS[info[1]]
 		block.add_theme_stylebox_override("normal", _style(color, 8))
 		block.add_theme_stylebox_override("hover", _style(color.lightened(0.15), 8))
@@ -350,7 +348,7 @@ func _program_panel() -> PanelContainer:
 	var panel := _panel(430)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
-	box.add_child(_text("PROG_PROGRAM", 20, Color.WHITE))
+	box.add_child(GameTheme.header(tr("PROG_PROGRAM"), GameTheme.PINK, 22))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -384,7 +382,7 @@ func _preview_panel() -> PanelContainer:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var box := VBoxContainer.new()
 	panel.add_child(box)
-	box.add_child(_text("PROG_PREVIEW", 20, Color.WHITE))
+	box.add_child(GameTheme.header(tr("PROG_PREVIEW"), GameTheme.CYAN, 22))
 	var container := SubViewportContainer.new()
 	container.stretch = true
 	container.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -400,7 +398,7 @@ func _preview_panel() -> PanelContainer:
 func _panel(width: float) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(width, 0)
-	panel.add_theme_stylebox_override("panel", _style(PANEL_BG, 12))
+	panel.add_theme_stylebox_override("panel", GameTheme.panel_style(GameTheme.PINK))
 	return panel
 
 
@@ -410,12 +408,9 @@ func _block_panel(color: Color) -> PanelContainer:
 	return panel
 
 
+## Bloque con aspecto de estampa: color de su categoría, borde crema y sombra dura.
 func _style(color: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(radius)
-	style.set_content_margin_all(8)
-	return style
+	return GameTheme.box(color, Color(GameTheme.CREAM, 0.85), Vector4(2, 2, 2, 2), 0.0, radius, Vector4(10, 7, 10, 7), 3)
 
 
 func _text(key: String, size: int, color: Color) -> Label:
@@ -430,6 +425,5 @@ func _text(key: String, size: int, color: Color) -> Label:
 func _button(key: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = key
-	button.add_theme_font_size_override("font_size", 17)
 	button.pressed.connect(action)
 	return button

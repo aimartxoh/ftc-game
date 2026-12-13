@@ -21,6 +21,8 @@ func _initialize() -> void:
 	shop.install("front_lift", "lift_3")
 	shop.install("front_claw", "claw_wrist")
 	shop.install("back_hook", "hook_l2")
+	if phase == "build":
+		shop.select_part("claw_roller")
 	if phase == "drag":
 		shop.select_part("slide_30")
 		shop.view.hover_socket = "back_slide"

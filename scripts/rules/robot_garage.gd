@@ -25,6 +25,10 @@ var installed := PartsCatalog.BASE_BUILD.duplicate()
 var working := PartsCatalog.BASE_BUILD.duplicate()
 ## Evento para el que ya se pasó por el taller (no se vuelve a pedir antes de programar).
 var engineered_event := ""
+## Piezas desbloqueadas (nivel más alto alcanzado, ver PartsCatalog.TIER_EVENTS) y el que ya se vio
+## en el taller (para avisar de piezas nuevas).
+var unlocked_tier := 0
+var seen_tier := 0
 ## Evento que ya estaba empezado cuando apareció el taller (guardados viejos): se abre una vez igual.
 var unlocked_event := ""
 
@@ -94,7 +98,18 @@ func cost_to_install(id: String) -> int:
 
 
 ## Monta `id` en `socket` del robot en armado. Devuelve "" o la clave del motivo para no hacerlo.
+func is_unlocked(id: String) -> bool:
+	return PartsCatalog.tier_of(id) <= unlocked_tier or owned.has(id)
+
+
+## Sube el nivel de piezas desbloqueadas (nunca baja).
+func unlock(tier: int) -> void:
+	unlocked_tier = maxi(unlocked_tier, tier)
+
+
 func install(socket: String, id: String) -> String:
+	if not is_unlocked(id):
+		return "RULE_LOCKED"
 	var reason := PartsCatalog.check_install(working, socket, id)
 	if not reason.is_empty():
 		return reason
@@ -162,6 +177,7 @@ func to_dict() -> Dictionary:
 	return {
 		"money": money, "owned": owned, "installed": installed, "working": working,
 		"engineered_event": engineered_event, "unlocked_event": unlocked_event,
+		"unlocked_tier": unlocked_tier, "seen_tier": seen_tier,
 	}
 
 
@@ -173,4 +189,6 @@ static func from_dict(data: Dictionary) -> RobotGarage:
 	garage.working = data.get("working", garage.installed).duplicate()
 	garage.engineered_event = String(data.get("engineered_event", ""))
 	garage.unlocked_event = String(data.get("unlocked_event", ""))
+	garage.unlocked_tier = int(data.get("unlocked_tier", 0))
+	garage.seen_tier = int(data.get("seen_tier", 0))
 	return garage

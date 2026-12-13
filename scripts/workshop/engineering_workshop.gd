@@ -8,12 +8,10 @@ extends Control
 
 const PROGRAMMING_SCENE := "res://scenes/workshop/programming_workshop.tscn"
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
-const BG := Color(0.09, 0.06, 0.15)
-const PANEL := Color(0.13, 0.09, 0.22, 0.95)
-const GOLD := Color(1.0, 0.82, 0.5)
-const DIM := Color(1, 1, 1, 0.6)
-const GOOD := Color(0.55, 0.92, 0.6)
-const BAD := Color(1.0, 0.5, 0.45)
+const GOLD := GameTheme.GOLD
+const DIM := GameTheme.DIM
+const GOOD := GameTheme.GOOD
+const BAD := GameTheme.BAD
 const CAT_COLORS := {
 	"mobility": Color(0.35, 0.7, 1.0), "lifting": Color(1.0, 0.7, 0.3), "grabbing": Color(0.5, 0.9, 0.5),
 	"ascent": Color(0.85, 0.55, 1.0), "control": Color(0.4, 0.9, 0.9), "structure": Color(0.75, 0.75, 0.8),
@@ -27,8 +25,11 @@ class PartCard:
 	extends PanelContainer
 	var part_id := ""
 	var workshop: Control
+	var locked := false
 
 	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if locked:
+			return null
 		var preview := Label.new()
 		preview.text = "  " + tr("PART_" + part_id.to_upper())
 		preview.add_theme_font_size_override("font_size", 16)
@@ -56,16 +57,29 @@ var _tree: VBoxContainer
 var _stats_box: GridContainer
 var _inspection: VBoxContainer
 var _filter_row: HBoxContainer
+var _thumbs: PartThumbnails
+## Miniaturas esperando su imagen: {id: [TextureRect, ...]}.
+var _thumb_slots := {}
+## Piezas que se desbloquearon desde la última visita (llevan la marca NUEVA).
+var _new_parts: Array[String] = []
+var _detail: VBoxContainer
+var _detail_view: SubViewport
+var _detail_pivot: Node3D
 
 
 func _ready() -> void:
 	garage = GameState.season.garage
 	garage.discard()  # se empieza del robot confirmado
+	for id: String in PartsCatalog.PARTS:
+		var tier := PartsCatalog.tier_of(id)
+		if tier > garage.seen_tier and tier <= garage.unlocked_tier:
+			_new_parts.append(id)
+	garage.seen_tier = garage.unlocked_tier
+	_thumbs = PartThumbnails.new()
+	add_child(_thumbs)
+	_thumbs.thumbnail_ready.connect(_on_thumbnail)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var background := ColorRect.new()
-	background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	background.color = BG
-	add_child(background)
+	add_child(GameBackdrop.new())
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	column.offset_left = 16
@@ -83,6 +97,13 @@ func _ready() -> void:
 	body.add_child(_center_panel())
 	body.add_child(_robot_panel())
 	refresh()
+	if not _new_parts.is_empty():
+		_status(tr("ENG_NEW_PARTS"), GameTheme.CYAN)
+
+
+func _process(delta: float) -> void:
+	if _detail_pivot:
+		_detail_pivot.rotation.y += delta * 0.6
 
 
 func _notification(what: int) -> void:
@@ -107,6 +128,7 @@ func select_part(id: String) -> void:
 	view.queue_redraw_sockets()
 	if not id.is_empty():
 		_status(tr("ENG_PLACE_HINT") % tr("PART_" + id.to_upper()), GOLD)
+	_show_detail(id)
 	_fill_catalog()
 
 
@@ -122,11 +144,14 @@ func install(socket: String, id: String) -> bool:
 		return false
 	if socket.is_empty():
 		_status(tr("ENG_DROP_ON_POINT"), BAD)
+		GameTheme.play("error")
 		return false
 	var reason := garage.install(socket, id)
 	if not reason.is_empty():
 		_status(tr(reason), BAD)
+		GameTheme.play("error")
 		return false
+	GameTheme.play("install")
 	_status(tr("ENG_INSTALLED") % [tr("PART_" + id.to_upper()), tr("SOCK_" + socket.to_upper())], GOOD)
 	selected_part = ""
 	view.active_part = ""
@@ -153,6 +178,7 @@ func confirm() -> void:
 	var cost := garage.pending_cost()
 	if garage.confirm():
 		GameState.save()
+		GameTheme.play("purchase" if cost > 0 else "confirm")
 		_status(tr("ENG_CONFIRMED") % cost, GOOD)
 	refresh()
 
@@ -202,23 +228,31 @@ func _status(text: String, color: Color) -> void:
 
 func _top_bar() -> HBoxContainer:
 	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 14)
+	bar.add_theme_constant_override("separation", 18)
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", -6)
+	bar.add_child(titles)
 	var event := GameState.season.event_label(tr) if GameState.season.is_playable() else tr("ENG_NO_EVENT")
-	var title := _label(tr("ENG_TITLE") % event, 24, GOLD)
-	title.set_meta("key", "title")
-	bar.add_child(title)
-	bar.add_child(_label(tr("ENG_STEPS"), 15, DIM))
+	var kicker := _label(tr("ENG_STEPS"), 16, GameTheme.CYAN)
+	titles.add_child(kicker)
+	titles.add_child(GameTheme.title(tr("ENG_TITLE") % event, 40))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(spacer)
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", GameTheme.box(Color(0.06, 0.09, 0.18, 0.95), GameTheme.LINE,
+		Vector4(2, 2, 2, 2), GameTheme.SKEW, 3, Vector4(24, 8, 24, 8)))
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(chip)
 	_money_label = RichTextLabel.new()
 	_money_label.bbcode_enabled = true
 	_money_label.fit_content = true
 	_money_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_money_label.custom_minimum_size = Vector2(440, 0)
-	_money_label.add_theme_font_size_override("normal_font_size", 18)
-	_money_label.add_theme_font_size_override("bold_font_size", 18)
-	bar.add_child(_money_label)
+	_money_label.custom_minimum_size = Vector2(470, 0)
+	_money_label.add_theme_font_size_override("normal_font_size", 20)
+	_money_label.add_theme_font_size_override("bold_font_size", 26)
+	_money_label.add_theme_font_override("bold_font", GameTheme.FONT_TITLE)
+	chip.add_child(_money_label)
 	return bar
 
 
@@ -233,7 +267,12 @@ func _action_buttons() -> VBoxContainer:
 	row.add_child(discard_button)
 	confirm_button = _button("BTN_CONFIRM_CHANGES", confirm)
 	confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	confirm_button.add_theme_color_override("font_color", GOOD)
+	confirm_button.set_meta("silent", true)
+	var m := Vector4(22, 9, 22, 9)
+	confirm_button.add_theme_stylebox_override("normal", GameTheme.box(Color(0.1, 0.4, 0.22), GOOD, Vector4(2, 2, 2, 2),
+		GameTheme.SKEW, 2, m))
+	confirm_button.add_theme_stylebox_override("hover", GameTheme.box(Color(0.14, 0.52, 0.3), Color.WHITE,
+		Vector4(2, 2, 2, 2), GameTheme.SKEW, 2, m))
 	row.add_child(confirm_button)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 6)
@@ -241,17 +280,18 @@ func _action_buttons() -> VBoxContainer:
 	row2.add_child(_button("BTN_BACK_SEASON", func() -> void: get_tree().change_scene_to_file(SEASON_SCENE)))
 	next_button = _button("BTN_TO_PROGRAMMING", go_next)
 	next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	next_button.add_theme_color_override("font_color", GOLD)
+	next_button.theme_type_variation = "PrimaryButton"
+	next_button.add_theme_font_size_override("font_size", 22)
 	row2.add_child(next_button)
 	return box
 
 
 func _catalog_panel() -> PanelContainer:
-	var panel := _panel(310)
+	var panel := _panel(370, GOLD)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
-	box.add_child(_label(tr("ENG_CATALOG"), 19, Color.WHITE))
+	box.add_child(GameTheme.header(tr("ENG_CATALOG"), GOLD, 24))
 	_filter_row = HBoxContainer.new()
 	box.add_child(_filter_row)
 	for key: String in FILTERS:
@@ -259,7 +299,7 @@ func _catalog_panel() -> PanelContainer:
 			filter = key
 			_fill_catalog())
 		b.toggle_mode = true
-		b.add_theme_font_size_override("font_size", 13)
+		b.theme_type_variation = "SmallButton"
 		_filter_row.add_child(b)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -288,7 +328,8 @@ func _center_panel() -> VBoxContainer:
 	for item: Array in [["ENG_MODE_BUILD", EngineeringView.Mode.BUILD], ["ENG_MODE_STOWED", EngineeringView.Mode.STOWED],
 			["ENG_MODE_EXPANDED", EngineeringView.Mode.EXPANDED]]:
 		var mode_value: EngineeringView.Mode = item[1]
-		tools.add_child(_small_button(item[0], func() -> void: view.set_mode(mode_value)))
+		var mode_button := _small_button(item[0], func() -> void: view.set_mode(mode_value))
+		tools.add_child(mode_button)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools.add_child(spacer)
@@ -304,10 +345,11 @@ func _center_panel() -> VBoxContainer:
 
 
 func _robot_panel() -> PanelContainer:
-	var panel := _panel(360)
+	var panel := _panel(380, GameTheme.CYAN)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
 	panel.add_child(outer)
+	outer.add_child(_detail_panel())
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -317,16 +359,16 @@ func _robot_panel() -> PanelContainer:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 8)
 	scroll.add_child(box)
-	box.add_child(_label(tr("ENG_ROBOT_TREE"), 19, Color.WHITE))
+	box.add_child(GameTheme.header(tr("ENG_ROBOT_TREE"), GameTheme.CYAN, 22))
 	_tree = VBoxContainer.new()
 	_tree.add_theme_constant_override("separation", 3)
 	box.add_child(_tree)
-	box.add_child(_label(tr("ENG_PERFORMANCE"), 19, Color.WHITE))
+	box.add_child(GameTheme.header(tr("ENG_PERFORMANCE"), GameTheme.CYAN, 22))
 	_stats_box = GridContainer.new()
 	_stats_box.columns = 3
 	_stats_box.add_theme_constant_override("h_separation", 10)
 	box.add_child(_stats_box)
-	box.add_child(_label(tr("ENG_INSPECTION"), 19, Color.WHITE))
+	box.add_child(GameTheme.header(tr("ENG_INSPECTION"), GameTheme.CYAN, 22))
 	_inspection = VBoxContainer.new()
 	box.add_child(_inspection)
 	return panel
@@ -371,6 +413,10 @@ func _fill_catalog() -> void:
 		# Por tipo (en el orden de la categoría) y luego por precio.
 		var kinds: Array = category[1]
 		ids.sort_custom(func(a: String, b: String) -> bool:
+			var la := not garage.is_unlocked(a)
+			var lb := not garage.is_unlocked(b)
+			if la != lb:
+				return lb  # las bloqueadas al final
 			var ka := kinds.find(PartsCatalog.category_of(a))
 			var kb := kinds.find(PartsCatalog.category_of(b))
 			if ka != kb:
@@ -396,45 +442,173 @@ func _part_card(id: String, accent: Color, in_inventory: int) -> PartCard:
 	var card := PartCard.new()
 	card.part_id = id
 	card.workshop = self
-	card.mouse_default_cursor_shape = Control.CURSOR_DRAG
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.2, 0.15, 0.32) if id != selected_part else Color(0.32, 0.25, 0.45)
-	style.border_width_left = 4
-	style.border_color = accent
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 10
-	style.content_margin_right = 8
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
+	card.locked = not garage.is_unlocked(id)
+	card.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN if card.locked else Control.CURSOR_DRAG
+	var selected := id == selected_part
+	var bg := Color(0.17, 0.22, 0.38, 0.98) if selected else GameTheme.PANEL_LIGHT
+	var style := GameTheme.card_style(accent if not card.locked else Color(DIM, 0.4), bg)
+	if selected:
+		style.border_color = GOLD
+		style.border_width_top = 1
+		style.border_width_right = 1
+		style.border_width_bottom = 1
 	card.add_theme_stylebox_override("panel", style)
+	if card.locked:
+		card.modulate = Color(1, 1, 1, 0.55)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	card.add_child(row)
+	# Miniatura 3D de la pieza.
+	var thumb_frame := PanelContainer.new()
+	thumb_frame.add_theme_stylebox_override("panel", GameTheme.box(Color(0.03, 0.05, 0.1, 0.9), Color(accent, 0.35),
+		Vector4(1, 1, 1, 1), 0.0, 3, Vector4(2, 2, 2, 2)))
+	row.add_child(thumb_frame)
+	var thumb := TextureRect.new()
+	thumb.custom_minimum_size = Vector2(88, 66)
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	thumb_frame.add_child(thumb)
+	if PartThumbnails.cache.has(id):
+		thumb.texture = PartThumbnails.cache[id]
+	else:
+		(_thumb_slots.get_or_add(id, []) as Array).append(thumb)
+		_thumbs.request(id)
 	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 1)
+	row.add_child(box)
 	var top := HBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(top)
-	var name_label := _label(tr("PART_" + id.to_upper()), 15, Color.WHITE, true)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var name_label := _label(tr("PART_" + id.to_upper()), 16, Color.WHITE, true)
+	name_label.add_theme_font_override("font", GameTheme.FONT_TEXT_BOLD)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(name_label)
+	if _new_parts.has(id):
+		top.add_child(_badge(tr("ENG_NEW_BADGE"), GameTheme.CYAN))
+	var fx := _label(PartsCatalog.effect_text(id, tr), 13, DIM, true)
+	box.add_child(fx)
+	var bottom := HBoxContainer.new()
+	box.add_child(bottom)
 	var price := int(PartsCatalog.part(id)["price"])
 	var affordable := in_inventory > 0 or garage.money - garage.pending_cost() >= price
-	var price_text := tr("ENG_IN_INVENTORY") % in_inventory if in_inventory > 0 else "$%d" % price
-	var price_color := GOOD if in_inventory > 0 else (GOLD if affordable else BAD)
-	if in_inventory == 0 and garage.working.values().has(id):
-		price_text = tr("ENG_MOUNTED")
+	var mounted_socket := _socket_of(id)
+	var price_text := "$%d" % price
+	var price_color := GOLD if affordable else BAD
+	if card.locked:
+		price_text = tr("ENG_LOCKED_PART") % tr(PartsCatalog.TIER_EVENTS[PartsCatalog.tier_of(id)]).replace(" %d", "")
 		price_color = DIM
-	top.add_child(_label(price_text, 15, price_color))
-	var fx := _label(PartsCatalog.effect_text(id, tr), 13, DIM, true)
-	fx.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	box.add_child(fx)
-	var where := _label(tr("ENG_GOES") % _places_text(id), 12, Color(1, 1, 1, 0.45), true)
-	where.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	box.add_child(where)
-	for child: Node in box.get_children() + top.get_children():
+	elif in_inventory > 0:
+		price_text = tr("ENG_IN_INVENTORY") % in_inventory
+		price_color = GOOD
+	elif not mounted_socket.is_empty():
+		price_text = tr("ENG_MOUNTED")
+		price_color = GameTheme.CYAN
+	var price_label := _label(price_text, 18 if price_text.begins_with("$") else 14, price_color)
+	price_label.add_theme_font_override("font", GameTheme.FONT_HEAD)
+	price_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(price_label)
+	# Pieza ya montada (y no es el tren motriz): se puede quitar desde aquí antes de confirmar.
+	if not mounted_socket.is_empty() and mounted_socket != "drive" and not locked():
+		var remove_button := _small_button("ENG_CARD_REMOVE", func() -> void: remove(mounted_socket))
+		remove_button.add_theme_color_override("font_color", BAD)
+		bottom.add_child(remove_button)
+	for child: Node in [row, thumb_frame, thumb, box, top, name_label, fx, bottom, price_label]:
 		(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.tooltip_text = tr("ENG_CARD_TIP")
+	card.tooltip_text = tr("ENG_CARD_TIP") + "\n" + tr("ENG_GOES") % _places_text(id)
 	return card
+
+
+func _badge(text: String, color: Color) -> PanelContainer:
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", GameTheme.box(color, Color.TRANSPARENT, Vector4.ZERO, GameTheme.SKEW, 2,
+		Vector4(8, 0, 8, 0)))
+	var label := _label(text, 12, GameTheme.GOLD_DARK)
+	label.add_theme_font_override("font", GameTheme.FONT_HEAD)
+	badge.add_child(label)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return badge
+
+
+## Lugar donde está montada `id` en el robot en armado ("" si no está).
+func _socket_of(id: String) -> String:
+	for socket: String in garage.working:
+		if garage.working[socket] == id:
+			return socket
+	return ""
+
+
+func _on_thumbnail(id: String, texture: Texture2D) -> void:
+	for thumb: Variant in _thumb_slots.get(id, []):
+		if is_instance_valid(thumb):
+			(thumb as TextureRect).texture = texture
+	_thumb_slots.erase(id)
+
+
+## Vista grande de la pieza elegida: modelo 3D girando, nombre, precio y efecto.
+func _detail_panel() -> VBoxContainer:
+	_detail = VBoxContainer.new()
+	_detail.add_theme_constant_override("separation", 4)
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	container.custom_minimum_size = Vector2(0, 150)
+	_detail.add_child(container)
+	_detail_view = SubViewport.new()
+	_detail_view.own_world_3d = true
+	_detail_view.transparent_bg = true
+	_detail_view.msaa_3d = Viewport.MSAA_4X
+	container.add_child(_detail_view)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.7, 0.75, 0.85)
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	_detail_view.add_child(env)
+	var light := DirectionalLight3D.new()
+	light.rotation = Vector3(-0.9, 0.7, 0)
+	light.light_energy = 1.4
+	_detail_view.add_child(light)
+	var rim := DirectionalLight3D.new()
+	rim.rotation = Vector3(-0.3, -2.5, 0)
+	rim.light_color = Color(0.6, 0.8, 1.0)
+	_detail_view.add_child(rim)
+	_detail_pivot = Node3D.new()
+	_detail_view.add_child(_detail_pivot)
+	var camera := Camera3D.new()
+	camera.fov = 32.0
+	camera.name = "Camera"
+	_detail_view.add_child(camera)
+	var info := _label(tr("ENG_HELP"), 14, DIM, true)
+	info.name = "Info"
+	_detail.add_child(info)
+	return _detail
+
+
+func _show_detail(id: String) -> void:
+	if _detail_pivot == null:
+		return
+	for child: Node in _detail_pivot.get_children():
+		child.queue_free()
+	var info: Label = _detail.get_node("Info")
+	if id.is_empty():
+		info.text = tr("ENG_HELP")
+		return
+	var model := PartModels.build(id)
+	_detail_pivot.add_child(model)
+	var bounds := AABB()
+	var first := true
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var b := mesh.transform * mesh.get_aabb()
+		bounds = b if first else bounds.merge(b)
+		first = false
+	model.position = -bounds.get_center()
+	var camera: Camera3D = _detail_view.get_node("Camera")
+	var radius := maxf(bounds.size.length() * 0.5, 0.02)
+	camera.position = Vector3(0, 0.45, 1.0).normalized() * radius / sin(deg_to_rad(camera.fov * 0.5))
+	camera.look_at(Vector3.ZERO)
+	info.text = "%s · $%d\n%s" % [tr("PART_" + id.to_upper()), int(PartsCatalog.part(id)["price"]),
+		PartsCatalog.effect_text(id, tr)]
+	info.add_theme_color_override("font_color", GameTheme.TEXT)
 
 
 func _places_text(id: String) -> String:
@@ -543,28 +717,23 @@ func _fill_inspection() -> void:
 		_inspection.add_child(label)
 
 
-func _panel(width: float) -> PanelContainer:
+func _panel(width: float, accent: Color = GameTheme.CYAN) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(width, 0)
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(10)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", GameTheme.panel_style(accent))
 	return panel
 
 
 func _button(key: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = key
-	button.add_theme_font_size_override("font_size", 17)
 	button.pressed.connect(action)
 	return button
 
 
 func _small_button(key: String, action: Callable) -> Button:
 	var button := _button(key, action)
-	button.add_theme_font_size_override("font_size", 13)
+	button.theme_type_variation = "SmallButton"
 	return button
 
 

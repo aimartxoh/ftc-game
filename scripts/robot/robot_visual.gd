@@ -41,13 +41,14 @@ func build(robot: Node3D, alliance: FieldSpec.Alliance, number: String, stats: R
 	for sz: float in [-1.0, 1.0]:
 		_box(robot, Vector3(0.39, 0.048, 0.048), Vector3(0, y0 + 0.07, sz * 0.186), _aluminum)
 	_box(robot, Vector3(0.3, 0.006, 0.36), Vector3(0, y0 + 0.05, 0), _mat(Color(0.2, 0.2, 0.22), 0.6, 0.3))
-	_build_wheels(robot, parts.is_empty() or parts.get("drive", "") == "drive_mecanum", y0)
+	_build_wheels(robot, String(parts.get("drive", "drive_mecanum")), y0)
 
 	# Electrónica: hub de control, batería, interruptor y cables.
 	_box(robot, Vector3(0.1, 0.03, 0.14), Vector3(0.07, y0 + 0.11, 0.08), _mat(Color(0.12, 0.12, 0.14), 0.5, 0.2))
 	_box(robot, Vector3(0.1, 0.004, 0.02), Vector3(0.07, y0 + 0.127, 0.145), _mat(Color(0.8, 0.38, 0.1), 0.6, 0.0))
-	_box(robot, Vector3(0.14, 0.045, 0.05), Vector3(-0.07, y0 + 0.115, 0.12), _mat(Color(0.1, 0.1, 0.1), 0.7, 0.0))
-	_box(robot, Vector3(0.06, 0.046, 0.051), Vector3(-0.07, y0 + 0.115, 0.12), _mat(Color(0.75, 0.62, 0.15), 0.7, 0.0))
+	if not parts.has("battery"):
+		_box(robot, Vector3(0.14, 0.045, 0.05), Vector3(-0.07, y0 + 0.115, 0.12), _mat(Color(0.1, 0.1, 0.1), 0.7, 0.0))
+		_box(robot, Vector3(0.06, 0.046, 0.051), Vector3(-0.07, y0 + 0.115, 0.12), _mat(Color(0.75, 0.62, 0.15), 0.7, 0.0))
 	_box(robot, Vector3(0.03, 0.025, 0.03), Vector3(0.14, y0 + 0.11, 0.17), _dark)
 	for i in 3:
 		var wire_color := Color(0.8, 0.1, 0.1) if i == 0 else Color(0.05, 0.05, 0.05)
@@ -75,51 +76,56 @@ func build(robot: Node3D, alliance: FieldSpec.Alliance, number: String, stats: R
 		_build_claw(robot, String(parts.get("front_claw" if _side < 0 else "back_claw", "claw_wrist")))
 
 
-func _build_wheels(robot: Node3D, mecanum: bool, y0: float) -> void:
-	var rubber := _mat(Color(0.12, 0.12, 0.13), 0.9, 0.0)
+## Ruedas con los mismos modelos que el taller de ingeniería (PartModels): lo que se arma es lo
+## que compite.
+func _build_wheels(robot: Node3D, drive: String, y0: float) -> void:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			var pos := Vector3(sx * 0.196, 0.048, sz * 0.15)
-			var wheel := _cylinder(robot, 0.048, 0.038 if mecanum else 0.03, pos, _dark if mecanum else rubber)
-			wheel.rotation.z = PI * 0.5
-			var hub := _cylinder(robot, 0.02, 0.04, pos, _aluminum)
-			hub.rotation.z = PI * 0.5
-			if mecanum:
-				# Rodillos en diagonal: así se reconoce una rueda mecanum.
-				for k in 6:
-					var angle := TAU * k / 6.0
-					var roller := _box(robot, Vector3(0.012, 0.012, 0.03),
-						pos + Vector3(0, sin(angle) * 0.047, cos(angle) * 0.047), _aluminum)
-					roller.rotation = Vector3(angle, sx * sz * 0.78, 0)
-			if mecanum or sx > 0:
+			if drive == "drive_swerve":
+				var module := PartModels.build(drive)
+				module.position = Vector3(sx * 0.15, -0.01, sz * 0.14)
+				module.scale = Vector3.ONE * 1.15
+				robot.add_child(module)
+				continue
+			var kind := "traction"
+			if drive.begins_with("drive_mecanum"):
+				kind = "mecanum"
+			elif drive == "drive_omni_x":
+				kind = "omni"
+			PartModels._wheel(robot, pos, 0.048, 0.038 if kind != "traction" else 0.03, kind)
+			if kind != "traction" or sx > 0:
 				var motor := _cylinder(robot, 0.018, 0.09, Vector3(sx * 0.11, y0 + 0.07, sz * 0.15), _dark)
 				motor.rotation.z = PI * 0.5
+			if drive == "drive_mecanum_pro":
+				PartModels.cyl(robot, 0.021, 0.045, pos, "gold", Vector3(0, 0, PI * 0.5))
 
 
-## Odometría, cámara, defensas, lastre, hub de expansión y caja de engranes.
+## Piezas montadas en el chasis, con los mismos modelos del taller (PartModels) en su lugar.
 func _build_extras(robot: Node3D, parts: Dictionary, y0: float) -> void:
-	var orange := _mat(Color(0.85, 0.45, 0.12), 0.6, 0.0)
-	if parts.has("bottom"):
-		for pos: Vector3 in [Vector3(-0.09, 0.03, 0.0), Vector3(0.09, 0.03, 0.0), Vector3(0.0, 0.03, 0.1)]:
-			var pod := _cylinder(robot, 0.018, 0.012, pos, orange)
-			pod.rotation.z = PI * 0.5
-	if parts.get("top", "") == "camera":
-		_box(robot, Vector3(0.015, 0.25, 0.015), Vector3(-0.08, y0 + 0.24, 0.02), _aluminum)
-		_box(robot, Vector3(0.07, 0.03, 0.03), Vector3(-0.08, y0 + 0.37, 0.0), _dark)
-		_cylinder(robot, 0.009, 0.01, Vector3(-0.08, y0 + 0.37, -0.016), _mat(Color(0.2, 0.4, 0.8), 0.1, 0.6)) \
-			.rotation.x = PI * 0.5
-	elif parts.get("top", "") == "ballast":
-		_box(robot, Vector3(0.18, 0.025, 0.12), Vector3(-0.05, y0 + 0.155, -0.02), _mat(Color(0.3, 0.3, 0.32), 0.4, 0.9))
-	for side: String in ["left", "right"]:
-		if parts.has(side):
-			var sx := -1.0 if side == "left" else 1.0
-			_box(robot, Vector3(0.012, 0.06, 0.4), Vector3(sx * 0.222, y0 + 0.06, 0),
-				_mat(Color(0.85, 0.9, 0.95, 0.55), 0.15, 0.0))
-	if parts.has("electronics"):
-		_box(robot, Vector3(0.1, 0.03, 0.1), Vector3(0.07, y0 + 0.14, -0.06), _mat(Color(0.12, 0.12, 0.14), 0.5, 0.2))
+	var mounts := {
+		"bottom": [Vector3(0, -0.012, 0), 0.0],
+		"top": [Vector3(-0.08, y0 + 0.12, 0.02), 0.0],
+		"electronics": [Vector3(0.07, y0 + 0.125, -0.06), PI * 0.5],
+		"battery": [Vector3(-0.07, y0 + 0.09, 0.12), 0.0],
+		"frame": [Vector3(0, y0 + 0.048, 0), 0.0],
+		"left": [Vector3(-0.222, y0 + 0.03, 0), 0.0],
+		"right": [Vector3(0.222, y0 + 0.03, 0), PI],
+	}
+	for socket: String in mounts:
+		if not parts.has(socket):
+			continue
+		var model := PartModels.build(String(parts[socket]))
+		model.position = mounts[socket][0]
+		model.rotation.y = mounts[socket][1]
+		if PartsCatalog.category_of(String(parts[socket])) == "sensor":
+			model.rotation.z = PI * 0.5 * (1.0 if socket == "left" else -1.0)
+		robot.add_child(model)
 	if parts.has("gearbox"):
 		for sz: float in [-1.0, 1.0]:
-			_cylinder(robot, 0.02, 0.03, Vector3(-0.16, y0 + 0.07, sz * 0.15), orange).rotation.z = PI * 0.5
+			var ring := "cyan" if parts["gearbox"] == "gear_speed" else (
+				"orange" if parts["gearbox"] == "gear_torque" else "gold")
+			PartModels.cyl(robot, 0.021, 0.03, Vector3(-0.16, y0 + 0.07, sz * 0.15), ring, Vector3(0, 0, PI * 0.5))
 
 
 ## Elevador lineal telescópico: base fija y etapas del mismo largo que salen en cascada.
@@ -150,21 +156,12 @@ func _build_claw(robot: Node3D, kind: String) -> void:
 	# el brazo se estira. Dos piezas: la exterior (gris) y la interior (aluminio) que sale.
 	_carriage = _box(claw, Vector3(0.04, 0.035, 1.0), Vector3.ZERO, _aluminum)
 	_carriage_outer = _box(claw, Vector3(0.05, 0.045, 1.0), Vector3.ZERO, _mat(Color(0.3, 0.31, 0.33), 0.5, 0.6))
-	var finger := _mat(Color(0.12, 0.12, 0.13), 0.65, 0.0)
-	match kind:
-		"claw_basic":
-			for sx: float in [-1.0, 1.0]:
-				_box(claw, Vector3(0.01, 0.04, 0.05), Vector3(sx * 0.045, 0.0, 0.0), finger)
-		"claw_roller":
-			for y: float in [-0.02, 0.03]:
-				var roller := _cylinder(claw, 0.018, 0.3, Vector3(0, y, -0.02), _mat(Color(0.2, 0.55, 0.3), 0.8, 0.0))
-				roller.rotation.z = PI * 0.5
-			for sx: float in [-1.0, 1.0]:
-				_box(claw, Vector3(0.008, 0.08, 0.08), Vector3(sx * 0.155, 0.005, 0.0), _aluminum)
-		_:
-			for sx: float in [-1.0, 1.0]:
-				_box(claw, Vector3(0.012, 0.05, 0.06), Vector3(sx * 0.055, 0.0, 0.0), finger)
-			_box(claw, Vector3(0.03, 0.03, 0.03), Vector3(0, 0.06, 0.03), _dark)  # servo de la muñeca
+	# Dedos o rodillos con el mismo modelo del taller (PartModels).
+	var jaws := PartModels.build(kind)
+	for child: Node in jaws.get_children():
+		if child is MeshInstance3D and (child as MeshInstance3D).position.z > 0.04 and child.get_index() == 0:
+			child.queue_free()  # la base del servo ya la tiene la garra
+	claw.add_child(jaws)
 
 
 ## Materiales del kit (aluminio y plástico negro) para piezas que arman otros componentes.
