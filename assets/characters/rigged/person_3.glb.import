@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://jo366ktiqk7f"
-path="res://.godot/imported/student_blue_hoodie.glb-2366f4fbd5b7a17a11be3bb0aaf7a307.scn"
+uid="uid://b2xicuku2k358"
+path="res://.godot/imported/person_3.glb-99512d2204fc768218306086e626cd32.scn"
 
 [deps]
 
-source_file="res://assets/characters/student_blue_hoodie.glb"
-dest_files=["res://.godot/imported/student_blue_hoodie.glb-2366f4fbd5b7a17a11be3bb0aaf7a307.scn"]
+source_file="res://assets/characters/rigged/person_3.glb"
+dest_files=["res://.godot/imported/person_3.glb-99512d2204fc768218306086e626cd32.scn"]
 
 [params]
 

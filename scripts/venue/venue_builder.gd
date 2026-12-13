@@ -5,11 +5,34 @@ extends RefCounted
 ## banderas, atril y equipos de pie detrás del muro lejano.
 ## Todo lo que aparece es ficticio (evento, banderas, equipos).
 
-enum Pose { IDLE, DRIVE, CLAP, CHEER, POINT }
-
-const PUPPET_SHADER := preload("res://shaders/puppet.gdshader")
-const STUDENT_SCENE := preload("res://assets/characters/student_blue_hoodie.glb")
-const CHARACTER_HEIGHT := 1.7  ## El GLB de TRELLIS viene normalizado a 1.0 de alto.
+const PEOPLE_DIR := "res://assets/characters/rigged/"
+## Ropa por equipo (ver shaders/person_recolor.gdshader). Azul marino: tono 0.55-0.75; amarillo: 0.1-0.17.
+const CLOTHES_ORIGINAL := {}
+const CLOTHES_MAROON := {
+	"hue_min": 0.55, "hue_max": 0.75, "sat_min": 0.3, "target_hue": 0.97, "value_scale": 1.3,
+}
+const CLOTHES_GREEN_FROM_NAVY := {
+	"hue_min": 0.55, "hue_max": 0.75, "sat_min": 0.3, "target_hue": 0.38, "value_scale": 1.4,
+}
+const CLOTHES_ORANGE_FROM_NAVY := {
+	"hue_min": 0.55, "hue_max": 0.75, "sat_min": 0.3, "target_hue": 0.07, "value_scale": 2.2,
+}
+const CLOTHES_PURPLE_FROM_YELLOW := {
+	"hue_min": 0.1, "hue_max": 0.17, "sat_min": 0.6, "target_hue": 0.78, "value_scale": 0.7,
+}
+const CLOTHES_RED_FROM_YELLOW := {
+	"hue_min": 0.1, "hue_max": 0.17, "sat_min": 0.6, "target_hue": 0.0, "value_scale": 0.85,
+}
+const CLOTHES_REFEREE := {
+	"hue_min": 0.55, "hue_max": 0.75, "sat_min": 0.3, "target_hue": 0.0, "sat_scale": 0.0, "value_scale": 0.45,
+}
+const BLEACHER_ROWS := 3
+const BLEACHER_RISE := 0.42
+const BLEACHER_DEPTH := 0.75
+const BLEACHER_LENGTH := 5.4
+const SEAT_HEIGHT := 0.33
+const PER_ROW := 6
+const STANDING := 5
 
 const HALL_HALF_X := 7.0
 const HALL_BACK_Z := -5.0
@@ -18,8 +41,9 @@ const HALL_HEIGHT := 7.0
 const WINDOW_BOTTOM := 2.8
 const WINDOW_TOP := 6.0
 
+## Todas las personas creadas (para que el match las haga festejar).
+var people: Array[Person] = []
 var _root: Node3D
-var _person_texture: Texture2D
 
 
 func build(root: Node3D) -> void:
@@ -157,64 +181,87 @@ func _build_event_dressing() -> void:
 	_box(Vector3(FieldSpec.FIELD_SIZE, 0.004, 0.05), Vector3(0, -0.018, -tape_z), blue)
 
 
-## Personas del pabellón: drivers con control, coaches y público con poses distintas.
-## Un solo modelo de TRELLIS animado por shader (ver shaders/puppet.gdshader) hasta tener huesos.
+## Personas del pabellón: 12 modelos de TRELLIS con huesos y clips (tools/rig_people.py).
+## Reparto (2026-12-12): cada alianza tiene 2 equipos (2 drivers + coach) y un human player;
+## 2 árbitros; público de pie y sentado en gradas al fondo (-X). Equipos y nombres ficticios.
 func _build_people() -> void:
 	var near := FieldSpec.HALF + 0.55
-	# Área roja (+Z), mirando al campo (-Z): 2 drivers, coach y human player.
-	_add_person(Vector3(-0.2, 0, near), PI, Pose.DRIVE, true, 0.0)
-	_add_person(Vector3(-0.8, 0, near), PI, Pose.DRIVE, true, 0.4)
-	_add_person(Vector3(-1.5, 0, near + 0.3), PI - 0.3, Pose.POINT, true, 1.1)
-	_add_person(Vector3(0.5, 0, near + 0.1), PI + 0.2, Pose.CLAP, true, 0.7)
-	# Área azul (-Z), mirando a +Z.
-	_add_person(Vector3(-0.2, 0, -near), 0.0, Pose.DRIVE, false, 0.2)
-	_add_person(Vector3(-0.8, 0, -near), 0.0, Pose.DRIVE, false, 0.9)
-	_add_person(Vector3(0.5, 0, -near - 0.1), -0.2, Pose.CLAP, false, 1.6)
-	_add_person(Vector3(-1.5, 0, -near - 0.3), 0.3, Pose.POINT, false, 0.5)
-	# Público y equipos en fila al fondo (-X), mirando a +X.
-	var back_x := -(FieldSpec.HALF + 0.9)
-	var crowd := [
-		[-1.4, Pose.CHEER, true], [-0.8, Pose.CLAP, false], [-0.25, Pose.IDLE, true],
-		[0.3, Pose.CHEER, false], [0.85, Pose.IDLE, false], [1.45, Pose.CLAP, true],
+	var seed_value := 0
+	# Alianza roja (+Z), mirando al campo (-Z). 90417 = nuestro equipo (sudadera azul marino original).
+	# [ropa de drivers, modelos de drivers, ropa del coach, modelo del coach, x del equipo]
+	var red_teams := [
+		[CLOTHES_ORIGINAL, [2, 1], CLOTHES_ORIGINAL, 5, -0.9],  # 90417: coach adulto
+		[CLOTHES_RED_FROM_YELLOW, [10, 9], CLOTHES_MAROON, 4, 0.45],  # 93105: rojo
 	]
-	for i in crowd.size():
-		var entry: Array = crowd[i]
-		_add_person(Vector3(back_x - 0.15 * (i % 2), 0, entry[0]), PI * 0.5, entry[1], entry[2], i * 0.37)
+	var blue_teams := [
+		[CLOTHES_ORIGINAL, [6, 8], CLOTHES_ORIGINAL, 11, 0.9],  # 95522: playera amarilla
+		[CLOTHES_GREEN_FROM_NAVY, [0, 3], CLOTHES_GREEN_FROM_NAVY, 1, -0.45],  # 97048: verde
+	]
+	for alliance_teams: Array in [[red_teams, 1.0], [blue_teams, -1.0]]:
+		var side: float = alliance_teams[1]
+		var yaw := PI if side > 0.0 else 0.0
+		for team: Array in alliance_teams[0]:
+			var x: float = team[4] * side
+			for i in 2:
+				var pos := Vector3(x + (i - 0.5) * 0.45 * side, 0, near * side)
+				_add(team[1][i], Person.Role.DRIVER, team[0], pos, yaw, seed_value)
+				seed_value += 1
+			_add(team[3], Person.Role.COACH, team[2], Vector3(x, 0, (near + 0.55) * side), yaw, seed_value)
+			seed_value += 1
+	# Human players junto a su zona de observación (roja en +X,+Z; azul en -X,-Z).
+	_add(3, Person.Role.HUMAN_PLAYER, CLOTHES_ORIGINAL, Vector3(1.75, 0, near + 0.1), PI - 0.4, 40)
+	_add(7, Person.Role.HUMAN_PLAYER, CLOTHES_ORIGINAL, Vector3(-1.75, 0, -near - 0.1), -0.4, 41)
+	# Árbitros con camisa oscura, en el lado del fondo mirando al campo.
+	var ref_x := -(FieldSpec.HALF + 0.45)
+	_add(5, Person.Role.REFEREE, CLOTHES_REFEREE, Vector3(ref_x, 0, 1.3), PI * 0.5, 50)
+	_add(4, Person.Role.REFEREE, CLOTHES_REFEREE, Vector3(ref_x, 0, -1.3), PI * 0.5, 51)
+	_build_bleachers()
 
 
-func _add_person(pos: Vector3, yaw: float, pose: Pose, red: bool, phase: float) -> void:
-	var person := STUDENT_SCENE.instantiate() as Node3D
-	person.scale = Vector3.ONE * CHARACTER_HEIGHT
-	person.position = pos + Vector3(0, CHARACTER_HEIGHT * 0.5, 0)
+## Gradas al fondo con 3 filas de gente sentada y una fila de pie delante.
+func _build_bleachers() -> void:
+	var front_x := -(FieldSpec.HALF + 1.1)
+	var wood := _mat(Color(0.55, 0.42, 0.3), 0.7)
+	var riser := _mat(Color(0.25, 0.22, 0.32), 0.8)
+	var palettes := [CLOTHES_ORIGINAL, CLOTHES_MAROON, CLOTHES_GREEN_FROM_NAVY, CLOTHES_ORANGE_FROM_NAVY,
+		CLOTHES_PURPLE_FROM_YELLOW, CLOTHES_RED_FROM_YELLOW]
+	var seed_value := 100
+	for row in BLEACHER_ROWS:
+		var floor_y := row * BLEACHER_RISE
+		var x := front_x - 0.6 - row * BLEACHER_DEPTH
+		_box(Vector3(BLEACHER_DEPTH, floor_y + 0.02, BLEACHER_LENGTH), Vector3(x, (floor_y + 0.02) * 0.5, 0), riser)
+		var bench_x := x - BLEACHER_DEPTH * 0.5 + 0.18
+		_box(Vector3(0.3, 0.05, BLEACHER_LENGTH), Vector3(bench_x, floor_y + SEAT_HEIGHT, 0), wood)
+		for i in PER_ROW:
+			var z := -BLEACHER_LENGTH * 0.5 + (i + 0.5) * BLEACHER_LENGTH / PER_ROW + (row % 2) * 0.2
+			var model := (row * 5 + i * 7) % 12
+			var clothes: Dictionary = palettes[(row + i * 3) % palettes.size()]
+			var yaw := PI * 0.5 + 0.15 * sin(seed_value * 1.7)
+			_add(model, Person.Role.AUDIENCE_SEATED, clothes, Vector3(bench_x, floor_y, z), yaw, seed_value)
+			seed_value += 1
+	for i in STANDING:
+		var z := -2.2 + i * 4.4 / (STANDING - 1)
+		var clothes: Dictionary = palettes[(i * 2 + 1) % palettes.size()]
+		_add((i * 5 + 3) % 12, Person.Role.AUDIENCE_STANDING, clothes, Vector3(front_x, 0, z), PI * 0.5, 200 + i)
+
+
+## Festejo cuando una alianza mete puntos: su lado del pabellón y parte del público.
+func celebrate(alliance: FieldSpec.Alliance) -> void:
+	var side := 1.0 if alliance == FieldSpec.Alliance.RED else -1.0
+	for person: Person in people:
+		var own_side := signf(person.position.z) == side and absf(person.position.z) > FieldSpec.HALF
+		var crowd := person.role in [Person.Role.AUDIENCE_SEATED, Person.Role.AUDIENCE_STANDING]
+		if own_side or (crowd and absf(sin(person.position.z * 7.0 + person.position.x)) < 0.5):
+			person.celebrate()
+
+
+func _add(model: int, role: Person.Role, clothes: Dictionary, pos: Vector3, yaw: float, seed_value: int) -> void:
+	var scene := load(PEOPLE_DIR + "person_%d.glb" % model) as PackedScene
+	var person := Person.create(scene, role, clothes, seed_value)
+	person.position = pos
 	person.rotation.y = yaw
 	_root.add_child(person)
-	var mesh := person.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	if _person_texture == null:
-		var original := mesh.mesh.surface_get_material(0) as BaseMaterial3D
-		_person_texture = original.albedo_texture
-	var material := ShaderMaterial.new()
-	material.shader = PUPPET_SHADER
-	material.set_shader_parameter("albedo_texture", _person_texture)
-	material.set_shader_parameter("pose", int(pose))
-	material.set_shader_parameter("phase", phase)
-	material.set_shader_parameter("red_team", red)
-	mesh.material_override = material
-	# El shader deforma la malla: se agranda la caja de recorte para que no desaparezca.
-	mesh.extra_cull_margin = 0.6
-	if pose == Pose.DRIVE:
-		_add_controller(person)
-
-
-## Control con cable en las manos del driver (coordenadas del modelo normalizado).
-func _add_controller(person: Node3D) -> void:
-	var pad := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.09, 0.022, 0.05)
-	pad.mesh = mesh
-	pad.material_override = _mat(Color(0.05, 0.05, 0.06), 0.4)
-	pad.position = Vector3(0, 0.065, 0.245)
-	pad.rotation.x = -0.5
-	person.add_child(pad)
+	people.append(person)
 
 
 func _label(text: String, pos: Vector3, color: Color, size: int) -> void:

@@ -26,7 +26,7 @@ func _initialize() -> void:
 		"test_sample_scores_in_high_basket", "test_robot_intake_and_release", "test_autonomous_parks",
 		"test_ai_robots_score", "test_menu_loads", "test_controls_follow_broadcast_camera",
 		"test_example_program_scores", "test_match_needs_program", "test_specimen_hangs",
-		"test_human_player_clips", "test_match_runs_player_program", "test_season_hub_loads",
+		"test_human_player_clips", "test_match_runs_player_program", "test_season_hub_loads", "test_people_animated",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -362,6 +362,27 @@ func test_season_hub_loads() -> bool:
 	await _frames(3)
 	check(hub.next_button != null and not hub.next_button.disabled, "la pantalla de temporada deja ir a programar")
 	hub.queue_free()
+	await _frames(2)
+	return true
+
+
+func test_people_animated() -> bool:
+	var match_node := await _load_match()
+	var people: Array[Person] = match_node._venue.people
+	check(people.size() >= 30, "hay drivers, coaches, human players, árbitros y público (%d)" % people.size())
+	var roles := {}
+	var drivers_with_pad := 0
+	for person: Person in people:
+		roles[person.role] = true
+		if person.role == Person.Role.DRIVER and person._controller != null:
+			drivers_with_pad += 1
+		if not person.player.is_playing():
+			_fail("una persona no tiene animación")
+			break
+	check_eq(roles.size(), Person.Role.size(), "aparecen los 6 roles")
+	check_eq(drivers_with_pad, 8, "los 8 drivers llevan control en las manos")
+	check_eq(people[0].player.get_animation_list().size(), 11, "cada modelo trae 11 clips")
+	match_node.queue_free()
 	await _frames(2)
 	return true
 

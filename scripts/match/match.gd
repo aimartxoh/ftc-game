@@ -39,12 +39,16 @@ var _orbit_angle := 0.0
 var _robot_camera: Camera3D
 ## Autónomo con bloques que el jugador armó antes del match (null = estacionarse por defecto).
 var _program: AutoProgram
+var _venue: VenueBuilder
+## Puntos de cada alianza en el frame anterior, para que el público festeje al subir.
+var _last_totals := {RED: 0, BLUE: 0}
 
 
 func _ready() -> void:
 	attract = GameState.attract_mode
 	RobotAI.claimed.clear()
-	VenueBuilder.new().build(self)
+	_venue = VenueBuilder.new()
+	_venue.build(self)
 	zones = FieldBuilder.new().build(self)
 	_spawn_samples()
 	_spawn_robots()
@@ -123,6 +127,7 @@ func _physics_process(delta: float) -> void:
 		_score_baskets()
 	if clock.phase != MatchClock.Phase.ENDED:
 		_human_player_clips()
+	_cheer_on_points()
 
 
 func _process(delta: float) -> void:
@@ -200,6 +205,14 @@ func _human_player_clips() -> void:
 		for sample: GameSample in zone.settled_samples(FieldSpec.SPECIMEN_CLIP_SECONDS):
 			if not sample.is_specimen and sample.color == FieldSpec.sample_color_for(alliance):
 				sample.make_specimen()
+
+
+func _cheer_on_points() -> void:
+	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		var total := (scores[alliance] as AllianceScore).total()
+		if total > int(_last_totals[alliance]):
+			_venue.celebrate(alliance)
+		_last_totals[alliance] = total
 
 
 func _on_specimen_hung(level: String, alliance: FieldSpec.Alliance) -> void:

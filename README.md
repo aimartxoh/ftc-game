@@ -4,7 +4,7 @@ Juego de PC (Godot 4) inspirado en las competencias de robótica juvenil tipo FI
 
 ## Estado
 
-Borrador 1 (mockup): temporada 1 (ABISAL) con 3 regionales, nacional y mundial; la temporada 2 (CIFRA) aparece pero su campo aún no está construido. Cada evento: autónomo por bloques con campo de práctica y un match de ABISAL en un pabellón con luz de atardecer y acabado pintado. Campo con medidas reales, 80 muestras con física, tu robot y 3 robots de la IA, reloj de 30 s + 8 s + 2:00 y marcador con los puntos oficiales. Textos en español e inglés.
+Borrador 1 (mockup): unas 40 personas animadas (drive teams, human players, árbitros y público en gradas); temporada 1 (ABISAL) con 3 regionales, nacional y mundial; la temporada 2 (CIFRA) aparece pero su campo aún no está construido. Cada evento: autónomo por bloques con campo de práctica y un match de ABISAL en un pabellón con luz de atardecer y acabado pintado. Campo con medidas reales, 80 muestras con física, tu robot y 3 robots de la IA, reloj de 30 s + 8 s + 2:00 y marcador con los puntos oficiales. Textos en español e inglés.
 
 ## Cómo correrlo
 

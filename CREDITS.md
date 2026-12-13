@@ -5,7 +5,8 @@
 | Godot Engine 4.7 | Godot Engine contributors | MIT | Motor del juego |
 | Fuente por defecto de Godot | Incluida en Godot | La que distribuye el motor | Textos del HUD (provisional) |
 
-| `assets/characters/student_blue_hoodie.glb` | Generado por el usuario con TRELLIS.2 (Microsoft, MIT) a partir de una imagen hecha con ChatGPT | Modelo y textura generados con IA | Personas del pabellón |
+| `art_source/characters/person_0..11.glb` → `assets/characters/rigged/` | Generados por el usuario con TRELLIS.2 (Microsoft, MIT) a partir de imágenes hechas con IA; esqueleto, pesos y animaciones hechos por código con Blender (GPL, como herramienta; el resultado no queda bajo GPL) | Modelos, texturas y animaciones generados con IA o por código | Personas del pabellón (12 modelos) |
+| `art_source/characters/student_blue_hoodie.glb` | Generado por el usuario con TRELLIS.2 | Generado con IA | Ya no se usa en el juego |
 
 Semilla de TRELLIS del personaje: no registrada (lo generó el usuario en la web del Space).
 

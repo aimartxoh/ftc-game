@@ -55,7 +55,9 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 | `scripts/menu/` | Menú principal. |
 | `scripts/season/` | Pantalla de temporada (eventos, resultados, siguiente paso). |
 | `scripts/workshop/` | Programación por bloques del autónomo (`AutoProgram`, `programming_workshop.gd`). |
-| `assets/characters/` | Personajes 3D (TRELLIS). |
+| `assets/characters/rigged/` | 12 personas de TRELLIS con esqueleto y 11 clips (salida de `tools/rig_people.py`). |
+| `art_source/` | Modelos originales sin huesos (Godot los ignora: `.gdignore`). |
+| `tools/rig_people.py` | Rig y animación con Blender como módulo de Python (`pip install bpy`): `python3 tools/rig_people.py art_source/characters assets/characters/rigged`. |
 | `scenes/match/` | Escena principal (solo un nodo con script). |
 | `tests/` | Pruebas headless y herramienta de captura. |
 
@@ -76,13 +78,15 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 - Nada de marcas o personas reales: evento «Copa Engranaje», equipos y números ficticios (90417, 93105, 95522, 97048). Las referencias tenían marcas reales (lona del evento, playeras, logotipos, números de equipos) que no se usan.
 - Los otros 3 robots los maneja `RobotAI` (buscar muestra → canasta alta → repetir; estacionarse en los últimos 12 s).
 - Autónomo por bloques (avanzar, retroceder, desplazar, girar, elevador a canasta baja/alta o barra alta/baja, recoger, soltar/colgar, esperar), con arrastrar y soltar, campo de práctica de 30 s y puntos. Las distancias se desvían hasta un 1 %.
+- Personas (2026-12-12): 12 modelos de TRELLIS del usuario, con esqueleto y clips (idle, drive, clap, cheer, point, sit, sit_cheer, watch, talk, ready, wave) hechos por `tools/rig_people.py`. `Person` (`scripts/venue/person.gd`) elige clips según el rol (driver, coach, human player, árbitro, público de pie o sentado), los cambia cada 4-9 s con transición y varía velocidad y fase; los drivers llevan un control entre las manos. El color de la ropa por equipo se cambia con `shaders/person_recolor.gdshader` (cambia el tono de la sudadera azul marino o de la playera amarilla). Reparto en `venue_builder.gd`: 90417 azul marino, 93105 rojo/guinda, 95522 amarillo, 97048 verde, árbitros con sudadera oscura, 3 filas de gradas sentadas y una fila de pie. Cuando una alianza suma puntos, su lado y parte del público festejan. Texturas importadas como WebP con pérdida (paquete web de 28 a 12 MB).
 - Cámaras del match: transmisión (por defecto), primera persona desde nuestro robot, driver y superior (tecla C).
 
 ## Pendiente conocido
 
 - La versión web usa el renderer Compatibility: sin manchas de ventana del sol (light_projector no existe ahí) y con menos rendimiento que en escritorio.
 
-- Las personas son un solo modelo de TRELLIS repetido, animado por regiones con `shaders/puppet.gdshader` (brazos y cabeza rotan alrededor de hombro y cuello, a 12 fps). Es provisional: con huesos de Mixamo se verá mejor.
+- Las animaciones de las personas son procedurales (curvas seno por hueso), no captura de movimiento: se ven naturales de lejos, pero no tanto como las de Mixamo. La piel se pesa por distancia a los huesos, sin bone heat: en las poses extremas (brazos arriba) aparecen pliegues finos en hombros y cadera de la sudadera.
+- Unas 40 personas con huesos: falta medir fps en la Mac y en la web.
 - La IA es fuerte para un borrador (en la prueba, 2 robots azules meten 8 muestras en la canasta alta en 60 s); falta balancearla.
 
 - `WARNING: Jolt Physics job system exceeded the maximum number of jobs` aparece en las pruebas que cargan varios matches seguidos; no aparece en la prueba de humo de un solo match.

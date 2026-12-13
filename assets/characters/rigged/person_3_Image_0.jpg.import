@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://clka15eb1qe5p"
-path="res://.godot/imported/student_blue_hoodie_0.png-f00456222f8e1de367d169a48b1c077f.ctex"
+uid="uid://bylfi6w71815g"
+path="res://.godot/imported/person_3_Image_0.jpg-fb2f7f4755eae7f0efb9279d686b8527.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a77e73f6c1e6e1c331cb21206e2de44a"
+"md5": "eb7bf6f2df67cf4c6c1b7917577929ea"
 }
 
 [deps]
 
-source_file="res://assets/characters/student_blue_hoodie_0.png"
-dest_files=["res://.godot/imported/student_blue_hoodie_0.png-f00456222f8e1de367d169a48b1c077f.ctex"]
+source_file="res://assets/characters/rigged/person_3_Image_0.jpg"
+dest_files=["res://.godot/imported/person_3_Image_0.jpg-fb2f7f4755eae7f0efb9279d686b8527.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
