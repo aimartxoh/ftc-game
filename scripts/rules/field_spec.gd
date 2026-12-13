@@ -33,6 +33,9 @@ const HIGH_CHAMBER_TOP := 26.0 * INCH
 const CHAMBER_WIDTH := 26.5 * INCH
 ## APROX: lo que tarda el human player en poner el clip a una muestra (el manual no lo fija).
 const SPECIMEN_CLIP_SECONDS := 3.0
+## Lugares en la pared del fondo de la zona de observación donde el human player cuelga
+## los especímenes (APROX: el manual no fija posiciones). El clip queda sobre el borde del muro.
+const WALL_SPECIMEN_SLOTS := 5
 
 const LOW_BASKET_LIP := 25.75 * INCH
 const HIGH_BASKET_LIP := 43.0 * INCH
@@ -71,6 +74,15 @@ static func observation_zone_center(alliance: Alliance) -> Vector3:
 ## Barra de especímenes (chamber) de cada alianza: el lado del sumergible que da a su muro.
 static func chamber_z(alliance: Alliance) -> float:
 	return SUBMERSIBLE_ZONE.y * 0.5 if alliance == Alliance.RED else -SUBMERSIBLE_ZONE.y * 0.5
+
+
+## Posición del espécimen colgado en el lugar `index` de la pared de su alianza.
+static func wall_specimen_slot(alliance: Alliance, index: int) -> Vector3:
+	var center := observation_zone_center(Alliance.RED)
+	var x := center.x - 0.3 + index * 0.15
+	var y := WALL_HEIGHT - SAMPLE_SIZE.y * 0.5 - 0.008
+	var z := HALF - SAMPLE_SIZE.z * 0.5 - 0.004
+	return mirror(Vector3(x, y, z), alliance)
 
 
 static func sample_color_for(alliance: Alliance) -> SampleColor:

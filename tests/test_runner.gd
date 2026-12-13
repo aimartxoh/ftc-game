@@ -287,13 +287,16 @@ func test_specimen_hangs() -> bool:
 	robot.global_position = Vector3(0.1, 0.0, chamber_z + robot.stats.intake_reach)
 	robot.lift_height = FieldSpec.HIGH_CHAMBER_TOP + 0.04 - Robot.CLAW_BASE_HEIGHT
 	await _frames(3)
-	check_eq(robot.chamber_level(), "high_chamber", "la garra llega a la barra alta roja")
 	var specimen := robot.held_sample
-	match_node.clock.start()
 	robot.release()
-	await _frames(2)
-	check(specimen.hung, "el espécimen queda colgado")
-	check_eq((match_node.scores[RED] as AllianceScore).auto_points, 10, "espécimen en barra alta: 10 puntos")
+	robot.preload_sample(specimen)
+	check(not specimen.hung, "soltar con F no cuelga el espécimen")
+	# Bajar el brazo: al tocar la barra alta, se cuelga.
+	for i in 12:
+		robot.lift_height -= 0.01
+		await _frames(1)
+	check(specimen.hung and robot.held_sample == null, "al bajar el brazo sobre la barra, el espécimen se cuelga")
+	check_eq((match_node.scores[RED] as AllianceScore).total(), 10, "espécimen en barra alta: 10 puntos")
 	robot.lift_height = 0.0
 	match_node.queue_free()
 	await _frames(2)
@@ -312,7 +315,29 @@ func test_human_player_clips() -> bool:
 	sample.linear_velocity = Vector3.ZERO
 	match_node.clock.start()
 	await _frames(int(60 * (FieldSpec.SPECIMEN_CLIP_SECONDS + 0.5)))
-	check(sample.is_specimen, "el human player convierte la muestra roja en espécimen")
+	check(sample.is_specimen and sample.on_wall, "el human player hace espécimen la muestra roja y la cuelga en la pared")
+	# Tomarlo: robot mirando a la pared (+Z), garra quieta tocando el clip, y recoger.
+	var robot: Robot = match_node.robot
+	robot.release()
+	robot.rotation.y = PI
+	robot.lift_height = sample.global_position.y - Robot.CLAW_BASE_HEIGHT
+	robot.global_position = Vector3(sample.global_position.x, 0.0, sample.global_position.z - robot.stats.intake_reach)
+	robot.linear_velocity = Vector3.ZERO
+	await _frames(2)
+	robot.lift_height += sample.global_position.y - robot.claw_position().y
+	await _frames(1)
+	check(robot.try_intake() and robot.held_sample == sample, "con la garra en el clip, recoger toma el espécimen")
+	# Otro espécimen chocado con la garra a toda velocidad se cae.
+	var other: GameSample = null
+	for each: GameSample in match_node.samples:
+		if each.color == FieldSpec.SampleColor.RED and not each.is_specimen and each != sample:
+			other = each
+			break
+	match_node.hang_on_wall(other, RED, 3)
+	robot.global_position = Vector3(other.global_position.x, 0.0, other.global_position.z - robot.stats.intake_reach)
+	robot.linear_velocity = Vector3(0, 0, 1.2)
+	await _frames(1)
+	check(not other.on_wall, "si la garra lo choca rápido, el espécimen se cae de la pared")
 	match_node.queue_free()
 	await _frames(2)
 	return true

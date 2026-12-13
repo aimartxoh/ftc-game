@@ -29,9 +29,9 @@ const MESSAGES := {
 	"COLOR_BLUE": ["azul", "blue"],
 	"LIFT": ["Elevador: %.2f m", "Lift: %.2f m"],
 	"CONTROLS_KB": [
-		"WASD mover · flechas izq./der. girar · Espacio recoger · F soltar o colgar espécimen · flechas arriba/abajo elevador"
-		+ " · Retroceso detener · C cámara · V pintura · L idioma · clic: mirar",
-		"WASD move · left/right arrows turn · Space intake · F release or hang specimen · up/down arrows lift"
+		"WASD mover · flechas izq./der. girar · Espacio recoger · F soltar · flechas arriba/abajo elevador"
+		+ " (bajarlo sobre la barra cuelga el espécimen) · Retroceso detener · C cámara · V pintura · L idioma · clic: mirar",
+		"WASD move · left/right arrows turn · Space intake · F release · lower onto the bar to hang · up/down arrows lift"
 		+ " · Backspace stop · C camera · V paint · L language · click: look",
 	],
 	"CONTROLS_PAD": [
@@ -77,13 +77,14 @@ const MESSAGES := {
 	"BLOCK_TURN_RIGHT": ["Girar a la derecha", "Turn right"],
 	"BLOCK_LIFT": ["Elevador a", "Lift to"],
 	"BLOCK_INTAKE": ["Recoger muestra", "Pick up sample"],
-	"BLOCK_RELEASE": ["Soltar o colgar", "Release or hang"],
+	"BLOCK_RELEASE": ["Soltar muestra", "Release sample"],
 	"BLOCK_WAIT": ["Esperar", "Wait"],
 	"LIFT_DOWN": ["abajo", "down"],
 	"LIFT_LOW": ["canasta baja", "low basket"],
 	"LIFT_HIGH": ["canasta alta", "high basket"],
 	"LIFT_CHAMBER_HIGH": ["barra alta", "high chamber"],
 	"LIFT_CHAMBER_LOW": ["barra baja", "low chamber"],
+	"LIFT_WALL": ["pared (especímenes)", "wall (specimens)"],
 	"MENU_TITLE": ["ROBOTS DE TEMPORADA", "ROBOT SEASON"],
 	"MENU_SUBTITLE": [
 		"Temporadas · 3 regionales, nacional y mundial · Primero programas, luego manejas",

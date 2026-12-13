@@ -6,6 +6,8 @@ const RED := FieldSpec.Alliance.RED
 const BLUE := FieldSpec.Alliance.BLUE
 ## Una muestra cuenta en la canasta cuando lleva este tiempo quieta dentro.
 const SETTLE_SECONDS := 0.5
+## Velocidad (m/s) a la que la garra tira un espécimen de la pared en vez de tomarlo.
+const KNOCK_SPEED := 0.35
 ## Límite x del compañero rojo en el autónomo (nuestro robot sale en x = 0.6).
 const PARTNER_AUTO_LANE_X := -0.35
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
@@ -180,14 +182,55 @@ func _score_baskets() -> void:
 				(scores[zone.alliance] as AllianceScore).add(zone.event, in_auto)
 
 
-## Human player (IA): a la muestra de su color que queda quieta en la zona de observación
-## le pone un clip y la convierte en espécimen. Simplificación: no sale del campo para hacerlo.
+## Human player (IA): la muestra de su color que queda quieta en la zona de observación
+## se convierte en espécimen y queda colgada en la pared de esa zona, lista para que un robot
+## la tome. Si un robot le pega rápido con la garra, se cae al piso.
 func _human_player_clips() -> void:
 	for alliance: FieldSpec.Alliance in [RED, BLUE]:
 		var zone: ScoringZone = zones["observation"][alliance]
 		for sample: GameSample in zone.settled_samples(FieldSpec.SPECIMEN_CLIP_SECONDS):
-			if not sample.is_specimen and sample.color == FieldSpec.sample_color_for(alliance):
+			if sample.color == FieldSpec.sample_color_for(alliance) and not sample.on_wall:
+				var slot := _free_wall_slot(alliance)
+				if slot < 0:
+					continue
 				sample.make_specimen()
+				hang_on_wall(sample, alliance, slot)
+	_knock_wall_specimens()
+
+
+func hang_on_wall(sample: GameSample, alliance: FieldSpec.Alliance, slot: int) -> void:
+	sample.on_wall = true
+	sample.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	sample.freeze = true
+	sample.linear_velocity = Vector3.ZERO
+	sample.global_transform = Transform3D(Basis.IDENTITY, FieldSpec.wall_specimen_slot(alliance, slot))
+
+
+func _free_wall_slot(alliance: FieldSpec.Alliance) -> int:
+	for slot in FieldSpec.WALL_SPECIMEN_SLOTS:
+		var spot := FieldSpec.wall_specimen_slot(alliance, slot)
+		var taken := false
+		for sample: GameSample in samples:
+			if sample.on_wall and sample.global_position.distance_to(spot) < 0.05:
+				taken = true
+				break
+		if not taken:
+			return slot
+	return -1
+
+
+## Si la garra choca un espécimen de la pared a más de KNOCK_SPEED, el espécimen se cae.
+func _knock_wall_specimens() -> void:
+	for sample: GameSample in samples:
+		if not sample.on_wall:
+			continue
+		for each: Robot in robots:
+			var speed := Vector2(each.linear_velocity.x, each.linear_velocity.z).length()
+			if speed > KNOCK_SPEED and each.claw_position().distance_to(sample.global_position) < 0.06:
+				sample.on_wall = false
+				sample.freeze = false
+				sample.linear_velocity = each.linear_velocity * 0.6
+				break
 
 
 func _cheer_on_points() -> void:

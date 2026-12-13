@@ -122,7 +122,7 @@ func _pick_sample() -> GameSample:
 	var best: GameSample = null
 	var best_cost := INF
 	for sample: GameSample in samples:
-		if sample.held or sample.scored or not sample.can_score_for(robot.alliance):
+		if sample.held or sample.scored or sample.on_wall or not sample.can_score_for(robot.alliance):
 			continue
 		if claimed.has(sample) or _blacklist.has(sample) or not _reachable(sample.global_position):
 			continue

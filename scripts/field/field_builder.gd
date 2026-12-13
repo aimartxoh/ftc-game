@@ -230,11 +230,19 @@ func _build_submersible() -> void:
 			var post_pos := Vector3(sx * length * 0.5, post_h * 0.5, sz * width * 0.5)
 			_static_box("Post", Vector3(0.04, post_h, 0.04), post_pos, "metal")
 
+	# Chamber de cada alianza: un solo marco con dos postes y las dos barras,
+	# la baja abajo y la alta arriba.
 	var pipe := 1.05 * FieldSpec.INCH
+	var half_w := FieldSpec.CHAMBER_WIDTH * 0.5
 	for sz: float in [-1.0, 1.0]:
+		var z := sz * width * 0.5
 		for top: float in [FieldSpec.LOW_CHAMBER_TOP, FieldSpec.HIGH_CHAMBER_TOP]:
-			var chamber_pos := Vector3(0, top - pipe * 0.5, sz * width * 0.5)
-			_static_box("Chamber", Vector3(FieldSpec.CHAMBER_WIDTH, pipe, pipe), chamber_pos, "metal")
+			var chamber_pos := Vector3(0, top - pipe * 0.5, z)
+			_static_box("Chamber", Vector3(FieldSpec.CHAMBER_WIDTH + pipe * 2.0, pipe, pipe), chamber_pos, "metal")
+		var chamber_post_h := FieldSpec.HIGH_CHAMBER_TOP - barrier_h
+		for sx: float in [-1.0, 1.0]:
+			var chamber_post_pos := Vector3(sx * (half_w + pipe * 0.5), barrier_h + chamber_post_h * 0.5, z)
+			_static_box("ChamberPost", Vector3(pipe, chamber_post_h, pipe), chamber_post_pos, "metal")
 
 	var r := FieldSpec.RUNG_DIAMETER * 0.5
 	var low_x := length * 0.5 + FieldSpec.OUTRIGGER_LENGTH

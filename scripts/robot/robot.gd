@@ -2,7 +2,9 @@ class_name Robot
 extends RigidBody3D
 ## Robot holonómico (estilo mecanum) controlado por velocidad.
 ## Lleva un elevador vertical con una garra que sujeta como máximo 1 muestra (regla G410).
-## Si sujeta un espécimen y suelta con la garra a la altura de la barra de su alianza, lo cuelga.
+## Con un espécimen en la garra: si baja el brazo y el espécimen toca la barra de su alianza
+## (alta o baja), se cuelga. Los especímenes de la pared de la zona de observación se toman
+## poniendo la garra en contacto con el clip y pulsando recoger.
 
 ## Se colgó un espécimen: "high_chamber" o "low_chamber".
 signal specimen_hung(level: String)
@@ -11,10 +13,10 @@ const CHASSIS_SIZE := Vector3(0.42, 0.12, 0.42)
 const CLAW_BASE_HEIGHT := 0.10
 ## La muestra suelta hereda la velocidad del robot y nada más: no se lanza (regla G417).
 const RELEASE_COLLISION_GRACE := 0.5
-## Margen para colgar: la garra puede estar un poco abajo o arriba de la barra y a unos cm de ella.
-const HANG_BELOW := 0.04
-const HANG_ABOVE := 0.12
-const HANG_REACH := 0.15
+## Contacto con la barra: distancia horizontal máxima entre la garra y la barra.
+const HANG_REACH := 0.06
+## Para tomar un espécimen de la pared, la garra debe tocar su clip (distancia al centro).
+const WALL_GRAB_DISTANCE := 0.05
 
 @export var stats: RobotStats = RobotStats.new()
 @export var alliance: FieldSpec.Alliance = FieldSpec.Alliance.RED
@@ -36,6 +38,8 @@ var team_number := "00000"
 var visual: RobotVisual
 var lift_tip: Area3D
 var _intake_area: Area3D
+## Altura de la garra en el frame anterior: para saber si bajó y cruzó una barra.
+var _last_claw_y := 0.0
 
 
 func _ready() -> void:
@@ -112,8 +116,16 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 func _physics_process(delta: float) -> void:
 	lift_height = clampf(lift_height + lift_input * stats.lift_speed * delta, 0.0, stats.lift_max_height)
 	_update_lift_nodes()
+	var claw := claw_position()
 	if held_sample:
-		held_sample.global_transform = Transform3D(global_basis, claw_position())
+		held_sample.global_transform = Transform3D(global_basis, claw)
+		if held_sample.is_specimen:
+			var level := crossed_chamber(_last_claw_y, claw)
+			if not level.is_empty():
+				var sample := held_sample
+				held_sample = null
+				_hang(sample, level)
+	_last_claw_y = claw.y
 
 
 func _update_lift_nodes() -> void:
@@ -127,9 +139,17 @@ func claw_position() -> Vector3:
 	return to_global(Vector3(0, CLAW_BASE_HEIGHT + lift_height, -stats.intake_reach))
 
 
-## Recoge la muestra más cercana a la garra si el elevador está abajo.
+## Recoge la muestra más cercana a la garra si el elevador está abajo, o el espécimen de la
+## pared cuyo clip toca la garra.
 func try_intake() -> bool:
-	if held_sample or lift_height > 0.12:
+	if held_sample:
+		return false
+	var on_wall := _wall_specimen_at_claw()
+	if on_wall:
+		on_wall.on_wall = false
+		_grab(on_wall)
+		return true
+	if lift_height > 0.12:
 		return false
 	var best: GameSample = null
 	var best_distance := INF
@@ -146,12 +166,26 @@ func try_intake() -> bool:
 			best_distance = d
 	if best == null:
 		return false
-	held_sample = best
-	best.held = true
-	best.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
-	best.freeze = true
-	add_collision_exception_with(best)
+	_grab(best)
 	return true
+
+
+func _grab(sample: GameSample) -> void:
+	held_sample = sample
+	sample.held = true
+	sample.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	sample.freeze = true
+	add_collision_exception_with(sample)
+
+
+func _wall_specimen_at_claw() -> GameSample:
+	var claw := claw_position()
+	for node: Node in get_tree().get_nodes_in_group("samples"):
+		var sample := node as GameSample
+		if sample and sample.on_wall and sample.can_score_for(alliance):
+			if sample.global_position.distance_to(claw) < WALL_GRAB_DISTANCE:
+				return sample
+	return null
 
 
 ## Empieza el match sujetando esta muestra o espécimen (precarga permitida por el manual).
@@ -164,16 +198,18 @@ func preload_sample(sample: GameSample) -> void:
 	sample.global_transform = Transform3D(global_basis, claw_position())
 
 
-## Barra a la que llega la garra ahora mismo ("" si ninguna).
-func chamber_level() -> String:
-	var claw := claw_position()
+## Barra que el espécimen tocó al bajar la garra de `from_y` a `claw` ("" si ninguna):
+## la garra está frente a la barra de su alianza y cruzó su altura de arriba hacia abajo.
+func crossed_chamber(from_y: float, claw: Vector3) -> String:
+	if claw.y >= from_y:
+		return ""
 	if absf(claw.x) > FieldSpec.CHAMBER_WIDTH * 0.5 - 0.03:
 		return ""
 	if absf(claw.z - FieldSpec.chamber_z(alliance)) > HANG_REACH:
 		return ""
 	for level: Array in [["high_chamber", FieldSpec.HIGH_CHAMBER_TOP], ["low_chamber", FieldSpec.LOW_CHAMBER_TOP]]:
-		var dy: float = claw.y - level[1]
-		if dy > -HANG_BELOW and dy < HANG_ABOVE:
+		var top: float = level[1]
+		if from_y > top and claw.y <= top:
 			return level[0]
 	return ""
 
@@ -183,10 +219,6 @@ func release() -> void:
 		return
 	var sample := held_sample
 	held_sample = null
-	var level := chamber_level() if sample.is_specimen else ""
-	if not level.is_empty():
-		_hang(sample, level)
-		return
 	sample.global_transform = Transform3D(global_basis, claw_position())
 	sample.freeze = false
 	sample.held = false

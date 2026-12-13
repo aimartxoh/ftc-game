@@ -20,7 +20,7 @@ const MAX_LOOK_PITCH := 0.35
 const EYE_HEIGHT := 1.55
 const BROADCAST_BASE := Vector3(FieldSpec.HALF + 4.0, 4.4, 0.0)
 ## La cámara de persecución no sale del campo (si no, quedaría entre la gente de la estación).
-const CHASE_LIMIT := FieldSpec.HALF + 0.25
+const CHASE_LIMIT := FieldSpec.HALF - 0.1
 
 var view := View.BROADCAST
 var robot: Robot

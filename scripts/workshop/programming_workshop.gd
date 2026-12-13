@@ -195,7 +195,7 @@ func _block_row(i: int) -> BlockRow:
 	line.add_child(label)
 	if block["op"] == "lift":
 		var options := OptionButton.new()
-		for key: String in ["LIFT_DOWN", "LIFT_LOW", "LIFT_HIGH", "LIFT_CHAMBER_HIGH", "LIFT_CHAMBER_LOW"]:
+		for key: String in ["LIFT_DOWN", "LIFT_LOW", "LIFT_HIGH", "LIFT_CHAMBER_HIGH", "LIFT_CHAMBER_LOW", "LIFT_WALL"]:
 			options.add_item(tr(key))
 		options.selected = int(block["value"])
 		options.item_selected.connect(func(item: int) -> void: block["value"] = float(item))
