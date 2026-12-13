@@ -304,33 +304,43 @@ static func check_remove(build: Dictionary, socket: String) -> String:
 
 
 static func _check_build(build: Dictionary, changed: String) -> String:
-	var side := int(SOCKETS[changed]["side"]) if not changed.is_empty() else 0
-	if side != 0:
-		var other := "back_" if side < 0 else "front_"
-		var cat := category_of(build[changed])
-		if cat in ["lift", "slide", "claw"]:
-			for kind: String in ["lift", "slide", "claw"]:
-				if build.has(other + kind):
-					return "RULE_ARM_ONE_SIDE"
-			if cat == "lift" and build.has(changed.replace("lift", "hook")):
-				return "RULE_HOOK_VS_LIFT"
-		if cat == "hook":
-			if build.has(other + "hook"):
-				return "RULE_ONE_HOOK"
-			if build.has(changed.replace("hook", "lift")):
-				return "RULE_HOOK_VS_LIFT"
+	var reason := _check_sides(build, changed)
+	if not reason.is_empty():
+		return reason
 	var report := inspect(build)
-	if report["motors"] > MAX_MOTORS or report["servos"] > MAX_SERVOS:
-		return "RULE_R503"
-	if report["motors"] > report["motor_ports"]:
-		return "RULE_MOTOR_PORTS"
-	if report["servos"] > report["servo_ports"]:
-		return "RULE_SERVO_PORTS"
-	if not report["cube_ok"]:
-		return "RULE_R101"
-	if not report["expanded_ok"]:
-		return "RULE_R104"
+	var checks := [
+		[report["motors"] > MAX_MOTORS or report["servos"] > MAX_SERVOS, "RULE_R503"],
+		[report["motors"] > report["motor_ports"], "RULE_MOTOR_PORTS"],
+		[report["servos"] > report["servo_ports"], "RULE_SERVO_PORTS"],
+		[not report["cube_ok"], "RULE_R101"],
+		[not report["expanded_ok"], "RULE_R104"],
+	]
+	for check: Array in checks:
+		if check[0]:
+			return check[1]
 	return ""
+
+
+## Reglas de lados: el brazo va todo de un lado, un solo gancho y del lado contrario al elevador.
+static func _check_sides(build: Dictionary, changed: String) -> String:
+	var side := int(SOCKETS[changed]["side"]) if not changed.is_empty() else 0
+	if side == 0:
+		return ""
+	var other := "back_" if side < 0 else "front_"
+	var cat := category_of(build[changed])
+	var reason := ""
+	if cat in ["lift", "slide", "claw"]:
+		for kind: String in ["lift", "slide", "claw"]:
+			if build.has(other + kind):
+				reason = "RULE_ARM_ONE_SIDE"
+		if reason.is_empty() and cat == "lift" and build.has(changed.replace("lift", "hook")):
+			reason = "RULE_HOOK_VS_LIFT"
+	elif cat == "hook":
+		if build.has(other + "hook"):
+			reason = "RULE_ONE_HOOK"
+		elif build.has(changed.replace("hook", "lift")):
+			reason = "RULE_HOOK_VS_LIFT"
+	return reason
 
 
 ## Resumen corto de lo que hace una pieza (para la tarjeta del catálogo).

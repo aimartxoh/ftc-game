@@ -16,13 +16,18 @@ const MISS := 0.12
 
 var plan := "park"
 var success := true
-var _ai: RobotAI
+## Referencia débil a su RobotAI (que también lo guarda a él): sin esto se quedaban vivos en un
+## ciclo al cerrar el juego ("resources still in use at exit" en la CI).
+var _ai: RobotAI:
+	get:
+		return _ai_ref.get_ref() as RobotAI
+var _ai_ref: WeakRef
 var _step := 0
 var _slot_z := 0.0
 
 
 func _init(ai: RobotAI, endgame_plan: String, succeeds: bool, slot_z: float) -> void:
-	_ai = ai
+	_ai_ref = weakref(ai)
 	plan = endgame_plan
 	success = succeeds
 	_slot_z = slot_z
