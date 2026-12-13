@@ -2,11 +2,19 @@ class_name Robot
 extends RigidBody3D
 ## Robot holonómico (estilo mecanum) controlado por velocidad.
 ## Lleva un elevador vertical con una garra que sujeta como máximo 1 muestra (regla G410).
+## Si sujeta un espécimen y suelta con la garra a la altura de la barra de su alianza, lo cuelga.
+
+## Se colgó un espécimen: "high_chamber" o "low_chamber".
+signal specimen_hung(level: String)
 
 const CHASSIS_SIZE := Vector3(0.42, 0.12, 0.42)
 const CLAW_BASE_HEIGHT := 0.10
 ## La muestra suelta hereda la velocidad del robot y nada más: no se lanza (regla G417).
 const RELEASE_COLLISION_GRACE := 0.5
+## Margen para colgar: la garra puede estar un poco abajo o arriba de la barra y a unos cm de ella.
+const HANG_BELOW := 0.04
+const HANG_ABOVE := 0.12
+const HANG_REACH := 0.15
 
 @export var stats: RobotStats = RobotStats.new()
 @export var alliance: FieldSpec.Alliance = FieldSpec.Alliance.RED
@@ -146,11 +154,39 @@ func try_intake() -> bool:
 	return true
 
 
+## Empieza el match sujetando esta muestra o espécimen (precarga permitida por el manual).
+func preload_sample(sample: GameSample) -> void:
+	held_sample = sample
+	sample.held = true
+	sample.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	sample.freeze = true
+	add_collision_exception_with(sample)
+	sample.global_transform = Transform3D(global_basis, claw_position())
+
+
+## Barra a la que llega la garra ahora mismo ("" si ninguna).
+func chamber_level() -> String:
+	var claw := claw_position()
+	if absf(claw.x) > FieldSpec.CHAMBER_WIDTH * 0.5 - 0.03:
+		return ""
+	if absf(claw.z - FieldSpec.chamber_z(alliance)) > HANG_REACH:
+		return ""
+	for level: Array in [["high_chamber", FieldSpec.HIGH_CHAMBER_TOP], ["low_chamber", FieldSpec.LOW_CHAMBER_TOP]]:
+		var dy: float = claw.y - level[1]
+		if dy > -HANG_BELOW and dy < HANG_ABOVE:
+			return level[0]
+	return ""
+
+
 func release() -> void:
 	if held_sample == null:
 		return
 	var sample := held_sample
 	held_sample = null
+	var level := chamber_level() if sample.is_specimen else ""
+	if not level.is_empty():
+		_hang(sample, level)
+		return
 	sample.global_transform = Transform3D(global_basis, claw_position())
 	sample.freeze = false
 	sample.held = false
@@ -160,3 +196,17 @@ func release() -> void:
 			if is_instance_valid(sample) and is_instance_valid(self):
 				remove_collision_exception_with(sample)
 	)
+
+
+## Cuelga el espécimen en la barra: la muestra queda abajo y el clip encima de la barra.
+func _hang(sample: GameSample, level: String) -> void:
+	var top := FieldSpec.HIGH_CHAMBER_TOP if level == "high_chamber" else FieldSpec.LOW_CHAMBER_TOP
+	var claw := claw_position()
+	sample.held = false
+	sample.hung = true
+	sample.scored = true
+	sample.global_transform = Transform3D(
+		Basis.IDENTITY, Vector3(claw.x, top - FieldSpec.SAMPLE_SIZE.y * 0.5, FieldSpec.chamber_z(alliance))
+	)
+	specimen_hung.emit(level)
+

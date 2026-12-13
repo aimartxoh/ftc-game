@@ -31,6 +31,8 @@ const RUNG_DIAMETER := 1.0 * INCH
 const LOW_CHAMBER_TOP := 13.0 * INCH
 const HIGH_CHAMBER_TOP := 26.0 * INCH
 const CHAMBER_WIDTH := 26.5 * INCH
+## APROX: lo que tarda el human player en poner el clip a una muestra (el manual no lo fija).
+const SPECIMEN_CLIP_SECONDS := 3.0
 
 const LOW_BASKET_LIP := 25.75 * INCH
 const HIGH_BASKET_LIP := 43.0 * INCH
@@ -64,6 +66,11 @@ static func observation_zone_center(alliance: Alliance) -> Vector3:
 		HALF - OBSERVATION_ZONE.x * 0.5, 0.0, HALF - OBSERVATION_ZONE.y * 0.5
 	)
 	return mirror(center, alliance)
+
+
+## Barra de especímenes (chamber) de cada alianza: el lado del sumergible que da a su muro.
+static func chamber_z(alliance: Alliance) -> float:
+	return SUBMERSIBLE_ZONE.y * 0.5 if alliance == Alliance.RED else -SUBMERSIBLE_ZONE.y * 0.5
 
 
 static func sample_color_for(alliance: Alliance) -> SampleColor:

@@ -13,4 +13,4 @@ Campo, robots, muestras, pabellón y lona están hechos por código en este repo
 
 **Contenido generado con IA que llega al jugador:** el personaje de arriba (modelo 3D y textura). Steam pide declararlo.
 
-Referencias consultadas (no se incluyen en el juego): Competition Manual de FIRST Tech Challenge INTO THE DEEP 2024-2025 para medidas y puntos. El juego no usa nombres, logotipos ni modelos de FIRST, REV Robotics ni goBILDA.
+Referencias consultadas (no se incluyen en el juego): Competition Manuals de FIRST Tech Challenge INTO THE DEEP 2024-2025 (medidas y puntos de la temporada 1) y DECODE 2025-2026 (notas para la temporada 2 en `docs/decode.md`). El juego no usa nombres, logotipos ni modelos de FIRST, REV Robotics ni goBILDA.

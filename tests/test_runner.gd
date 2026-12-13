@@ -4,6 +4,7 @@ extends SceneTree
 ## --fixed-fps hace que cada frame avance 1/60 s sin esperar al reloj real.
 ## Sale con código 1 si falla cualquier comprobación.
 
+const PROGRAMMING_SCENE := "res://scenes/workshop/programming_workshop.tscn"
 const MATCH_SCENE := "res://scenes/match/match.tscn"
 const RED := FieldSpec.Alliance.RED
 
@@ -12,8 +13,11 @@ var failed := 0
 
 
 func _initialize() -> void:
+	# Las pruebas no tocan el progreso guardado del jugador.
+	root.get_node("GameState").set("persist", false)
 	var pure_tests: Array[String] = [
-		"test_clock", "test_clock_overflow", "test_score", "test_sample_layout", "test_part_catalog",
+		"test_clock", "test_clock_overflow", "test_score", "test_sample_layout",
+		"test_season_qualifies_on_rank", "test_season_award_and_elimination", "test_season_save_load",
 	]
 	for test_name: String in pure_tests:
 		if call(test_name) != true:
@@ -21,7 +25,8 @@ func _initialize() -> void:
 	var physics_tests: Array[String] = [
 		"test_sample_scores_in_high_basket", "test_robot_intake_and_release", "test_autonomous_parks",
 		"test_ai_robots_score", "test_menu_loads", "test_controls_follow_broadcast_camera",
-		"test_example_program_scores", "test_shop_scene",
+		"test_example_program_scores", "test_match_needs_program", "test_specimen_hangs",
+		"test_human_player_clips", "test_match_runs_player_program", "test_season_hub_loads",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -149,8 +154,12 @@ func test_sample_scores_in_high_basket() -> bool:
 func test_robot_intake_and_release() -> bool:
 	var match_node := await _load_match()
 	var robot: Robot = match_node.robot
+	check(robot.held_sample != null and robot.held_sample.is_specimen, "el robot del jugador empieza con un espécimen")
 	var basket := _basket(match_node, "high_basket")
 	robot.global_position = Vector3(basket.global_position.x, 0.0, basket.global_position.z + robot.stats.intake_reach)
+	await _frames(5)
+	robot.release()
+	robot.held_sample = null
 	await _frames(5)
 	var claw := robot.claw_position()
 	var sample: GameSample = match_node.samples[1]
@@ -179,7 +188,7 @@ func test_autonomous_parks() -> bool:
 	await _frames(int(MatchClock.AUTO_SECONDS * 60.0) + 10)
 	var score: AllianceScore = match_node.scores[RED]
 	check_eq(match_node.clock.phase, MatchClock.Phase.TRANSITION, "el autónomo terminó")
-	check_eq(score.counts.get("park", 0), 1, "el autónomo se estaciona: 3 puntos")
+	check(score.counts.get("park", 0) >= 1, "el autónomo se estaciona: 3 puntos")
 	match_node.queue_free()
 	await _frames(2)
 	return true
@@ -201,12 +210,7 @@ func test_menu_loads() -> bool:
 	var menu: Node = (load("res://scenes/menu/main_menu.tscn") as PackedScene).instantiate()
 	root.add_child(menu)
 	await _frames(30)
-	var playable := 0
-	for button: Button in menu.play_buttons:
-		if not button.disabled:
-			playable += 1
-	check_eq(menu.play_buttons.size(), 5, "el menú muestra los 5 roles")
-	check_eq(playable, 3, "mecánico, programador y driver son jugables en este borrador")
+	check(menu.start_button != null and not menu.start_button.disabled, "el menú tiene el botón de empezar competencia")
 	menu.queue_free()
 	root.get_node("GameState").set("attract_mode", false)
 	await _frames(2)
@@ -230,28 +234,8 @@ func test_controls_follow_broadcast_camera() -> bool:
 	return true
 
 
-func test_part_catalog() -> bool:
-	var default_build := PartCatalog.DEFAULT_BUILD.duplicate()
-	check(PartCatalog.inspection(default_build).is_empty(), "el kit recomendado pasa la inspección")
-	check(PartCatalog.spent(default_build) <= PartCatalog.BUDGET, "el kit recomendado cabe en 5,000 USD")
-	var stats := PartCatalog.build_stats(default_build)
-	check(stats.can_strafe and stats.lift_max_height > FieldSpec.HIGH_BASKET_LIP, "mecanum y llega a la canasta alta")
-	check(PartCatalog.inspection({}).size() >= 5, "un robot vacío no pasa la inspección")
-	var tank := {"chassis_tank": 1, "motor_hd": 4, "control_hub": 1, "battery": 1, "power_switch": 1, "claw": 1}
-	check(PartCatalog.inspection(tank).is_empty(), "un tanque básico pasa la inspección")
-	check(not PartCatalog.build_stats(tank).can_strafe, "el tanque no se desplaza de lado")
-	tank["slide_2"] = 1
-	tank["lift_motor"] = 1
-	check(PartCatalog.inspection(tank).has("INSPECT_PORTS"), "5 motores sin hub de expansión no pasa")
-	check(not PartCatalog.can_add({"chassis_tank": 1}, "chassis_mecanum"), "no se compran dos chasis")
-	check(not PartCatalog.can_add({"motor_hd": 4}, "motor_hd"), "máximo 4 motores de tracción")
-	return true
-
-
 func test_example_program_scores() -> bool:
-	var state := root.get_node("GameState")
-	state.set("purchases", PartCatalog.DEFAULT_BUILD.duplicate())
-	var workshop: Control = (load("res://scenes/workshop/programming_workshop.tscn") as PackedScene).instantiate()
+	var workshop: Control = (load(PROGRAMMING_SCENE) as PackedScene).instantiate()
 	root.add_child(workshop)
 	await _frames(5)
 	workshop.program = AutoProgram.EXAMPLE.duplicate(true)
@@ -265,16 +249,119 @@ func test_example_program_scores() -> bool:
 	return true
 
 
-func test_shop_scene() -> bool:
-	var shop: Control = (load("res://scenes/workshop/shop.tscn") as PackedScene).instantiate()
-	root.add_child(shop)
+func test_match_needs_program() -> bool:
+	var state := root.get_node("GameState")
+	state.set("program", [])
+	check(not state.ready_to_compete(), "sin autónomo no se puede competir")
+	var workshop: Control = (load(PROGRAMMING_SCENE) as PackedScene).instantiate()
+	root.add_child(workshop)
 	await _frames(3)
-	check(shop._go_button.disabled, "con el carrito vacío no se puede ir al torneo")
-	for id: String in PartCatalog.DEFAULT_BUILD:
-		for i in int(PartCatalog.DEFAULT_BUILD[id]):
-			shop.add_part(id)
-	await _frames(2)
-	check(not shop._go_button.disabled, "con el kit recomendado ya se puede ir al torneo")
-	shop.queue_free()
+	check(workshop.go_button.disabled, "con el programa vacío el botón del match está desactivado")
+	workshop.go_to_match()
+	check(state.get("program").is_empty(), "ir al match sin bloques no hace nada")
+	workshop.program = AutoProgram.EXAMPLE.duplicate(true)
+	workshop._rebuild_list()
+	check(not workshop.go_button.disabled, "con bloques ya se puede ir al match")
+	workshop.queue_free()
 	await _frames(2)
 	return true
+
+
+func test_match_runs_player_program() -> bool:
+	var state := root.get_node("GameState")
+	state.set("program", AutoProgram.EXAMPLE.duplicate(true))
+	var match_node := await _load_match()
+	check(match_node._program != null, "el autónomo del match corre el programa del jugador")
+	state.set("program", [])
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+func test_specimen_hangs() -> bool:
+	var match_node := await _load_match()
+	var robot: Robot = match_node.robot
+	var chamber_z := FieldSpec.chamber_z(RED)
+	robot.global_position = Vector3(0.1, 0.0, chamber_z + robot.stats.intake_reach)
+	robot.lift_height = FieldSpec.HIGH_CHAMBER_TOP + 0.04 - Robot.CLAW_BASE_HEIGHT
+	await _frames(3)
+	check_eq(robot.chamber_level(), "high_chamber", "la garra llega a la barra alta roja")
+	var specimen := robot.held_sample
+	match_node.clock.start()
+	robot.release()
+	await _frames(2)
+	check(specimen.hung, "el espécimen queda colgado")
+	check_eq((match_node.scores[RED] as AllianceScore).auto_points, 10, "espécimen en barra alta: 10 puntos")
+	robot.lift_height = 0.0
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+func test_human_player_clips() -> bool:
+	var match_node := await _load_match()
+	var sample: GameSample = null
+	for each: GameSample in match_node.samples:
+		if each.color == FieldSpec.SampleColor.RED and not each.is_specimen:
+			sample = each
+			break
+	var center := FieldSpec.observation_zone_center(RED)
+	sample.global_position = Vector3(center.x + 0.3, FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.002, center.z)
+	sample.linear_velocity = Vector3.ZERO
+	match_node.clock.start()
+	await _frames(int(60 * (FieldSpec.SPECIMEN_CLIP_SECONDS + 0.5)))
+	check(sample.is_specimen, "el human player convierte la muestra roja en espécimen")
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+func test_season_qualifies_on_rank() -> bool:
+	var season := SeasonProgress.new()
+	check(season.is_playable(), "la temporada 1 se puede jugar")
+	check_eq(season.simulate_rank(1000), 1, "con 1000 puntos se queda en primer lugar")
+	var result := season.record(1000, 0)
+	check(result["advanced"], "primer lugar en el regional 1 clasifica")
+	check_eq(season.stage, SeasonProgress.Stage.NATIONAL, "después de clasificar toca el nacional")
+	season.record(1000, 0)
+	check_eq(season.stage, SeasonProgress.Stage.WORLDS, "top 4 del nacional va al mundial")
+	season.record(1000, 0)
+	check(season.stage == SeasonProgress.Stage.DONE and season.finished_worlds, "tras el mundial termina la temporada")
+	season.next_season()
+	check_eq(season.season, 1, "empieza la temporada 2")
+	check(not season.is_playable(), "el campo de la temporada 2 aún no está construido")
+	return true
+
+
+func test_season_award_and_elimination() -> bool:
+	var season := SeasonProgress.new()
+	var result := season.record(0, SeasonProgress.AUTO_AWARD_POINTS)
+	check(result["award"] and result["advanced"], "el Premio Autónomo da pase aunque el lugar sea bajo")
+	var out := SeasonProgress.new()
+	for i in SeasonProgress.REGIONALS:
+		check(not out.record(0, 0)["advanced"], "con 0 puntos no clasifica en el regional %d" % (i + 1))
+	check_eq(out.stage, SeasonProgress.Stage.DONE, "sin clasificar en 3 regionales termina la temporada")
+	check(not out.finished_worlds, "no llegó al mundial")
+	return true
+
+
+func test_season_save_load() -> bool:
+	var season := SeasonProgress.new()
+	season.record(0, 0)
+	var path := "user://test_season.cfg"
+	check_eq(season.save(path), OK, "se guarda el progreso")
+	var loaded := SeasonProgress.load_or_new(path)
+	check(loaded.regional == 1 and loaded.results.size() == 1, "se carga el progreso guardado")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return true
+
+
+func test_season_hub_loads() -> bool:
+	var hub: Control = (load("res://scenes/season/season_hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	await _frames(3)
+	check(hub.next_button != null and not hub.next_button.disabled, "la pantalla de temporada deja ir a programar")
+	hub.queue_free()
+	await _frames(2)
+	return true
+

@@ -12,4 +12,4 @@ extends Resource
 @export var mass := 12.0  ## kg, APROX
 @export var can_strafe := true  ## Mecanum sí; chasis tanque solo avanza y retrocede.
 ## Qué tan exacto es el autónomo (1 = perfecto). Sin odometría las distancias se desvían.
-@export var auto_precision := 0.95
+@export var auto_precision := 0.99

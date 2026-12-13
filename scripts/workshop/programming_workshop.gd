@@ -1,9 +1,9 @@
 extends Control
-## Taller del programador: arma el autónomo con bloques (arrastrar y soltar, o clic para añadir),
-## pruébalo en un campo de práctica y úsalo en el match.
+## Paso 1 de cada competencia: arma el autónomo con bloques (arrastrar y soltar, o clic para añadir),
+## pruébalo en el campo de práctica y ve al match como driver. Sin al menos un bloque no se compite.
 
 const MATCH_SCENE := "res://scenes/match/match.tscn"
-const MENU_SCENE := "res://scenes/menu/main_menu.tscn"
+const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
 const TEST_SECONDS := 30.0
 const PANEL_BG := Color(0.12, 0.09, 0.2, 0.92)
 
@@ -64,6 +64,7 @@ class BlockRow:
 
 var program: Array = []
 var current_block := -1
+var go_button: Button
 
 var _list: ProgramList
 var _status: Label
@@ -73,6 +74,8 @@ var _robot: Robot
 var _runner: AutoProgram
 var _zones: Dictionary
 var _score := AllianceScore.new()
+## Ya pasaron los 30 s de la prueba (se evaluó el estacionamiento).
+var _auto_over := false
 var _test_time := 0.0
 
 
@@ -113,8 +116,12 @@ func _physics_process(delta: float) -> void:
 			if zone.alliance == FieldSpec.Alliance.RED and sample.can_score_for(FieldSpec.Alliance.RED):
 				sample.scored = true
 				_score.add(zone.event, true)
-	if _test_time >= TEST_SECONDS:
+	if _test_time >= TEST_SECONDS and not _auto_over:
+		_auto_over = true
 		_runner.done = true
+		# Fin del autónomo: estacionado en la zona de observación suma 3.
+		if (_zones["observation"][FieldSpec.Alliance.RED] as ScoringZone).contains(_robot):
+			_score.add("park", true)
 	if _runner.done:
 		_robot.drive_input = Vector2.ZERO
 		_robot.turn_input = 0.0
@@ -145,7 +152,18 @@ func remove_block(index: int) -> void:
 	_rebuild_list()
 
 
+## Paso 2: competir como driver con este autónomo.
+func go_to_match() -> void:
+	if program.is_empty():
+		return
+	GameState.program = program.duplicate(true)
+	get_tree().change_scene_to_file(MATCH_SCENE)
+
+
 func _rebuild_list() -> void:
+	if go_button:
+		go_button.disabled = program.is_empty()
+		go_button.tooltip_text = tr("PROG_NEED_BLOCK") if program.is_empty() else ""
 	for child: Node in _list.get_children():
 		child.queue_free()
 	var hat := _block_panel(Color(0.3, 0.7, 0.35))
@@ -177,7 +195,7 @@ func _block_row(i: int) -> BlockRow:
 	line.add_child(label)
 	if block["op"] == "lift":
 		var options := OptionButton.new()
-		for key: String in ["LIFT_DOWN", "LIFT_LOW", "LIFT_HIGH"]:
+		for key: String in ["LIFT_DOWN", "LIFT_LOW", "LIFT_HIGH", "LIFT_CHAMBER_HIGH", "LIFT_CHAMBER_LOW"]:
 			options.add_item(tr(key))
 		options.selected = int(block["value"])
 		options.item_selected.connect(func(item: int) -> void: block["value"] = float(item))
@@ -229,6 +247,7 @@ func _reset_preview() -> void:
 	_runner = null
 	_test_time = 0.0
 	_score = AllianceScore.new()
+	_auto_over = false
 	current_block = -1
 	if _preview_world:
 		_preview_world.queue_free()
@@ -253,6 +272,8 @@ func _reset_preview() -> void:
 	_robot.team_number = GameState.team_number
 	_robot.position = Vector3(0.6, 0, FieldSpec.HALF - FieldSpec.ROBOT_START_CUBE * 0.5 - 0.02)
 	_preview_world.add_child(_robot)
+	FieldBuilder.preload_specimen(_preview_world, _robot)
+	_robot.specimen_hung.connect(func(level: String) -> void: _score.add(level, true))
 	var camera := Camera3D.new()
 	camera.position = Vector3(3.2, 4.0, 3.2)
 	camera.fov = 50.0
@@ -268,10 +289,12 @@ func _reset_preview() -> void:
 func _top_bar() -> HBoxContainer:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8)
-	var title := _text("PROG_TITLE", 30, Color(1.0, 0.82, 0.5))
+	var title := _text("PROG_TITLE", 26, Color(1.0, 0.82, 0.5))
+	if GameState.season.is_playable():
+		title.text = "%s · %s" % [GameState.season.event_label(tr), tr("PROG_TITLE")]
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	bar.add_child(_button("BTN_BACK", func() -> void: get_tree().change_scene_to_file(MENU_SCENE)))
+	bar.add_child(_button("BTN_BACK_SEASON", func() -> void: get_tree().change_scene_to_file(SEASON_SCENE)))
 	bar.add_child(title)
 	bar.add_child(_button("BTN_EXAMPLE", func() -> void:
 		program = AutoProgram.EXAMPLE.duplicate(true)
@@ -281,11 +304,9 @@ func _top_bar() -> HBoxContainer:
 		_rebuild_list()))
 	bar.add_child(_button("BTN_TEST", _run_test))
 	bar.add_child(_button("BTN_RESET", _reset_preview))
-	var go := _button("BTN_USE_IN_MATCH", func() -> void:
-		GameState.program = program.duplicate(true)
-		get_tree().change_scene_to_file(MATCH_SCENE))
-	go.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
-	bar.add_child(go)
+	go_button = _button("BTN_TO_MATCH", go_to_match)
+	go_button.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	bar.add_child(go_button)
 	return bar
 
 

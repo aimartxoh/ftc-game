@@ -73,6 +73,19 @@ static func sample_layout() -> Array:
 
 
 ## Crea las 80 muestras en su posición inicial como hijas de `parent`.
+## Espécimen de la alianza del robot que empieza en su garra (precarga).
+static func preload_specimen(parent: Node3D, robot: Robot) -> GameSample:
+	var color := FieldSpec.sample_color_for(robot.alliance)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = GameSample.COLORS[color]
+	material.roughness = 0.55
+	var sample := GameSample.create(color, material)
+	sample.make_specimen()
+	parent.add_child(sample)
+	robot.preload_sample(sample)
+	return sample
+
+
 static func spawn_samples(parent: Node3D) -> Array[GameSample]:
 	var materials := {}
 	for color: FieldSpec.SampleColor in GameSample.COLORS:
@@ -288,7 +301,8 @@ func _build_observation_zone(alliance: FieldSpec.Alliance) -> void:
 	var center := FieldSpec.observation_zone_center(alliance)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(size.x, 0.4, size.y)
-	var zone := ScoringZone.create("park", alliance, shape, ROBOT_LAYER)
+	# También detecta muestras: ahí el human player les pone el clip.
+	var zone := ScoringZone.create("park", alliance, shape, ROBOT_LAYER | SAMPLE_LAYER)
 	zone.position = center + Vector3(0, 0.2, 0)
 	_root.add_child(zone)
 	zones["observation"][alliance] = zone

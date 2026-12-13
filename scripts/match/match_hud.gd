@@ -2,8 +2,8 @@ class_name MatchHud
 extends CanvasLayer
 ## Marcador, reloj y ayudas del match. Todos los textos pasan por tr() (español/inglés).
 
-## Clave de texto que explica qué hace el rol del jugador durante el match.
-var role_note := ""
+## Texto del aviso durante el autónomo (cambia si corre el programa del jugador).
+var auto_note := "AUTO_NOTE"
 var _red_score: Label
 var _blue_score: Label
 var _phase: Label
@@ -78,9 +78,9 @@ func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: 
 		MatchClock.Phase.PRE_MATCH:
 			_note.text = tr("PRESS_START")
 		MatchClock.Phase.AUTO:
-			_note.text = tr("AUTO_NOTE") if role_note.is_empty() else tr(role_note)
+			_note.text = tr(auto_note)
 		_:
-			_note.text = tr(role_note) if not role_note.is_empty() else ""
+			_note.text = ""
 	var holding := tr("HOLDING_NONE")
 	if robot.held_sample:
 		holding = tr(["COLOR_YELLOW", "COLOR_RED", "COLOR_BLUE"][robot.held_sample.color])

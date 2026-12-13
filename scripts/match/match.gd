@@ -9,6 +9,9 @@ const SETTLE_SECONDS := 0.5
 const MOUSE_SENSITIVITY := 0.003
 const MAX_HEAD_YAW := 0.7
 const MAX_HEAD_PITCH := 0.45
+## Límite x del compañero rojo en el autónomo (nuestro robot sale en x = 0.6).
+const PARTNER_AUTO_LANE_X := -0.35
+const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
 
 var clock := MatchClock.new()
 var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
@@ -34,10 +37,8 @@ var _post: PainterlyPost
 var _orbit_angle := 0.0
 ## Cámara en primera persona montada en nuestro robot.
 var _robot_camera: Camera3D
-## Autónomo con bloques del programador (null = estacionarse por defecto).
+## Autónomo con bloques que el jugador armó antes del match (null = estacionarse por defecto).
 var _program: AutoProgram
-## Si el jugador no es el driver, la IA maneja nuestro robot en el periodo manual.
-var _player_ai: RobotAI
 
 
 func _ready() -> void:
@@ -47,6 +48,8 @@ func _ready() -> void:
 	zones = FieldBuilder.new().build(self)
 	_spawn_samples()
 	_spawn_robots()
+	if not attract:
+		samples.append(FieldBuilder.preload_specimen(self, robot))
 	_setup_cameras()
 	_post = PainterlyPost.new()
 	add_child(_post)
@@ -58,11 +61,11 @@ func _ready() -> void:
 		_overhead_camera.current = true
 		clock.start()
 	else:
-		if not GameState.program.is_empty():
+		if GameState.ready_to_compete():
 			_program = AutoProgram.new(robot, GameState.program)
-		if GameState.role != GameState.Role.DRIVER:
-			_player_ai = RobotAI.new(robot, samples, _high_basket(RED), FieldSpec.observation_zone_center(RED))
-		_hud.role_note = _role_note()
+			# El compañero de alianza trabaja en la mitad izquierda durante el autónomo.
+			ais[0].auto_lane_max_x = PARTNER_AUTO_LANE_X
+			_hud.auto_note = "AUTO_NOTE_PROGRAM"
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -72,8 +75,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_post.toggle()
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.PRE_MATCH:
 		clock.start()
-	elif event.is_action_pressed("restart") and clock.phase == MatchClock.Phase.ENDED:
-		get_tree().reload_current_scene()
+	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.ENDED:
+		finish_event()
 	elif event.is_action_pressed("toggle_camera"):
 		_camera_index = (_camera_index + 1) % _cameras.size()
 		_cameras[_camera_index].current = true
@@ -94,6 +97,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_driver_camera.rotation = Vector3(_head_pitch, _head_yaw, 0)
 
 
+## El match del evento ya terminó: se registra en la temporada (lugar, premio, pase)
+## y se vuelve a la pantalla de temporada. No se puede repetir el match.
+func finish_event() -> void:
+	var score: AllianceScore = scores[RED]
+	GameState.finish_event(score.total(), score.auto_points)
+	get_tree().change_scene_to_file(SEASON_SCENE)
+
+
 func _physics_process(delta: float) -> void:
 	clock.tick(delta)
 	if attract and clock.phase == MatchClock.Phase.ENDED:
@@ -110,6 +121,8 @@ func _physics_process(delta: float) -> void:
 			ai.robot.lift_input = 0.0
 	if clock.phase != MatchClock.Phase.PRE_MATCH:
 		_score_baskets()
+	if clock.phase != MatchClock.Phase.ENDED:
+		_human_player_clips()
 
 
 func _process(delta: float) -> void:
@@ -130,8 +143,6 @@ func _drive_robot() -> void:
 				_program.update(get_physics_process_delta_time())
 			else:
 				_run_autonomous()
-		MatchClock.Phase.TELEOP when _player_ai != null:
-			_player_ai.update(get_physics_process_delta_time(), clock)
 		MatchClock.Phase.TELEOP:
 			_align_controls_to_camera()
 			robot.drive_input = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
@@ -181,6 +192,21 @@ func _score_baskets() -> void:
 				(scores[zone.alliance] as AllianceScore).add(zone.event, in_auto)
 
 
+## Human player (IA): a la muestra de su color que queda quieta en la zona de observación
+## le pone un clip y la convierte en espécimen. Simplificación: no sale del campo para hacerlo.
+func _human_player_clips() -> void:
+	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		var zone: ScoringZone = zones["observation"][alliance]
+		for sample: GameSample in zone.settled_samples(FieldSpec.SPECIMEN_CLIP_SECONDS):
+			if not sample.is_specimen and sample.color == FieldSpec.sample_color_for(alliance):
+				sample.make_specimen()
+
+
+func _on_specimen_hung(level: String, alliance: FieldSpec.Alliance) -> void:
+	var in_auto := clock.phase == MatchClock.Phase.AUTO or clock.phase == MatchClock.Phase.TRANSITION
+	(scores[alliance] as AllianceScore).add(level, in_auto)
+
+
 func _on_phase_changed(new_phase: MatchClock.Phase) -> void:
 	if new_phase == MatchClock.Phase.TRANSITION:
 		_score_period_end(true)
@@ -207,16 +233,6 @@ func _score_period_end(in_auto: bool) -> void:
 			score.add("ascent_1", in_auto)
 		elif observation.contains(each):
 			score.add("park", in_auto)
-
-
-func _role_note() -> String:
-	match GameState.role:
-		GameState.Role.PROGRAMMER:
-			return "ROLE_NOTE_PROGRAMMER"
-		GameState.Role.MECHANIC:
-			return "ROLE_NOTE_MECHANIC"
-		_:
-			return ""
 
 
 func _spawn_samples() -> void:
@@ -246,6 +262,7 @@ func _spawn_robots() -> void:
 		each.driver_forward = Vector3.FORWARD if alliance == RED else Vector3.BACK
 		each.driver_right = Vector3.RIGHT if alliance == RED else Vector3.LEFT
 		add_child(each)
+		each.specimen_hung.connect(_on_specimen_hung.bind(alliance))
 		robots.append(each)
 	robot = robots[0]
 	var first := 0 if attract else 1

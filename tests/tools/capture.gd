@@ -1,7 +1,8 @@
 extends SceneTree
 ## Captura de pantalla para revisar el aspecto.
 ## xvfb-run godot --rendering-driver vulkan --fixed-fps 60 --resolution 1600x900 --path . \
-##   --script res://tests/tools/capture.gd -- <salida.png> [broadcast|robot|driver|overhead|menu|shop|programming]
+##   --script res://tests/tools/capture.gd -- <salida.png>
+##   [broadcast|robot|driver|overhead|auto|menu|programming|season]
 ##   [segundos_de_juego]
 
 func _initialize() -> void:
@@ -11,25 +12,29 @@ func _initialize() -> void:
 	var seconds := float(args[2]) if args.size() > 2 else 0.0
 	var scenes := {
 		"menu": "res://scenes/menu/main_menu.tscn",
-		"shop": "res://scenes/workshop/shop.tscn",
 		"programming": "res://scenes/workshop/programming_workshop.tscn",
+		"season": "res://scenes/season/season_hub.tscn",
 	}
+	var state := root.get_node("GameState")
+	state.set("persist", false)
+	if mode == "season":
+		state.reset_season()
+		state.finish_event(118, 13)
+	elif mode == "auto":
+		# Match con el programa de ejemplo: cuelga el espécimen en la barra alta.
+		state.set("program", AutoProgram.EXAMPLE.duplicate(true))
 	var scene: String = scenes.get(mode, "res://scenes/match/match.tscn")
 	var node: Node = (load(scene) as PackedScene).instantiate()
 	root.add_child(node)
 	for i in 20:
 		await process_frame
-	if mode == "shop":
-		for id: String in PartCatalog.DEFAULT_BUILD:
-			for i in int(PartCatalog.DEFAULT_BUILD[id]):
-				node.add_part(id)
-	elif mode == "programming":
+	if mode == "programming":
 		node.program = AutoProgram.EXAMPLE.duplicate(true)
 		node._run_test()
-	elif mode != "menu":
+	elif mode != "menu" and mode != "season":
 		if seconds > 0.0:
 			node.clock.start()
-		var presses := {"broadcast": 0, "robot": 1, "driver": 2, "overhead": 3}.get(mode, 0) as int
+		var presses := {"broadcast": 0, "robot": 1, "auto": 1, "driver": 2, "overhead": 3}.get(mode, 0) as int
 		for i in presses:
 			var ev := InputEventAction.new()
 			ev.action = "toggle_camera"

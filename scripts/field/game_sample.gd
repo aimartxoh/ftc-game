@@ -13,6 +13,10 @@ var color: FieldSpec.SampleColor = FieldSpec.SampleColor.YELLOW
 var scored := false
 ## La sujeta un robot ahora mismo.
 var held := false
+## Tiene clip (la convirtió el human player): se cuelga en las barras del sumergible.
+var is_specimen := false
+## Colgada en una barra.
+var hung := false
 
 
 static func create(sample_color: FieldSpec.SampleColor, material: Material) -> GameSample:
@@ -37,6 +41,25 @@ static func create(sample_color: FieldSpec.SampleColor, material: Material) -> G
 	mesh_instance.material_override = material
 	sample.add_child(mesh_instance)
 	return sample
+
+
+## El human player le pone el clip: una pinza gris encima de la muestra.
+func make_specimen() -> void:
+	if is_specimen:
+		return
+	is_specimen = true
+	var clip := MeshInstance3D.new()
+	clip.name = "Clip"
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(FieldSpec.SAMPLE_SIZE.x * 0.45, 0.012, FieldSpec.SAMPLE_SIZE.z * 1.15)
+	clip.mesh = mesh
+	clip.position = Vector3(0, FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.006, 0)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.82, 0.84, 0.88)
+	material.metallic = 0.4
+	material.roughness = 0.35
+	clip.material_override = material
+	add_child(clip)
 
 
 func can_score_for(alliance: FieldSpec.Alliance) -> bool:

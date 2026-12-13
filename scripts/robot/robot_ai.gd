@@ -10,6 +10,8 @@ const ENDGAME_PARK_SECONDS := 12.0
 const GRAB_DISTANCE := 0.05
 const STUCK_SECONDS := 2.5
 const BLACKLIST_SECONDS := 12.0
+## Distancia extra para rodear el sumergible (medio robot y un margen).
+const SUBMERSIBLE_CLEARANCE := 0.35
 
 ## Muestras que ya persigue algún robot, para que no vayan dos a la misma.
 static var claimed: Dictionary[GameSample, RobotAI] = {}
@@ -19,12 +21,16 @@ var samples: Array[GameSample]
 var basket: ScoringZone
 var park_point: Vector3
 var state := State.SEEK
+## En el autónomo solo va por muestras con x menor que esto: deja libre el carril del
+## programa del jugador (los equipos de una alianza se reparten el campo en el autónomo).
+var auto_lane_max_x := INF
 
 var _target: GameSample
 var _timer := 0.0
 var _stuck_timer := 0.0
 var _blacklist: Dictionary[GameSample, float] = {}
 var _rng := RandomNumberGenerator.new()
+var _in_auto := false
 
 
 func _init(ai_robot: Robot, all_samples: Array[GameSample], own_basket: ScoringZone, own_park: Vector3) -> void:
@@ -37,6 +43,7 @@ func _init(ai_robot: Robot, all_samples: Array[GameSample], own_basket: ScoringZ
 
 func update(delta: float, clock: MatchClock) -> void:
 	_timer += delta
+	_in_auto = clock.phase == MatchClock.Phase.AUTO
 	for sample: GameSample in _blacklist.keys():
 		_blacklist[sample] -= delta
 		if _blacklist[sample] <= 0.0:
@@ -57,8 +64,15 @@ func update(delta: float, clock: MatchClock) -> void:
 		State.APPROACH:
 			_approach()
 		State.TO_BASKET:
+			# Con carril limitado, el compañero guarda la muestra hasta el periodo manual.
+			if _in_auto and auto_lane_max_x < INF:
+				_stop()
+				return
 			var stand := _basket_stand_point()
-			if _drive_to(stand, basket.global_position, 0.03):
+			var waypoint := _around_submersible(stand)
+			if waypoint != stand:
+				_drive_to(waypoint, stand, 0.08)
+			elif _drive_to(stand, basket.global_position, 0.03):
 				_set_state(State.LIFT)
 		State.LIFT:
 			_stop()
@@ -112,6 +126,8 @@ func _pick_sample() -> GameSample:
 			continue
 		if claimed.has(sample) or _blacklist.has(sample) or not _reachable(sample.global_position):
 			continue
+		if _in_auto and sample.global_position.x > auto_lane_max_x:
+			continue
 		var cost := robot.global_position.distance_to(sample.global_position) + _rng.randf() * 0.3
 		if cost < best_cost:
 			best_cost = cost
@@ -128,6 +144,18 @@ func _reachable(pos: Vector3) -> bool:
 		return absf(pos.x) < FieldSpec.HALF - 0.15 and absf(pos.z) < FieldSpec.HALF - 0.15
 	var edge_distance := minf(half_l - absf(pos.x), half_w - absf(pos.z))
 	return edge_distance < robot.stats.intake_reach - 0.22
+
+
+## Si el camino recto cruza el sumergible de un lado al otro, primero va a un punto al costado.
+func _around_submersible(point: Vector3) -> Vector3:
+	var half_l := FieldSpec.SUBMERSIBLE_ZONE.x * 0.5 + SUBMERSIBLE_CLEARANCE
+	var half_w := FieldSpec.SUBMERSIBLE_ZONE.y * 0.5
+	var pos := robot.global_position
+	var opposite_sides := signf(pos.z) != signf(point.z) and absf(pos.z) > half_w and absf(point.z) > half_w
+	if opposite_sides and absf(pos.x) < half_l:
+		var side := signf(point.x) if absf(point.x) > 0.01 else 1.0
+		return Vector3(side * (half_l + 0.05), 0.0, pos.z)
+	return point
 
 
 func _basket_stand_point() -> Vector3:

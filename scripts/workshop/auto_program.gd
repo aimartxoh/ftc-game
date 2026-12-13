@@ -15,7 +15,7 @@ const BLOCKS := {
 	"strafe_right": ["BLOCK_STRAFE_RIGHT", "move", 30.0, 5.0, 300.0, 5.0],
 	"turn_left": ["BLOCK_TURN_LEFT", "move", 90.0, 5.0, 360.0, 5.0],
 	"turn_right": ["BLOCK_TURN_RIGHT", "move", 90.0, 5.0, 360.0, 5.0],
-	"lift": ["BLOCK_LIFT", "mech", 2.0, 0.0, 2.0, 1.0],
+	"lift": ["BLOCK_LIFT", "mech", 2.0, 0.0, 4.0, 1.0],
 	"intake": ["BLOCK_INTAKE", "mech", 0.0, 0.0, 0.0, 0.0],
 	"release": ["BLOCK_RELEASE", "mech", 0.0, 0.0, 0.0, 0.0],
 	"wait": ["BLOCK_WAIT", "control", 1.0, 0.25, 10.0, 0.25],
@@ -27,13 +27,26 @@ const BLOCK_ORDER: Array[String] = [
 const CATEGORY_COLORS := {
 	"move": Color(0.22, 0.45, 0.85), "mech": Color(0.92, 0.5, 0.15), "control": Color(0.85, 0.7, 0.15),
 }
-## Alturas del bloque "lift": 0 abajo, 1 canasta baja, 2 canasta alta (o lo máximo que llegue).
-const LIFT_TARGETS := [0.0, 0.7, 99.0]
+## Alturas del bloque "lift": 0 abajo, 1 canasta baja, 2 canasta alta (o lo máximo que llegue),
+## 3 barra alta y 4 barra baja (la garra queda 4 cm arriba de la barra para colgar el espécimen).
+const LIFT_TARGETS := [0.0, 0.7, 99.0, 0.60, 0.27]
 const BLOCK_TIMEOUT := 6.0
 
-## Ejemplo para el robot rojo con chasis mecanum: recoge la muestra roja de la marca
-## más cercana y la lleva a la canasta alta roja (esquina lejana, lado derecho).
+## Ejemplo para el robot rojo: cuelga el espécimen precargado en la barra alta (10 puntos)
+## y se estaciona en la zona de observación (3 puntos al final del autónomo).
 const EXAMPLE := [
+	{"op": "strafe_left", "value": 45.0},
+	{"op": "lift", "value": 3.0},
+	{"op": "forward", "value": 90.0},
+	{"op": "release", "value": 0.0},
+	{"op": "wait", "value": 0.3},
+	{"op": "backward", "value": 92.0},
+	{"op": "lift", "value": 0.0},
+	{"op": "strafe_right", "value": 121.0},
+]
+## Ejemplo anterior: muestra roja de la marca más cercana a la canasta alta.
+const EXAMPLE_BASKET := [
+	{"op": "release", "value": 0.0},
 	{"op": "forward", "value": 43.0},
 	{"op": "strafe_right", "value": 41.0},
 	{"op": "intake", "value": 0.0},

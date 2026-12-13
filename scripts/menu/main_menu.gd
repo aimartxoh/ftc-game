@@ -1,18 +1,13 @@
 extends Node
 ## Menú principal: un match de demostración corre detrás (cámara orbitando, robots de la IA)
-## y encima se elige el rol de la temporada. Los textos usan claves que Godot traduce solo.
+## y encima se explica el orden de cada competencia: 1) programar el autónomo, 2) competir como driver.
+## Los textos usan claves que Godot traduce solo.
 
 const MATCH_SCENE := "res://scenes/match/match.tscn"
-const ROLES := [
-	[GameState.Role.MECHANIC, "ROLE_MECHANIC", "ROLE_DESC_MECHANIC"],
-	[GameState.Role.PROGRAMMER, "ROLE_PROGRAMMER", "ROLE_DESC_PROGRAMMER"],
-	[GameState.Role.MARKETING, "ROLE_MARKETING", "ROLE_DESC_MARKETING"],
-	[GameState.Role.DRIVER, "ROLE_DRIVER", "ROLE_DESC_DRIVER"],
-	[GameState.Role.HUMAN_PLAYER, "ROLE_HUMAN_PLAYER", "ROLE_DESC_HUMAN_PLAYER"],
-]
+const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
 const GOLD := Color(1.0, 0.82, 0.5)
 
-var play_buttons: Array[Button] = []
+var start_button: Button
 
 
 func _ready() -> void:
@@ -27,16 +22,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		I18n.toggle_language()
 
 
-func start_role(role: GameState.Role) -> void:
-	GameState.role = role
+## Lleva a la pantalla de temporada; desde ahí cada evento empieza en el taller de programación.
+func start_competition() -> void:
 	GameState.attract_mode = false
-	match role:
-		GameState.Role.MECHANIC:
-			get_tree().change_scene_to_file("res://scenes/workshop/shop.tscn")
-		GameState.Role.PROGRAMMER:
-			get_tree().change_scene_to_file("res://scenes/workshop/programming_workshop.tscn")
-		_:
-			get_tree().change_scene_to_file(MATCH_SCENE)
+	get_tree().change_scene_to_file(SEASON_SCENE)
 
 
 func _build_ui() -> void:
@@ -68,49 +57,44 @@ func _build_ui() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(spacer)
 
-	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 16)
-	cards.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_child(cards)
-	for entry: Array in ROLES:
-		cards.add_child(_role_card(entry[0], entry[1], entry[2]))
+	var steps := HBoxContainer.new()
+	steps.add_theme_constant_override("separation", 16)
+	steps.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(steps)
+	steps.add_child(_step_card("STEP_1_TITLE", "STEP_1_DESC"))
+	steps.add_child(_step_card("STEP_2_TITLE", "STEP_2_DESC"))
+
+	var center := CenterContainer.new()
+	column.add_child(center)
+	start_button = Button.new()
+	start_button.text = "MENU_CONTINUE" if not GameState.season.results.is_empty() else "MENU_START"
+	start_button.custom_minimum_size = Vector2(360, 56)
+	start_button.add_theme_font_size_override("font_size", 26)
+	start_button.add_theme_color_override("font_color", GOLD)
+	start_button.pressed.connect(start_competition)
+	center.add_child(start_button)
+	start_button.call_deferred("grab_focus")
 
 	column.add_child(_label("MENU_FOOTER", 16, Color(1, 1, 1, 0.7), 4))
-	for button: Button in play_buttons:
-		if not button.disabled:
-			button.call_deferred("grab_focus")
-			break
 
 
-func _role_card(role: GameState.Role, name_key: String, desc_key: String) -> PanelContainer:
-	var playable := GameState.PLAYABLE_ROLES.has(role)
+func _step_card(title_key: String, desc_key: String) -> PanelContainer:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(205, 230)
+	card.custom_minimum_size = Vector2(360, 150)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.13, 0.09, 0.22, 0.82)
-	style.border_color = GOLD if playable else Color(1, 1, 1, 0.25)
+	style.border_color = GOLD
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(14)
 	style.set_content_margin_all(16)
 	card.add_theme_stylebox_override("panel", style)
-
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8)
 	card.add_child(box)
-	box.add_child(_label(name_key, 30, GOLD if playable else Color(1, 1, 1, 0.85), 4, HORIZONTAL_ALIGNMENT_LEFT))
-	var desc := _label(desc_key, 17, Color(1, 1, 1, 0.82), 2, HORIZONTAL_ALIGNMENT_LEFT)
+	box.add_child(_label(title_key, 28, GOLD, 4, HORIZONTAL_ALIGNMENT_LEFT))
+	var desc := _label(desc_key, 17, Color(1, 1, 1, 0.85), 2, HORIZONTAL_ALIGNMENT_LEFT)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(desc)
-
-	var button := Button.new()
-	button.text = "ROLE_PLAY" if playable else "ROLE_SOON"
-	button.disabled = not playable
-	button.custom_minimum_size = Vector2(0, 44)
-	button.add_theme_font_size_override("font_size", 20)
-	button.pressed.connect(start_role.bind(role))
-	box.add_child(button)
-	play_buttons.append(button)
 	return card
 
 
