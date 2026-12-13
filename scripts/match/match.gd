@@ -40,6 +40,7 @@ var _robot_camera: Camera3D
 ## Autónomo con bloques que el jugador armó antes del match (null = estacionarse por defecto).
 var _program: AutoProgram
 var _venue: VenueBuilder
+var _audio: MatchAudio
 ## Puntos de cada alianza en el frame anterior, para que el público festeje al subir.
 var _last_totals := {RED: 0, BLUE: 0}
 
@@ -57,6 +58,10 @@ func _ready() -> void:
 	_setup_cameras()
 	_post = PainterlyPost.new()
 	add_child(_post)
+	_audio = MatchAudio.new()
+	_audio.clock = clock
+	_audio.muted = attract
+	add_child(_audio)
 	_hud = MatchHud.new()
 	_hud.visible = not attract
 	add_child(_hud)
@@ -81,6 +86,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		clock.start()
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.ENDED:
 		finish_event()
+	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.STOPPED:
+		# Un match detenido no cuenta: se vuelve a jugar desde el principio.
+		get_tree().reload_current_scene()
+	elif event.is_action_pressed("stop_match"):
+		clock.stop()
 	elif event.is_action_pressed("toggle_camera"):
 		_camera_index = (_camera_index + 1) % _cameras.size()
 		_cameras[_camera_index].current = true
@@ -125,7 +135,7 @@ func _physics_process(delta: float) -> void:
 			ai.robot.lift_input = 0.0
 	if clock.phase != MatchClock.Phase.PRE_MATCH:
 		_score_baskets()
-	if clock.phase != MatchClock.Phase.ENDED:
+	if clock.is_running():
 		_human_player_clips()
 	_cheer_on_points()
 

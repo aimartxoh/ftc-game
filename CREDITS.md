@@ -15,3 +15,12 @@ Campo, robots, muestras, pabellón y lona están hechos por código en este repo
 **Contenido generado con IA que llega al jugador:** el personaje de arriba (modelo 3D y textura). Steam pide declararlo.
 
 Referencias consultadas (no se incluyen en el juego): Competition Manuals de FIRST Tech Challenge INTO THE DEEP 2024-2025 (medidas y puntos de la temporada 1) y DECODE 2025-2026 (notas para la temporada 2 en `docs/decode.md`). El juego no usa nombres, logotipos ni modelos de FIRST, REV Robotics ni goBILDA.
+
+## Audio
+
+| Archivo | Origen | Licencia | Uso |
+| --- | --- | --- | --- |
+| `assets/audio/*.wav` (salvo la voz) | Sintetizados por código con `tools/make_match_sounds.py` (numpy). La melodía de la carga es el toque de corneta tradicional «Charge», de dominio público | Propios del proyecto | Señales del match |
+| `assets/audio/announcer_en.wav`, `announcer_es.wav` | Voz sintética de espeak-ng (GPL-3.0, usada como herramienta; el audio generado no queda bajo GPL) a través de `espeakng-loader` | Propios del proyecto | Aviso de la transición |
+
+Referencia escuchada pero no incluida: un timer de match de DECODE que compartió el usuario (sonidos oficiales de FIRST, con derechos de FIRST).

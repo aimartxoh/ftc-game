@@ -79,6 +79,7 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 - Los otros 3 robots los maneja `RobotAI` (buscar muestra → canasta alta → repetir; estacionarse en los últimos 12 s).
 - Autónomo por bloques (avanzar, retroceder, desplazar, girar, elevador a canasta baja/alta o barra alta/baja, recoger, soltar/colgar, esperar), con arrastrar y soltar, campo de práctica de 30 s y puntos. Las distancias se desvían hasta un 1 %.
 - Personas (2026-12-12): 12 modelos de TRELLIS del usuario, con esqueleto y clips (idle, drive, clap, cheer, point, sit, sit_cheer, watch, talk, ready, wave) hechos por `tools/rig_people.py`. `Person` (`scripts/venue/person.gd`) elige clips según el rol (driver, coach, human player, árbitro, público de pie o sentado), los cambia cada 4-9 s con transición y varía velocidad y fase; los drivers llevan un control entre las manos. El color de la ropa por equipo se cambia con `shaders/person_recolor.gdshader` (cambia el tono de la sudadera azul marino o de la playera amarilla). Reparto en `venue_builder.gd`: 90417 azul marino, 93105 rojo/guinda, 95522 amarillo, 97048 verde, árbitros con sudadera oscura, 3 filas de gradas sentadas y una fila de pie. Cuando una alianza suma puntos, su lado y parte del público festejan. Texturas importadas como WebP con pérdida (paquete web de 28 a 12 MB).
+- Sonidos del match (pedido del usuario, 2026-12-12): inicio del autónomo = carga de caballería; fin del autónomo = 3 zumbidos; transición de 0:07 a 0:01 = voz "Drivers, pick up your controllers, 3-2-1" (en español si el juego está en español); inicio del periodo manual = 3 campanas; quedan 20 s = silbato de tren; fin = zumbido de 3 s; match detenido (Retroceso o Y) = sirena de niebla. `MatchAudio` los dispara con el reloj. Los WAV de `assets/audio/` se hacen por código con `tools/make_match_sounds.py` (síntesis con numpy; la voz con espeak-ng de `espeakng-loader`). No se usan los sonidos oficiales de FIRST: el MP3 que mandó el usuario (timer de DECODE) solo sirvió de referencia de tiempos y tonos. Un match detenido no cuenta y se vuelve a jugar (Enter).
 - Cámaras del match: transmisión (por defecto), primera persona desde nuestro robot, driver y superior (tecla C).
 
 ## Pendiente conocido
@@ -87,6 +88,8 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 
 - Las animaciones de las personas son procedurales (curvas seno por hueso), no captura de movimiento: se ven naturales de lejos, pero no tanto como las de Mixamo. La piel se pesa por distancia a los huesos, sin bone heat: en las poses extremas (brazos arriba) aparecen pliegues finos en hombros y cadera de la sudadera.
 - Unas 40 personas con huesos: falta medir fps en la Mac y en la web.
+- La voz del locutor es sintética (espeak-ng) y suena robótica. Para una voz real, grabarla y reemplazar `assets/audio/announcer_en.wav`/`announcer_es.wav` respetando los tiempos (frase desde 0 s; "3" a los 4 s, "2" a los 5 s y "1" a los 6 s).
+- Los sonidos no se escucharon en la sesión (no hay audio aquí): se revisaron con espectrogramas y tiempos.
 - La IA es fuerte para un borrador (en la prueba, 2 robots azules meten 8 muestras en la canasta alta en 60 s); falta balancearla.
 
 - `WARNING: Jolt Physics job system exceeded the maximum number of jobs` aparece en las pruebas que cargan varios matches seguidos; no aparece en la prueba de humo de un solo match.

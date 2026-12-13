@@ -27,6 +27,7 @@ func _initialize() -> void:
 		"test_ai_robots_score", "test_menu_loads", "test_controls_follow_broadcast_camera",
 		"test_example_program_scores", "test_match_needs_program", "test_specimen_hangs",
 		"test_human_player_clips", "test_match_runs_player_program", "test_season_hub_loads", "test_people_animated",
+		"test_match_audio_cues",
 	]
 	for test_name: String in physics_tests:
 		if await call(test_name) != true:
@@ -383,6 +384,39 @@ func test_people_animated() -> bool:
 	check_eq(drivers_with_pad, 8, "los 8 drivers llevan control en las manos")
 	check_eq(people[0].player.get_animation_list().size(), 11, "cada modelo trae 11 clips")
 	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+func test_match_audio_cues() -> bool:
+	var clock := MatchClock.new()
+	var audio := MatchAudio.new()
+	audio.clock = clock
+	audio.muted = true
+	root.add_child(audio)
+	var heard: Array[String] = []
+	clock.start()
+	heard.append(audio.last_cue)
+	var step := 1.0 / 60.0
+	while clock.phase != MatchClock.Phase.ENDED:
+		clock.tick(step)
+		await physics_frame
+		if audio.last_cue != heard[-1]:
+			heard.append(audio.last_cue)
+	var expected: Array[String] = [
+		"match_start_charge.wav", "auto_end_buzzers.wav", "announcer_en.wav", "teleop_start_bells.wav",
+		"endgame_whistle.wav", "match_end_buzzer.wav",
+	]
+	if TranslationServer.get_locale().begins_with("es"):
+		expected[2] = "announcer_es.wav"
+	check(heard == expected, "los sonidos del match suenan en orden: %s" % [heard])
+	var stopped := MatchClock.new()
+	stopped.start()
+	stopped.tick(5.0)
+	check(stopped.stop() and stopped.phase == MatchClock.Phase.STOPPED, "el match se puede detener")
+	stopped.tick(10.0)
+	check(not stopped.driver_controls_enabled() and not stopped.stop(), "detenido no avanza ni se vuelve a detener")
+	audio.queue_free()
 	await _frames(2)
 	return true
 

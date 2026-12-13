@@ -79,6 +79,8 @@ func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: 
 			_note.text = tr("PRESS_START")
 		MatchClock.Phase.AUTO:
 			_note.text = tr(auto_note)
+		MatchClock.Phase.STOPPED:
+			_note.text = tr("MATCH_STOPPED")
 		_:
 			_note.text = ""
 	var holding := tr("HOLDING_NONE")
@@ -110,6 +112,8 @@ func _phase_name(clock: MatchClock) -> String:
 			return tr("PHASE_TRANSITION")
 		MatchClock.Phase.TELEOP:
 			return tr("PHASE_ENDGAME") if clock.is_endgame() else tr("PHASE_TELEOP")
+		MatchClock.Phase.STOPPED:
+			return tr("PHASE_STOPPED")
 		_:
 			return tr("PHASE_ENDED")
 

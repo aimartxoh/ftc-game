@@ -5,7 +5,8 @@ extends RefCounted
 
 signal phase_changed(new_phase: Phase)
 
-enum Phase { PRE_MATCH, AUTO, TRANSITION, TELEOP, ENDED }
+## STOPPED: el match se detuvo antes de tiempo (falla del campo); se vuelve a jugar desde cero.
+enum Phase { PRE_MATCH, AUTO, TRANSITION, TELEOP, ENDED, STOPPED }
 
 const AUTO_SECONDS := 30.0
 const TRANSITION_SECONDS := 8.0
@@ -21,8 +22,20 @@ func start() -> void:
 		_enter(Phase.AUTO)
 
 
+## Detiene el match en curso. Devuelve false si no había match corriendo.
+func stop() -> bool:
+	if phase in [Phase.AUTO, Phase.TRANSITION, Phase.TELEOP]:
+		_enter(Phase.STOPPED)
+		return true
+	return false
+
+
+func is_running() -> bool:
+	return phase in [Phase.AUTO, Phase.TRANSITION, Phase.TELEOP]
+
+
 func tick(delta: float) -> void:
-	if phase == Phase.PRE_MATCH or phase == Phase.ENDED:
+	if not is_running():
 		return
 	time_left -= delta
 	while time_left <= 0.0 and phase != Phase.ENDED:

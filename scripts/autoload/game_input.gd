@@ -17,7 +17,7 @@ const BINDINGS := {
 	"intake": [["key", KEY_SPACE], ["button", JOY_BUTTON_A]],
 	"release": [["key", KEY_F], ["button", JOY_BUTTON_B]],
 	"start_match": [["key", KEY_ENTER], ["button", JOY_BUTTON_START]],
-	"restart": [["key", KEY_BACKSPACE], ["button", JOY_BUTTON_START]],
+	"stop_match": [["key", KEY_BACKSPACE], ["button", JOY_BUTTON_Y]],
 	"toggle_camera": [["key", KEY_C], ["button", JOY_BUTTON_BACK]],
 	"toggle_language": [["key", KEY_L]],
 	"toggle_paint": [["key", KEY_V]],

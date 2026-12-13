@@ -30,13 +30,13 @@ const MESSAGES := {
 	"LIFT": ["Elevador: %.2f m", "Lift: %.2f m"],
 	"CONTROLS_KB": [
 		"WASD mover · flechas izq./der. girar · Espacio recoger · F soltar o colgar espécimen · flechas arriba/abajo elevador"
-		+ " · C cámara · V pintura · L idioma · clic: mirar",
+		+ " · Retroceso detener · C cámara · V pintura · L idioma · clic: mirar",
 		"WASD move · left/right arrows turn · Space intake · F release or hang specimen · up/down arrows lift"
-		+ " · C camera · V paint · L language · click: look",
+		+ " · Backspace stop · C camera · V paint · L language · click: look",
 	],
 	"CONTROLS_PAD": [
-		"Control: stick izq. mover · stick der. girar · A recoger · B soltar · RB/LB elevador · Back cámara",
-		"Gamepad: left stick move · right stick turn · A intake · B release · RB/LB lift · Back camera",
+		"Control: stick izq. mover · stick der. girar · A recoger · B soltar · RB/LB elevador · Back cámara · Y detener",
+		"Gamepad: left stick move · right stick turn · A intake · B release · RB/LB lift · Back camera · Y stop",
 	],
 	"FINAL_SCORE": ["Puntuación final", "Final score"],
 	"RESTART": ["Enter / Start: ver resultados del evento", "Enter / Start: see the event results"],
@@ -146,6 +146,11 @@ const MESSAGES := {
 	"BTN_PROGRAM_EVENT": ["Programar el autónomo >", "Program the autonomous >"],
 	"BTN_NEXT_SEASON": ["Empezar la siguiente temporada >", "Start the next season >"],
 	"BTN_COMING_SOON": ["Próximamente", "Coming soon"],
+	"PHASE_STOPPED": ["DETENIDO", "STOPPED"],
+	"MATCH_STOPPED": [
+		"Match detenido (no cuenta) · Enter: volver a jugarlo",
+		"Match stopped (does not count) · Enter: replay it",
+	],
 }
 
 
