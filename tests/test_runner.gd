@@ -749,3 +749,58 @@ func test_sample_touching_observation_wall_becomes_clip() -> bool:
 	match_node.queue_free()
 	await _frames(2)
 	return true
+
+
+## Una muestra roja con el centro dentro del cuadrado de la zona de observación se vuelve clip
+## a los 2 s (no antes); fuera del cuadrado, no. También durante el autónomo.
+func test_clip_after_two_seconds_in_zone() -> bool:
+	check_eq(FieldSpec.SPECIMEN_CLIP_SECONDS, 2.0, "el human player tarda 2 s")
+	var match_node := await _load_match()
+	match_node._audio.muted = true
+	var center := FieldSpec.observation_zone_center(RED)
+	var reds: Array[GameSample] = []
+	for each: GameSample in match_node.samples:
+		if each.color == FieldSpec.SampleColor.RED and not each.is_specimen and not each.held:
+			reds.append(each)
+	var y := FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.002
+	# Cerca de la esquina del cuadrado (dentro) y justo fuera de su borde hacia el campo.
+	var inside := reds[0]
+	inside.global_position = Vector3(center.x - FieldSpec.OBSERVATION_ZONE.x * 0.5 + 0.06, y, center.z - 0.1)
+	var outside := reds[1]
+	outside.global_position = Vector3(center.x, y, center.z - FieldSpec.OBSERVATION_ZONE.y * 0.5 - 0.08)
+	match_node.clock.start()
+	check(match_node.clock.phase == MatchClock.Phase.AUTO, "en el autónomo")
+	await _frames(int(60 * 1.6))
+	check(not inside.is_specimen, "a los 1.6 s todavía no es clip")
+	await _frames(int(60 * 0.6))
+	check(inside.is_specimen and inside.on_wall, "a los 2 s ya es clip y está en la pared")
+	check(not outside.is_specimen, "fuera del cuadrado no se vuelve clip")
+	match_node.queue_free()
+	await _frames(2)
+	return true
+
+
+## En el campo de práctica del autónomo también hay human player: un programa que lleva el
+## espécimen precargado a la zona de observación y lo suelta lo ve volver a la pared.
+func test_practice_field_makes_clips() -> bool:
+	var workshop: Control = (load(PROGRAMMING_SCENE) as PackedScene).instantiate()
+	root.add_child(workshop)
+	await _frames(3)
+	var robot: Robot = workshop._robot
+	var zone_center := FieldSpec.observation_zone_center(RED)
+	var start := robot.global_position
+	# Desplazarse a la derecha hasta la zona, avanzar 0, soltar y alejarse.
+	workshop.program = [
+		{"op": "strafe_right", "value": (zone_center.x - start.x) * 100.0},
+		{"op": "backward", "value": 10.0},
+		{"op": "release", "value": 0.0},
+		{"op": "forward", "value": 30.0},
+	]
+	workshop._run_test()
+	robot = workshop._robot
+	var held := robot.held_sample
+	await _frames(60 * 9)
+	check(held != null and held.on_wall, "el espécimen soltado en la zona vuelve a la pared en el campo de práctica")
+	workshop.queue_free()
+	await _frames(2)
+	return true

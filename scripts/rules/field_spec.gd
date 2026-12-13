@@ -36,7 +36,7 @@ const CHAMBER_WIDTH := 26.5 * INCH
 ## Diámetro del tubo de las barras del chamber (APROX: tubo de 1 in).
 const CHAMBER_PIPE := 1.05 * INCH
 ## APROX: lo que tarda el human player en poner el clip a una muestra (el manual no lo fija).
-const SPECIMEN_CLIP_SECONDS := 3.0
+const SPECIMEN_CLIP_SECONDS := 2.0
 ## Lugares en la pared del fondo de la zona de observación donde el human player cuelga
 ## los especímenes (APROX: el manual no fija posiciones). El clip queda sobre el borde del muro.
 const WALL_SPECIMEN_SLOTS := 5
@@ -81,6 +81,15 @@ static func observation_zone_center(alliance: Alliance) -> Vector3:
 ## Barra de especímenes (chamber) de cada alianza: el lado del sumergible que da a su muro.
 static func chamber_z(alliance: Alliance) -> float:
 	return SUBMERSIBLE_ZONE.y * 0.5 if alliance == Alliance.RED else -SUBMERSIBLE_ZONE.y * 0.5
+
+
+## Si el centro de una muestra en `pos` está dentro del cuadrado de la zona de observación de
+## `alliance` (en el suelo, no en el aire).
+static func in_observation_zone(pos: Vector3, alliance: Alliance) -> bool:
+	var local := mirror(pos, alliance)
+	var center := observation_zone_center(Alliance.RED)
+	return absf(local.x - center.x) <= OBSERVATION_ZONE.x * 0.5 \
+		and absf(local.z - center.z) <= OBSERVATION_ZONE.y * 0.5 and pos.y < 0.15
 
 
 ## Si una muestra en `pos` toca el muro del fondo de la zona de observación de `alliance`,

@@ -77,6 +77,8 @@ var _score := AllianceScore.new()
 ## Ya pasaron los 30 s de la prueba (se evaluó el estacionamiento).
 var _auto_over := false
 var _test_time := 0.0
+## El human player también trabaja en el campo de práctica: así se prueban los clips del autónomo.
+var _human_player := HumanPlayer.new()
 
 
 func _ready() -> void:
@@ -111,6 +113,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_test_time += delta
 	_runner.update(delta)
+	_human_player.update(delta)
 	for zone: ScoringZone in _zones["baskets"]:
 		for sample: GameSample in zone.settled_samples(0.5):
 			if zone.alliance == FieldSpec.Alliance.RED and sample.can_score_for(FieldSpec.Alliance.RED):
@@ -267,13 +270,17 @@ func _reset_preview() -> void:
 	environment.environment.ambient_light_color = Color(0.6, 0.55, 0.85)
 	_preview_world.add_child(environment)
 	_zones = FieldBuilder.new().build(_preview_world)
-	FieldBuilder.spawn_samples(_preview_world)
+	var preview_samples := FieldBuilder.spawn_samples(_preview_world)
 	_robot = Robot.new()
 	_robot.stats = GameState.robot_stats()
 	_robot.team_number = GameState.team_number
 	_robot.position = Vector3(0.6, 0, FieldSpec.HALF - FieldSpec.ROBOT_START_CUBE * 0.5 - 0.02)
 	_preview_world.add_child(_robot)
-	FieldBuilder.preload_specimen(_preview_world, _robot)
+	preview_samples.append(FieldBuilder.preload_specimen(_preview_world, _robot))
+	_human_player = HumanPlayer.new()
+	_human_player.samples = preview_samples
+	_human_player.robots.append(_robot)
+	_human_player.alliances.assign([FieldSpec.Alliance.RED])
 	_robot.specimen_hung.connect(func(level: String) -> void: _score.add(level, true))
 	var camera := Camera3D.new()
 	camera.position = Vector3(3.2, 4.0, 3.2)
