@@ -14,7 +14,18 @@ var team_name: String:
 	get:
 		return season.team_name
 ## Avance de la temporada (torneos, resultados, programa). Se guarda en user://.
-var season := SeasonProgress.load_or_new()
+var season := SeasonProgress.load_or_new():
+	set(value):
+		season = value
+		TeamProfile.difficulty = season.difficulty
+## Dificultad de los equipos de la IA (ver TeamProfile.DIFFICULTY); se guarda con la temporada.
+var difficulty: int:
+	get:
+		return season.difficulty
+	set(value):
+		season.difficulty = clampi(value, 0, TeamProfile.DIFFICULTY.size() - 1)
+		TeamProfile.difficulty = season.difficulty
+		save()
 ## Programa del autónomo (lista de bloques de AutoProgram).
 var program: Array:
 	get:
@@ -31,6 +42,10 @@ var last_match: Dictionary = {}
 var current_match: Dictionary = {}
 ## false en las pruebas: no tocar el archivo guardado del jugador.
 var persist := true
+
+
+func _ready() -> void:
+	TeamProfile.difficulty = season.difficulty
 
 
 ## Robot del equipo: el que se armó y confirmó en el taller de ingeniería.
@@ -143,6 +158,7 @@ func reset_season() -> void:
 	season.team_number = old.team_number
 	season.team_name = old.team_name
 	season.team_registered = old.team_registered
+	season.difficulty = old.difficulty
 	last_result = {}
 	last_match = {}
 	save()

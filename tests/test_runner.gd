@@ -23,12 +23,14 @@ func _initialize() -> void:
 		"test_season_qualifies_on_rank", "test_season_award_and_elimination", "test_season_save_load",
 		"test_double_elimination", "test_alliance_selection", "test_team_tiers",
 		"test_garage_money_and_inventory", "test_parts_rules", "test_prize_money", "test_competitive_build_matches_robot",
-		"test_unlocks_and_numbers",
+		"test_unlocks_and_numbers", "test_auto_routines_differ", "test_difficulty_changes_ai",
 	]
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)
+	var strategy: Object = load("res://tests/strategy_tests.gd").new(self)
+	var suites: Array[Object] = [self, extra, engineering, strategy]
 	for test_name: String in pure_tests:
-		var target: Object = self if has_method(test_name) else (extra if extra.has_method(test_name) else engineering)
+		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
 		if target.call(test_name) != true:
 			_fail("%s no terminó (¿error en tiempo de ejecución?)" % test_name)
 	var physics_tests: Array[String] = [
@@ -46,10 +48,10 @@ func _initialize() -> void:
 		"test_player_on_blue_alliance", "test_rebind_controls", "test_event_screen_phases",
 		"test_base_robot_limits", "test_claw_on_back",
 		"test_arm_moves_sides", "test_engineering_screen", "test_old_save_opens_workshop",
-		"test_mechanisms_hit_structure",
+		"test_mechanisms_hit_structure", "test_partner_agrees_on_auto", "test_crowd_after_match",
 	]
 	for test_name: String in physics_tests:
-		var target: Object = self if has_method(test_name) else (extra if extra.has_method(test_name) else engineering)
+		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
 		var before := passed + failed
 		var result: Variant = await target.call(test_name)
 		print("  %s: %d comprobaciones" % [test_name, passed + failed - before])
@@ -296,6 +298,9 @@ func test_match_runs_player_program() -> bool:
 	var state := root.get_node("GameState")
 	state.set("program", AutoProgram.EXAMPLE.duplicate(true))
 	var match_node := await _load_match()
+	# Si se cruza con su compañero, el acuerdo puede dejar correr el del compañero; eligiendo el
+	# suyo (tecla 1 en la junta de estrategia) corre el programa del jugador.
+	match_node.choose_auto("mine")
 	check(match_node._program != null, "el autónomo del match corre el programa del jugador")
 	state.set("program", [])
 	match_node.queue_free()

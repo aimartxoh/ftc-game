@@ -10,6 +10,7 @@ const GOLD := Color(1.0, 0.82, 0.5)
 var waiting_action := ""
 var waiting_kind := ""
 var _rows: VBoxContainer
+var _difficulty_row: HBoxContainer
 var _status: Label
 
 
@@ -27,6 +28,11 @@ func _ready() -> void:
 	var title := GameTheme.title(tr("SETTINGS_TITLE"), 56)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	column.add_child(title)
+	_difficulty_row = HBoxContainer.new()
+	_difficulty_row.add_theme_constant_override("separation", 12)
+	_difficulty_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	column.add_child(_difficulty_row)
+	_build_difficulty()
 	column.add_child(_label(tr("SETTINGS_HELP"), 17, Color(1, 1, 1, 0.8)))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -52,6 +58,25 @@ func _ready() -> void:
 		_status.text = tr("SETTINGS_RESET")
 		_refresh()))
 	_refresh()
+
+
+## Dificultad de la IA (ver TeamProfile.DIFFICULTY): la elegida va en amarillo.
+func _build_difficulty() -> void:
+	for child: Node in _difficulty_row.get_children():
+		child.queue_free()
+	var caption := _label(tr("SETTINGS_DIFFICULTY"), 20, GOLD)
+	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_difficulty_row.add_child(caption)
+	for level in TeamProfile.DIFFICULTY.size():
+		var button := _button(tr(String(TeamProfile.DIFFICULTY[level]["key"])), func() -> void:
+			GameState.difficulty = level
+			_status.text = tr("SETTINGS_DIFFICULTY_SAVED") % tr(String(TeamProfile.DIFFICULTY[level]["key"]))
+			_build_difficulty())
+		button.custom_minimum_size = Vector2(150, 40)
+		if level == GameState.difficulty:
+			button.theme_type_variation = "PrimaryButton"
+		_difficulty_row.add_child(button)
 
 
 func _input(event: InputEvent) -> void:

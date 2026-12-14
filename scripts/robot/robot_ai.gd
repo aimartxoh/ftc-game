@@ -6,7 +6,7 @@ extends RefCounted
 ## Cada equipo tiene un perfil (TeamProfile.ai_params): velocidad, pausas entre ciclos, fallos
 ## al recoger, cuántas muestras mete en el autónomo, plan del final y qué tanto defiende.
 
-enum State { SEEK, APPROACH, TO_BASKET, LIFT, OVER_BASKET, DROP, LOWER, PARK, AUTO_DONE, DEFEND }
+enum State { SEEK, APPROACH, TO_BASKET, LIFT, OVER_BASKET, DROP, LOWER, PARK, AUTO_DONE, DEFEND, BACKOFF }
 
 const GRAB_DISTANCE := 0.05
 const STUCK_SECONDS := 2.5
@@ -21,6 +21,8 @@ const BASKET_CLEARANCE := 0.2
 const SUBMERSIBLE_STANDOFF := 0.25
 ## Si un estado dura más que esto, algo se trabó: suelta todo y vuelve a empezar.
 const WATCHDOG_SECONDS := 15.0
+## Cuánto retrocede (s) cuando se atora contra otro robot o la pared, antes de reintentar.
+const BACKOFF_SECONDS := 0.9
 
 ## Muestras que ya persigue algún robot, para que no vayan dos a la misma.
 static var claimed: Dictionary[GameSample, RobotAI] = {}
@@ -32,15 +34,22 @@ var samples: Array[GameSample]
 var basket: ScoringZone
 var park_point: Vector3
 var state := State.SEEK
-## En el autónomo solo va por muestras con x menor que esto: deja libre el carril del
-## programa del jugador (los equipos de una alianza se reparten el campo en el autónomo).
-var auto_lane_max_x := INF
+## Rutina de autónomo de su equipo (ver AutoStrategy): zona del campo donde busca muestras
+## (en la vista de su alianza; vacía = todo el campo), espera inicial, cuántas muestras mete,
+## si se estaciona al terminar y si guarda la muestra hasta el manual para no estorbar.
+var auto_zone := Rect2()
+var auto_delay := 0.0
+var auto_cycles := -1
+var auto_park := false
+var auto_hold := false
 ## Perfil del equipo (ver TeamProfile.ai_params). Vacío = robot fuerte por defecto.
 var profile := {}
 var endgame: AiEndgame
 
 ## Robots rivales del match (para defender); lo llena el match.
 var opponents: Array[Robot] = []
+## Robots de su propia alianza (para no atorarse con ellos); lo llena el match.
+var partners: Array[Robot] = []
 
 var _scored_in_auto := 0
 var _retry := 0.0
@@ -52,6 +61,10 @@ var _stuck_timer := 0.0
 var _blacklist: Dictionary[GameSample, float] = {}
 var _rng := RandomNumberGenerator.new()
 var _in_auto := false
+var _auto_elapsed := 0.0
+var _backoff_dir := Vector3.ZERO
+var _after_backoff := State.SEEK
+var _stuck_anchor := Vector3.ZERO
 
 
 func _init(ai_robot: Robot, all_samples: Array[GameSample], own_basket: ScoringZone, own_park: Vector3) -> void:
@@ -72,11 +85,24 @@ func configure(team_profile: Dictionary, slot_z: float, seed_value: int) -> void
 	robot.stats.lift_speed *= float(profile.get("speed", 1.0))
 	var succeeds := _rng.randf() < float(profile.get("endgame_success", 1.0))
 	endgame = AiEndgame.new(self, String(profile.get("endgame", "park")), succeeds, slot_z)
+	if profile.has("auto"):
+		apply_routine(profile["auto"])
+
+
+## Rutina de autónomo de este partido (ver AutoStrategy).
+func apply_routine(routine: Dictionary) -> void:
+	var zone := String(routine.get("zone", ""))
+	auto_zone = AutoStrategy.zone_rect(zone)
+	auto_cycles = int(routine.get("cycles", 0)) if not zone.is_empty() else 0
+	auto_delay = float(routine.get("delay", 0.0))
+	auto_park = bool(routine.get("park", false))
+	auto_hold = bool(routine.get("hold", false))
 
 
 func update(delta: float, clock: MatchClock) -> void:
 	_timer += delta
 	_in_auto = clock.phase == MatchClock.Phase.AUTO
+	_auto_elapsed = MatchClock.AUTO_SECONDS - clock.time_left if _in_auto else 99.0
 	for sample: GameSample in _blacklist.keys():
 		_blacklist[sample] -= delta
 		if _blacklist[sample] <= 0.0:
@@ -101,10 +127,19 @@ func update(delta: float, clock: MatchClock) -> void:
 	match state:
 		State.SEEK:
 			stop()
+			if robot.held_sample:
+				# Ya trae algo (le quedó de un intento anterior): a la canasta o lo suelta.
+				if robot.held_sample.can_score_for(robot.alliance):
+					_set_state(State.TO_BASKET)
+				else:
+					robot.release()
+				return
 			# Equipos más lentos se toman su tiempo entre ciclos.
 			if _timer < float(profile.get("pause", 0.0)):
 				return
-			if _in_auto and _scored_in_auto >= int(profile.get("auto_cycles", 99)):
+			if _in_auto and _auto_elapsed < auto_delay:
+				return
+			if _in_auto and _scored_in_auto >= _auto_cycle_limit():
 				_set_state(State.AUTO_DONE)
 				return
 			if not _in_auto and _rng.randf() < float(profile.get("aggression", 0.0)):
@@ -119,23 +154,27 @@ func update(delta: float, clock: MatchClock) -> void:
 		State.APPROACH:
 			_approach()
 		State.TO_BASKET:
-			# Con carril limitado, el compañero guarda la muestra hasta el periodo manual.
-			if _in_auto and auto_lane_max_x < INF:
+			# Acordado con el compañero: guarda la muestra hasta el periodo manual.
+			if _in_auto and auto_hold:
 				stop()
 				_timer = 0.0  # esperar aquí es a propósito, no una traba
 				return
 			var ready_point := _basket_stand_point(BASKET_CLEARANCE)
 			var user: RobotAI = basket_users.get(basket)
-			if user != null and user != self:
+			var waiting := user != null and user != self
+			if waiting:
 				ready_point = _basket_wait_point()
-				_timer = 0.0  # esperar turno no es una traba
 			else:
 				basket_users[basket] = self
-			var waypoint := _around_submersible(ready_point)
-			if waypoint != ready_point:
-				drive_to(waypoint, ready_point, 0.02)
-			elif drive_to(ready_point, basket.global_position, 0.03) and basket_users.get(basket) == self:
+			var arrived := drive_routed(ready_point, basket.global_position, 0.03)
+			if waiting and arrived:
+				_timer = 0.0  # esperar turno en su lugar no es una traba
+			if arrived and not waiting:
 				_set_state(State.LIFT)
+			elif _is_stuck():
+				# Atorado contra el compañero o la pared: le deja la canasta y se hace a un lado.
+				_release_basket()
+				_back_off(State.TO_BASKET)
 		State.LIFT:
 			stop()
 			robot.lift_input = 1.0
@@ -166,10 +205,21 @@ func update(delta: float, clock: MatchClock) -> void:
 		State.PARK:
 			endgame.update()
 		State.AUTO_DONE:
-			# Ya hizo lo que su autónomo sabe hacer: se queda quieto hasta el periodo manual.
-			stop()
+			# Ya hizo lo que su autónomo sabe hacer: se estaciona (si su rutina lo hace) y espera
+			# al periodo manual.
+			if auto_park and _in_auto:
+				drive_routed(park_point, park_point + Vector3(0, 0, -signf(park_point.z)), 0.05)
+			else:
+				stop()
 			if not _in_auto:
 				_set_state(State.SEEK)
+		State.BACKOFF:
+			robot.lift_input = -1.0
+			robot.turn_input = 0.6
+			robot.drive_input = _to_driver_frame(_backoff_dir * 0.6)
+			if _timer > BACKOFF_SECONDS:
+				stop()
+				_set_state(_after_backoff)
 		State.DEFEND:
 			# Defensa: se mete en el camino del rival más cercano (de aquí salen choques y faltas).
 			if _defend_target == null or _timer > 3.5:
@@ -201,7 +251,7 @@ func _approach() -> void:
 	elif _timer > 7.0 or _is_stuck():
 		_blacklist[_target] = BLACKLIST_SECONDS
 		_release_claim()
-		_set_state(State.SEEK)
+		_back_off(State.SEEK)
 
 
 static func _side(value: float, fallback: float) -> float:
@@ -240,13 +290,18 @@ func _pick_sample() -> GameSample:
 			continue
 		if claimed.has(sample) or _blacklist.has(sample) or not _reachable(sample.global_position):
 			continue
-		if _in_auto and FieldSpec.mirror(sample.global_position, robot.alliance).x > auto_lane_max_x:
+		if _in_auto and auto_zone.has_area() and not _in_zone(sample.global_position):
 			continue
 		var cost := robot.global_position.distance_to(sample.global_position) + _rng.randf() * 0.3
 		if cost < best_cost:
 			best_cost = cost
 			best = sample
 	return best
+
+
+func _in_zone(pos: Vector3) -> bool:
+	var own := FieldSpec.mirror(pos, robot.alliance)
+	return auto_zone.has_point(Vector2(own.x, own.z))
 
 
 ## Una muestra del sumergible se alcanza si el brazo estirado llega desde afuera de la barrera.
@@ -258,20 +313,6 @@ func _reachable(pos: Vector3) -> bool:
 		return absf(pos.x) < FieldSpec.HALF - 0.15 and absf(pos.z) < FieldSpec.HALF - 0.15
 	var edge_distance := minf(half_l - absf(pos.x), half_w - absf(pos.z))
 	return edge_distance + SUBMERSIBLE_STANDOFF < robot.stats.intake_reach + robot.stats.extension_max
-
-
-## Si el camino recto cruza el sumergible de un lado al otro, primero va a un punto al costado.
-## El punto queda 12 cm fuera del carril del sumergible: si quedara justo en el borde, el robot
-## llegaba (dentro de la tolerancia) sin salir del carril y se quedaba quieto para siempre.
-func _around_submersible(point: Vector3) -> Vector3:
-	var half_l := FieldSpec.SUBMERSIBLE_ZONE.x * 0.5 + SUBMERSIBLE_CLEARANCE
-	var half_w := FieldSpec.SUBMERSIBLE_ZONE.y * 0.5
-	var pos := robot.global_position
-	var opposite_sides := signf(pos.z) != signf(point.z) and absf(pos.z) > half_w and absf(point.z) > half_w
-	if opposite_sides and absf(pos.x) < half_l:
-		var side := signf(point.x) if absf(point.x) > 0.01 else 1.0
-		return Vector3(side * (half_l + 0.12), 0.0, pos.z)
-	return point
 
 
 ## Dónde pararse para que la garra quede sobre la canasta, más `back` metros hacia el campo.
@@ -305,11 +346,46 @@ func forward() -> Vector3:
 	return forward.normalized()
 
 
+## Atorado = quiere moverse pero en los últimos segundos no avanzó ni 6 cm (empujando algo,
+## temblando contra una pared o girando en su lugar).
 func _is_stuck() -> bool:
-	var moving := Vector2(robot.linear_velocity.x, robot.linear_velocity.z).length() > 0.05
 	var wants_to := robot.drive_input.length() > 0.2
-	_stuck_timer = 0.0 if moving or not wants_to else _stuck_timer + robot.get_physics_process_delta_time()
+	if not wants_to or robot.global_position.distance_to(_stuck_anchor) > 0.06:
+		_stuck_anchor = robot.global_position
+		_stuck_timer = 0.0
+	else:
+		_stuck_timer += robot.get_physics_process_delta_time()
 	return _stuck_timer > STUCK_SECONDS
+
+
+## Se aleja del robot más cercano (o hacia atrás) un momento y luego sigue en `next_state`.
+func _back_off(next_state: State) -> void:
+	var away := -forward()
+	var nearest := 0.8
+	for other: Robot in _all_robots():
+		var d := other.global_position.distance_to(robot.global_position)
+		if other != robot and d < nearest:
+			nearest = d
+			away = robot.global_position - other.global_position
+	away.y = 0.0
+	# Un poco hacia el centro del campo, para despegarse también de las paredes.
+	away = away.normalized() + (-robot.global_position * Vector3(1, 0, 1)).normalized() * 0.5
+	_backoff_dir = away.normalized()
+	_after_backoff = next_state
+	_set_state(State.BACKOFF)
+
+
+func _all_robots() -> Array[Robot]:
+	var list: Array[Robot] = opponents.duplicate()
+	for other: RobotAI in basket_users.values():
+		if other and is_instance_valid(other.robot) and not list.has(other.robot):
+			list.append(other.robot)
+	return list + partners
+
+
+## Muestras que mete en el autónomo: lo de su rutina (o lo de su perfil si no tiene rutina).
+func _auto_cycle_limit() -> int:
+	return auto_cycles if auto_cycles >= 0 else int(profile.get("auto_cycles", 99))
 
 
 func stop() -> void:
@@ -369,6 +445,13 @@ static func route(from: Vector3, to: Vector3) -> Vector3:
 	var b := Vector2(to.x, to.z)
 	if not _segment_hits_box(a, b, half):
 		return to
+	if absf(a.x) < half.x and absf(a.y) < half.y:
+		# Ya está pegado al sumergible: primero se despega por el lado más cercano (si no, desde
+		# adentro de la zona de margen ningún rodeo sirve y se quedaba empujando la estructura).
+		var gap := half - a.abs()
+		if gap.x < gap.y:
+			return Vector3(signf(a.x) * (half.x + 0.1), 0, a.y)
+		return Vector3(a.x, 0, signf(a.y) * (half.y + 0.1))
 	var best := to
 	var best_length := INF
 	var corner_half := half + Vector2.ONE * 0.08

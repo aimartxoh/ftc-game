@@ -11,11 +11,14 @@ enum Tier { WEAK, MID, GOOD, ELITE }
 
 const TIER_KEYS := ["TIER_WEAK", "TIER_MID", "TIER_GOOD", "TIER_ELITE"]
 ## Puntos de partido que aporta un equipo sin contar el final (autónomo + manual), [media, desv.].
+## Ajustado el 2026-12-14 a lo que la IA anota de verdad en el campo (tests/tools/ai_bench.gd,
+## alianzas de 2: débil ~45, media ~70, buena ~125, élite ~190 con el final), para que la tabla
+## y los partidos que juega el jugador cuenten la misma historia.
 const CONTRIBUTION := {
-	Tier.WEAK: [16.0, 8.0], Tier.MID: [38.0, 11.0], Tier.GOOD: [70.0, 14.0], Tier.ELITE: [118.0, 18.0],
+	Tier.WEAK: [20.0, 8.0], Tier.MID: [32.0, 10.0], Tier.GOOD: [55.0, 13.0], Tier.ELITE: [80.0, 16.0],
 }
 ## De lo anterior, cuánto es del autónomo, [media, desv.].
-const AUTO := {Tier.WEAK: [2.0, 3.0], Tier.MID: [9.0, 5.0], Tier.GOOD: [22.0, 7.0], Tier.ELITE: [42.0, 9.0]}
+const AUTO := {Tier.WEAK: [3.0, 3.0], Tier.MID: [7.0, 4.0], Tier.GOOD: [12.0, 5.0], Tier.ELITE: [16.0, 6.0]}
 ## Plan del final por nivel: [plan, probabilidad de elegirlo].
 const ENDGAME_PLANS := {
 	Tier.WEAK: [["none", 0.25], ["park", 0.55], ["ascent_1", 0.2]],
@@ -31,11 +34,19 @@ const FOULS_PER_MATCH := {Tier.WEAK: 0.9, Tier.MID: 0.6, Tier.GOOD: 0.4, Tier.EL
 ## Cómo maneja la IA en el campo real según su nivel (ver RobotAI.configure).
 const AI := {
 	Tier.WEAK: {"speed": 0.55, "pause": 3.0, "grab_miss": 0.35, "auto_cycles": 0},
-	Tier.MID: {"speed": 0.7, "pause": 1.6, "grab_miss": 0.2, "auto_cycles": 1},
-	Tier.GOOD: {"speed": 0.85, "pause": 0.7, "grab_miss": 0.1, "auto_cycles": 2},
-	Tier.ELITE: {"speed": 1.0, "pause": 0.2, "grab_miss": 0.03, "auto_cycles": 4},
+	Tier.MID: {"speed": 0.62, "pause": 2.4, "grab_miss": 0.28, "auto_cycles": 1},
+	Tier.GOOD: {"speed": 0.9, "pause": 0.5, "grab_miss": 0.08, "auto_cycles": 2},
+	Tier.ELITE: {"speed": 1.12, "pause": 0.1, "grab_miss": 0.02, "auto_cycles": 4},
 }
 
+## Dificultad elegida por el jugador: cambia qué tan rápido juega la IA en el campo, cuánto
+## anotan los equipos en los partidos simulados y qué tan fuertes salen los equipos de cada evento.
+## shift = probabilidad de que un equipo salga un nivel arriba (+) o abajo (-) de lo que le tocaba.
+const DIFFICULTY := [
+	{"key": "DIFF_EASY", "speed": 0.85, "pause": 1.6, "miss": 1.5, "points": 0.8, "shift": -0.35},
+	{"key": "DIFF_NORMAL", "speed": 1.0, "pause": 1.0, "miss": 1.0, "points": 1.0, "shift": 0.0},
+	{"key": "DIFF_HARD", "speed": 1.12, "pause": 0.55, "miss": 0.6, "points": 1.15, "shift": 0.35},
+]
 const NAME_START := [
 	"Robo", "Mecha", "Tecno", "Volt", "Ciber", "Titan", "Quantum", "Circuit", "Gear", "Nova",
 	"Hydra", "Axon", "Pixel", "Turbo", "Byte", "Astro", "Kodiak", "Fénix", "Jaguar", "Halcón",
@@ -49,6 +60,9 @@ const NAME_END := [
 ## 2025-26, ftcscout.org); del 60000 al 99999 no hay equipos reales y no los habrá en años.
 const NUMBER_MIN := 60000
 const NUMBER_MAX := 99999
+
+## Dificultad actual (la pone GameState desde la temporada guardada).
+static var difficulty := 1
 
 var number := ""
 var name := ""
@@ -89,6 +103,9 @@ static func generate(rng: RandomNumberGenerator, team_number: String, weights: A
 		if roll <= 0.0:
 			team.tier = i as Tier
 			break
+	var shift := float(DIFFICULTY[difficulty]["shift"])
+	if rng.randf() < absf(shift):
+		team.tier = clampi(team.tier + int(signf(shift)), Tier.WEAK, Tier.ELITE) as Tier
 	var c: Array = CONTRIBUTION[team.tier]
 	team.contribution = maxf(4.0, rng.randfn(c[0], c[1] * 0.5))
 	var a: Array = AUTO[team.tier]
@@ -113,7 +130,7 @@ static func _pick_plan(rng: RandomNumberGenerator, plans: Array) -> String:
 ## Lo que hace este equipo en un partido simulado: {"points", "auto", "ascent", "fouls"}.
 func simulate(rng: RandomNumberGenerator) -> Dictionary:
 	var spread: float = CONTRIBUTION[tier][1]
-	var points := maxf(0.0, rng.randfn(contribution, spread))
+	var points := maxf(0.0, rng.randfn(contribution, spread)) * float(DIFFICULTY[difficulty]["points"])
 	var auto_points := clampf(rng.randfn(auto_mean, AUTO[tier][1]), 0.0, points)
 	var ascent := 0
 	if rng.randf() < endgame_success:
@@ -155,9 +172,15 @@ func record_match(alliance_points: int, alliance_auto: int, alliance_ascent: int
 ## Lo que necesita RobotAI para manejar como este equipo en el campo.
 func ai_params() -> Dictionary:
 	var params: Dictionary = AI[tier].duplicate()
+	var level: Dictionary = DIFFICULTY[difficulty]
+	params["speed"] = float(params["speed"]) * float(level["speed"])
+	params["pause"] = float(params["pause"]) * float(level["pause"])
+	params["grab_miss"] = minf(float(params["grab_miss"]) * float(level["miss"]), 0.6)
 	params["endgame"] = endgame
 	params["endgame_success"] = endgame_success
 	params["aggression"] = aggression
+	params["tier"] = tier
+	params["auto"] = AutoStrategy.routine_for(number, tier)
 	return params
 
 

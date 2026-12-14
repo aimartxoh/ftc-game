@@ -25,6 +25,7 @@ Referencias consultadas (no se incluyen en el juego): Competition Manuals de FIR
 | `assets/audio/*.ogg` (salvo `crowd_cheer.ogg`) | Cortados de una grabación de un timer de match de FIRST Tech Challenge DECODE que dio el usuario (sonidos oficiales de FIRST, publicados por el equipo Electric Quahogs) | © FIRST. Sin licencia para redistribuir: solo uso personal hasta tener permiso | Señales del match |
 | `assets/audio/match_stopped_foghorn.wav` | Sintetizado por código (`tools/make_match_sounds.py`) | Propio del proyecto | Match detenido |
 | `assets/audio/crowd_cheer.ogg` | Sintetizado por código (`tools/make_crowd_cheer.py`): voces por síntesis aditiva con formantes, aplausos, silbidos y reverberación; sin grabaciones | Propio del proyecto | Público festejando al anunciar al ganador |
+| `assets/audio/crowd_roar.ogg`, `crowd_chant.ogg`, `crowd_chatter.ogg` | Sintetizados por código (`tools/make_crowd_after.py`): voces con formantes, aplausos, silbidos, porra rítmica y plática; sin grabaciones | Propio del proyecto | Público al terminar cada partido |
 
 ## Fuentes
 

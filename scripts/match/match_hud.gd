@@ -2,10 +2,17 @@ class_name MatchHud
 extends CanvasLayer
 ## Marcador, reloj y ayudas del match. Todos los textos pasan por tr() (español/inglés).
 
+signal choice_made(choice: String)
+
 ## Texto del aviso durante el autónomo (cambia si corre el programa del jugador).
 var auto_note := "AUTO_NOTE"
 ## Anuncio del ganador a pantalla completa.
 var winner: WinnerScreen
+## Junta de estrategia (la arma el match): se ve antes de empezar. Ver Match._plan_autos.
+var strategy := {}:
+	set(value):
+		strategy = value
+		_strategy_dirty = true
 ## Qué partido es y con quién vas (se ve antes de empezar).
 var match_title := ""
 var _red_score: Label
@@ -14,6 +21,12 @@ var _phase: Label
 var _note: Label
 var _status: Label
 var _controls: Label
+var _flash: Label
+var _strategy_dirty := false
+var _strategy_panel: PanelContainer
+var _strategy_text: Label
+var _choice_row: HBoxContainer
+var _choice_buttons := {}
 
 
 func _ready() -> void:
@@ -64,6 +77,16 @@ func _ready() -> void:
 	_controls.add_theme_font_size_override("font_size", 13)
 	_controls.offset_bottom = -12
 
+	_build_strategy_panel(root)
+
+	_flash = _label(root, 44, GameTheme.GOLD)
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_flash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_flash.offset_left = -600
+	_flash.offset_right = 600
+	_flash.offset_top = 150
+	_flash.modulate.a = 0.0
+
 	# Anuncio del ganador a pantalla completa, encima de todo lo demás.
 	winner = WinnerScreen.new()
 	root.add_child(winner)
@@ -94,6 +117,87 @@ func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: 
 
 	if clock.phase != MatchClock.Phase.ENDED:
 		winner.visible = false
+	_strategy_panel.visible = clock.phase == MatchClock.Phase.PRE_MATCH and not strategy.is_empty()
+	if _strategy_dirty and _strategy_panel.visible:
+		_strategy_dirty = false
+		_fill_strategy()
+
+
+## Aviso grande que aparece y se desvanece (cambios de ventaja en el marcador).
+func flash(text: String, color: Color) -> void:
+	_flash.text = text
+	_flash.add_theme_color_override("font_color", color)
+	_flash.modulate.a = 1.0
+	_flash.scale = Vector2(1.15, 1.15)
+	_flash.pivot_offset = _flash.size * 0.5
+	var tween := create_tween()
+	tween.tween_property(_flash, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+	tween.tween_interval(1.6)
+	tween.tween_property(_flash, "modulate:a", 0.0, 0.5)
+
+
+func _build_strategy_panel(root: Control) -> void:
+	_strategy_panel = PanelContainer.new()
+	_strategy_panel.add_theme_stylebox_override("panel", GameTheme.panel_style(GameTheme.CYAN))
+	_strategy_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_strategy_panel.offset_left = -430
+	_strategy_panel.offset_right = 430
+	_strategy_panel.offset_top = -60
+	_strategy_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_strategy_panel.visible = false
+	root.add_child(_strategy_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	_strategy_panel.add_child(column)
+	column.add_child(GameTheme.header(tr("STRATEGY_TITLE")))
+	_strategy_text = Label.new()
+	_strategy_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_strategy_text.custom_minimum_size = Vector2(820, 0)
+	_strategy_text.add_theme_font_size_override("font_size", 18)
+	column.add_child(_strategy_text)
+	_choice_row = HBoxContainer.new()
+	_choice_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_choice_row.add_theme_constant_override("separation", 16)
+	column.add_child(_choice_row)
+	for choice: String in ["mine", "theirs"]:
+		var button := Button.new()
+		button.text = tr("STRATEGY_RUN_" + choice.to_upper())
+		button.custom_minimum_size = Vector2(330, 52)
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(func() -> void: choice_made.emit(choice))
+		_choice_row.add_child(button)
+		_choice_buttons[choice] = button
+
+
+func _fill_strategy() -> void:
+	var lines: Array[String] = []
+	var partner: Dictionary = strategy.get("partner", {})
+	if not partner.is_empty():
+		var routine: Dictionary = strategy.get("partner_routine", partner["routine"])
+		lines.append(tr("STRATEGY_PARTNER") % [partner["number"], partner["name"], AutoStrategy.describe(routine)])
+		if strategy.get("conflict", false):
+			lines.append(tr("STRATEGY_CONFLICT") % [partner["name"], int(strategy["player_points"]),
+				int(strategy["partner_points"]), tr("STRATEGY_RECOMMEND_" + String(strategy["recommend"]).to_upper())])
+			if String(strategy.get("change", "")) != "":
+				lines.append(tr("STRATEGY_CHANGE") % [partner["name"], tr(String(strategy["change"]))])
+			elif strategy.get("choice", "") == "theirs":
+				lines.append(tr("STRATEGY_YOU_PARK"))
+		elif strategy.has("plan"):
+			lines.append(tr("STRATEGY_NO_CONFLICT"))
+	for rival: Array in strategy.get("rivals", []):
+		var keeps: Dictionary = rival[0]
+		var other: Dictionary = rival[2]
+		if String(rival[1]).is_empty():
+			lines.append(tr("STRATEGY_RIVALS_OK") % [keeps["name"], other["name"]])
+		else:
+			lines.append(tr("STRATEGY_RIVALS_DEAL") % [keeps["name"], other["name"], tr(String(rival[1]))])
+	_strategy_text.text = "\n".join(lines)
+	_choice_row.visible = strategy.get("conflict", false)
+	for choice: String in _choice_buttons:
+		var button: Button = _choice_buttons[choice]
+		var chosen := String(strategy.get("choice", "")) == choice
+		button.theme_type_variation = "PrimaryButton" if chosen else ""
+		button.text = ("✔ " if chosen else "") + tr("STRATEGY_RUN_" + choice.to_upper())
 
 
 ## Cierre del partido: puntos del campo, ganador y marcador final con faltas.

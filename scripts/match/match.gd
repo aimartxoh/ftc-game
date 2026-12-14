@@ -8,9 +8,6 @@ const RED := FieldSpec.Alliance.RED
 const BLUE := FieldSpec.Alliance.BLUE
 ## Una muestra cuenta en la canasta cuando lleva este tiempo quieta dentro.
 const SETTLE_SECONDS := 0.5
-## Límite (en la vista de su alianza) del compañero del jugador en el autónomo: nuestro robot
-## sale en x = 0.6 y el compañero solo trabaja en x < -0.35.
-const PARTNER_AUTO_LANE_X := -0.35
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
 ## Segundos entre el zumbido final y el cierre del partido (el zumbido dura 3 s).
 const WINNER_DELAY := 3.2
@@ -40,6 +37,9 @@ var samples: Array[GameSample] = []
 var attract := false
 ## Datos del partido (GameState.match_setup) o {} en un match suelto.
 var setup := {}
+## Junta de estrategia antes del partido (ver AutoStrategy y _plan_autos): rutinas de cada IA y
+## el acuerdo del jugador con su compañero.
+var strategy := {}
 
 var _hud: MatchHud
 var _post: PainterlyPost
@@ -52,6 +52,9 @@ var _audio: MatchAudio
 var _last_totals := {RED: 0, BLUE: 0}
 var _controllers_called := false
 var _fouls_applied := false
+var _routines := {}
+## Alianza que va ganando en el marcador (-1 = empate o aún nadie).
+var _leader := -1
 
 
 func _ready() -> void:
@@ -85,16 +88,14 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.winner.winner_revealed.connect(_on_winner_revealed)
 	clock.phase_changed.connect(_on_phase_changed)
+	_plan_autos()
 	if attract:
 		_cameras.orbit = true
 		_cameras.set_view(MatchCameras.View.OVERVIEW)
 		clock.start()
 	else:
-		if GameState.ready_to_compete():
-			_program = AutoProgram.new(robot, GameState.program)
-			# El compañero de alianza trabaja en la otra mitad durante el autónomo.
-			ais[0].auto_lane_max_x = PARTNER_AUTO_LANE_X
-			_hud.auto_note = "AUTO_NOTE_PROGRAM"
+		_hud.strategy = strategy
+		_hud.choice_made.connect(choose_auto)
 
 
 func _exit_tree() -> void:
@@ -134,6 +135,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("toggle_paint"):
 		_post.toggle()
+	elif event is InputEventKey and event.pressed and clock.phase == MatchClock.Phase.PRE_MATCH \
+			and (event as InputEventKey).keycode in [KEY_1, KEY_2]:
+		choose_auto("mine" if (event as InputEventKey).keycode == KEY_1 else "theirs")
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.PRE_MATCH:
 		clock.start()
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.ENDED:
@@ -286,6 +290,22 @@ func _cheer_on_points() -> void:
 		if total > int(_last_totals[alliance]):
 			_venue.celebrate(alliance)
 		_last_totals[alliance] = total
+	_announce_lead()
+
+
+## Cuando una alianza pasa adelante en el marcador, el HUD lo anuncia (así se siente la remontada).
+func _announce_lead() -> void:
+	var diff := int(_last_totals[RED]) - int(_last_totals[BLUE])
+	var leader := -1 if diff == 0 else (RED if diff > 0 else BLUE)
+	if leader == _leader or leader == -1:
+		return
+	var had_leader := _leader != -1
+	_leader = leader
+	if attract or not had_leader or not clock.is_running():
+		return
+	var mine := leader == player_alliance
+	_hud.flash(tr("LEAD_OURS" if mine else "LEAD_THEIRS") % (tr("HUD_RED") if leader == RED else tr("HUD_BLUE")),
+		Color(1.0, 0.45, 0.4) if leader == RED else Color(0.5, 0.65, 1.0))
 
 
 func _on_specimen_hung(level: String, alliance: FieldSpec.Alliance) -> void:
@@ -402,7 +422,92 @@ func _spawn_robots() -> void:
 		for other: Robot in robots:
 			if other.alliance != each.alliance:
 				ai.opponents.append(other)
+			elif other != each:
+				ai.partners.append(other)
 		ais.append(ai)
+
+
+## Antes del partido cada equipo de la IA trae su rutina de autónomo; los de una misma alianza
+## se ponen de acuerdo si se cruzan. Con el jugador: si su programa pasa por la zona del
+## compañero, el compañero propone quién corre su autónomo (se puede cambiar antes de empezar).
+func _plan_autos() -> void:
+	var label := int(setup.get("label", 0))
+	var teams_by_robot := {}
+	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		for slot in _teams(alliance).size():
+			teams_by_robot["%s%d" % ["Red" if alliance == RED else "Blue", slot + 1]] = _teams(alliance)[slot]
+	for ai: RobotAI in ais:
+		var team: Dictionary = teams_by_robot.get(String(ai.robot.name), {})
+		var number := String(team.get("number", ai.robot.team_number))
+		var tier := int(team.get("tier", TeamProfile.Tier.GOOD))
+		var own: Dictionary = team.get("ai", {}).get("auto", AutoStrategy.routine_for(number, tier))
+		_routines[ai] = {"routine": AutoStrategy.for_match(own, hash([number, label, "auto"])), "tier": tier,
+			"number": number, "name": String(team.get("name", ""))}
+		ai.apply_routine(_routines[ai]["routine"])
+	strategy = {"rivals": [], "partner": {}, "conflict": false}
+	# Alianzas de dos equipos de la IA: se arreglan solos.
+	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		var pair: Array[RobotAI] = []
+		for ai: RobotAI in ais:
+			if ai.robot.alliance == alliance:
+				pair.append(ai)
+		if pair.size() == 2:
+			_settle_ai_pair(pair, alliance != player_alliance or attract)
+	if attract or ais.is_empty() or ais[0].robot.alliance != player_alliance:
+		return
+	var partner: RobotAI = ais[0]
+	var info: Dictionary = _routines[partner]
+	strategy["partner"] = info
+	if not GameState.ready_to_compete():
+		_hud.strategy = strategy
+		return
+	var start := FieldSpec.mirror(robot.global_position, player_alliance)
+	var plan := AutoStrategy.player_plan(GameState.program, Vector2(start.x, start.z))
+	var verdict := AutoStrategy.versus_player(info["routine"], plan)
+	strategy.merge(verdict, true)
+	strategy["plan"] = plan
+	choose_auto(String(verdict["recommend"]) if verdict["conflict"] else "mine")
+
+
+func _settle_ai_pair(pair: Array[RobotAI], report: bool) -> void:
+	var routines := [_routines[pair[0]]["routine"], _routines[pair[1]]["routine"]]
+	var result := AutoStrategy.settle_pair(routines, [_routines[pair[0]]["tier"], _routines[pair[1]]["tier"]])
+	if not result.get("conflict", false):
+		if report:
+			strategy["rivals"].append([_routines[pair[0]], "", _routines[pair[1]]])
+		return
+	var yielder: RobotAI = pair[int(result["yields"])]
+	yielder.apply_routine(routines[int(result["yields"])])
+	if report:
+		strategy["rivals"].append([_routines[pair[1 - int(result["yields"])]], String(result["change"]),
+			_routines[yielder]])
+
+
+## El jugador elige quién corre su autónomo cuando se cruza con su compañero: "mine" (corre su
+## programa y el compañero se ajusta) o "theirs" (corre el del compañero y nuestro robot solo
+## se estaciona). Solo antes de que empiece el partido.
+func choose_auto(choice: String) -> void:
+	if clock.phase != MatchClock.Phase.PRE_MATCH or strategy.get("partner", {}).is_empty():
+		return
+	if choice == "theirs" and not strategy.get("conflict", false):
+		return
+	var partner: RobotAI = ais[0]
+	var info: Dictionary = _routines[partner]
+	var routine: Dictionary = (info["routine"] as Dictionary).duplicate()
+	strategy["choice"] = choice
+	strategy["change"] = ""
+	if choice == "mine" and strategy.get("conflict", false):
+		var plan: Dictionary = strategy["plan"]
+		strategy["change"] = AutoStrategy.adjust(routine, plan["area"], float(plan["seconds"]), int(info["tier"]))
+	strategy["partner_routine"] = routine
+	partner.apply_routine(routine)
+	_hud_note_program(choice == "mine")
+
+
+func _hud_note_program(runs_program: bool) -> void:
+	_program = AutoProgram.new(robot, GameState.program) if runs_program else null
+	_hud.auto_note = "AUTO_NOTE_PROGRAM" if runs_program else "AUTO_NOTE_PARTNER"
+	_hud.strategy = strategy
 
 
 func _high_basket(alliance: FieldSpec.Alliance) -> ScoringZone:

@@ -1,0 +1,289 @@
+"""Crowd after a match, synthesized from scratch (no recordings, no license needed).
+
+Three files:
+  crowd_roar    ~5 s  the stands erupt at the final buzzer: shouts, applause, whistles.
+  crowd_chant   ~9 s  a team cheer ("porra"): the stands shout "¡VA-MOS!" in unison on the beat,
+                       with the classic clap pattern (clap, clap, clap-clap-clap) in between.
+  crowd_chatter ~12 s people talking and laughing after the match; seamless loop.
+
+    python3 tools/make_crowd_after.py /tmp/crowd
+    for f in roar chant chatter; do
+      ffmpeg -y -i /tmp/crowd_$f.wav -c:a libvorbis -q:a 4 assets/audio/crowd_$f.ogg
+    done
+"""
+
+import sys
+import wave
+
+import numpy as np
+
+SR = 44100
+RNG = np.random.default_rng(1214)
+
+# Formants (Hz, bandwidth Hz).
+VOWELS = {
+    "oo": [(320, 80), (800, 100), (2400, 150)],
+    "oh": [(500, 80), (900, 100), (2450, 150)],
+    "eh": [(530, 90), (1850, 120), (2500, 150)],
+    "ah": [(750, 90), (1200, 110), (2600, 160)],
+    "ee": [(280, 70), (2250, 140), (2900, 170)],
+}
+
+
+def formant_gain(freq, vowel):
+    gain = np.full_like(freq, 0.02)
+    for center, width in VOWELS[vowel]:
+        gain += 1.0 / (1.0 + ((freq - center) / width) ** 2)
+    return gain
+
+
+def sing(f0, vowel, harsh=0.7):
+    """A voiced sound with pitch track f0 (Hz per sample) and a vowel color."""
+    phase = 2 * np.pi * np.cumsum(f0) / SR
+    out = np.zeros(len(f0))
+    for h in range(1, 30):
+        if (f0 * h).mean() > 5200:
+            break
+        out += formant_gain(f0 * h, vowel) * np.sin(h * phase) / h**harsh
+    return out
+
+
+def hiss(n, center=6500, width=2500):
+    """An 's' sound: band-passed noise."""
+    spec = np.fft.rfft(RNG.standard_normal(n))
+    freqs = np.fft.rfftfreq(n, 1 / SR)
+    spec *= 1.0 / (1.0 + ((freqs - center) / width) ** 2)
+    return np.fft.irfft(spec, n)
+
+
+def clap_bank(count=16):
+    bank = []
+    for _ in range(count):
+        n = int(RNG.uniform(0.012, 0.03) * SR)
+        burst = RNG.standard_normal(n) * np.exp(-np.arange(n) / (RNG.uniform(0.003, 0.007) * SR))
+        spec = np.fft.rfft(burst)
+        freqs = np.fft.rfftfreq(n, 1 / SR)
+        spec *= 1.0 / (1.0 + ((freqs - RNG.uniform(1000, 2500)) / 900) ** 2)
+        bank.append(np.fft.irfft(spec, n))
+    return bank
+
+
+def add_at(out, sound, t, gain=1.0):
+    i = int(t * SR)
+    if i >= len(out) or i + len(sound) <= 0:
+        return
+    j = min(i + len(sound), len(out))
+    out[max(i, 0):j] += sound[max(0, -i): j - i] * gain
+
+
+def reverb(x, seconds=1.2, wet=0.35, decay=0.3):
+    n = int(seconds * SR)
+    ir = RNG.standard_normal(n) * np.exp(-np.arange(n) / (decay * SR))
+    ir[0] = 0.0
+    size = len(x) + n
+    y = np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(ir, size), size)[: len(x)]
+    y /= np.max(np.abs(y)) + 1e-9
+    return (1 - wet) * x / (np.max(np.abs(x)) + 1e-9) + wet * y
+
+
+def room_bed(n):
+    """Low murmur of a big room (pink-ish noise)."""
+    bed = np.fft.irfft(np.fft.rfft(RNG.standard_normal(n)) / np.maximum(np.fft.rfftfreq(n, 1 / SR), 150) ** 0.6, n)
+    return bed / (np.max(np.abs(bed)) + 1e-9)
+
+
+def normalize(x, peak=1.0):
+    return x * peak / (np.max(np.abs(x)) + 1e-9)
+
+
+def pan_mix(sources, n):
+    left, right = np.zeros(n), np.zeros(n)
+    for sound in sources:
+        pan = RNG.uniform(0.1, 0.9)
+        left += sound * np.sqrt(1 - pan)
+        right += sound * np.sqrt(pan)
+    return left, right
+
+
+def write(path, left, right, peak=0.89, fade_in=0.02, fade_out=0.3):
+    stereo = np.stack([left, right], axis=1)
+    stereo *= peak / np.max(np.abs(stereo))
+    a, b = int(fade_in * SR), int(fade_out * SR)
+    if a:
+        stereo[:a] *= np.linspace(0, 1, a)[:, None]
+    if b:
+        stereo[-b:] *= np.linspace(1, 0, b)[:, None]
+    with wave.open(path, "wb") as f:
+        f.setnchannels(2)
+        f.setsampwidth(2)
+        f.setframerate(SR)
+        f.writeframes((stereo * 32767).astype(np.int16).tobytes())
+
+
+def shouter(n, start_range, length_range):
+    """One fan yelling "woo"/"yeah" a couple of times."""
+    out = np.zeros(n)
+    base = RNG.uniform(115, 190) if RNG.random() < 0.55 else RNG.uniform(200, 330)
+    for _ in range(RNG.integers(1, 4)):
+        start = RNG.uniform(*start_range)
+        length = RNG.uniform(*length_range)
+        m = int(length * SR)
+        t = np.arange(m) / SR
+        u = t / length
+        f0 = base * (1 + RNG.uniform(0.25, 0.6) * np.sin(np.pi * np.clip(u * 1.2, 0, 1)))
+        f0 *= 1 + 0.015 * np.sin(2 * np.pi * RNG.uniform(4.5, 6.5) * t)
+        add_at(out, sing(f0, RNG.choice(["oo", "eh", "ah"])) * np.sin(np.pi * u) ** 0.6, start, RNG.uniform(0.4, 1))
+    return out
+
+
+def applause(n, start, stop, people, bank):
+    out = np.zeros(n)
+    for _ in range(people):
+        rate = RNG.uniform(3.5, 5.5)
+        t = start + RNG.uniform(0, 0.4)
+        end = stop - RNG.uniform(0, 1.0)
+        gain = RNG.uniform(0.3, 1.0)
+        while t < end:
+            add_at(out, bank[RNG.integers(len(bank))], t, gain * RNG.uniform(0.6, 1))
+            t += (1 / rate) * RNG.uniform(0.85, 1.15)
+    return out
+
+
+def whistle(n, start):
+    out = np.zeros(n)
+    length = RNG.uniform(0.5, 1.0)
+    t = np.arange(int(length * SR)) / SR
+    f = RNG.uniform(2100, 2900) * (1 + 0.12 * np.sin(np.pi * t / length)) + 25 * np.sin(2 * np.pi * 7 * t)
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.05 * RNG.standard_normal(len(t))
+    add_at(out, tone * np.sin(np.pi * t / length) ** 0.4, start, 0.35)
+    return out
+
+
+def make_roar(path):
+    seconds = 5.5
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    bank = clap_bank()
+    env = np.clip(t / 0.25, 0, 1) ** 1.3 * np.where(t < 2.6, 1.0, np.exp(-(t - 2.6) / 1.1))
+    voices = pan_mix([shouter(n, (0.0, 2.6), (0.6, 1.8)) for _ in range(80)], n)
+    claps = (applause(n, 0.1, 4.8, 40, bank), applause(n, 0.1, 4.8, 40, bank))
+    whistles = sum(whistle(n, RNG.uniform(0.2, 2.5)) for _ in range(5))
+    bed = room_bed(n)
+    out = []
+    for side in range(2):
+        layer = 0.62 * normalize(voices[side]) + 0.45 * normalize(claps[side]) + 0.2 * whistles + 0.12 * bed
+        out.append(reverb(layer * env))
+    write(path, *out)
+
+
+def make_chant(path):
+    """"¡VA-MOS!" on beats 1-2, then claps on 3, 4 and 4-and... repeated 4 times at 126 bpm."""
+    bpm = 126.0
+    beat = 60.0 / bpm
+    bars = 4
+    lead_in = 0.3
+    seconds = lead_in + bars * 4 * beat + 1.2
+    n = int(seconds * SR)
+    bank = clap_bank(24)
+    singers = []
+    for _ in range(55):
+        voice = np.zeros(n)
+        base = RNG.uniform(105, 170) if RNG.random() < 0.6 else RNG.uniform(190, 300)
+        late = RNG.uniform(-0.03, 0.05)  # nobody is exactly on the beat
+        for bar in range(bars):
+            t0 = lead_in + bar * 4 * beat + late
+            # "VA": short, stressed, pitch falls a little; "MOS": longer, falls more, ends in a hiss.
+            for syl, (start, length, vowel, fall) in enumerate([(0.0, 0.26, "ah", 0.1), (beat, 0.42, "oh", 0.25)]):
+                m = int(length * SR)
+                u = np.arange(m) / m
+                f0 = base * (1.25 - fall * u) * (1 + 0.01 * RNG.standard_normal())
+                sound = sing(f0, vowel, harsh=0.6) * (np.clip(u / 0.08, 0, 1) * np.clip((1 - u) / 0.25, 0, 1))
+                if syl == 0:
+                    # "v": a short buzzy onset before the vowel.
+                    onset = hiss(int(0.04 * SR), 3500, 2500) * np.linspace(0.2, 0.6, int(0.04 * SR))
+                    add_at(voice, onset, t0 + start - 0.035, 0.5)
+                add_at(voice, sound, t0 + start, RNG.uniform(0.6, 1.0))
+                if syl == 1:
+                    s_len = int(0.16 * SR)
+                    add_at(voice, hiss(s_len) * np.linspace(1, 0, s_len), t0 + start + length - 0.04, 0.35)
+        singers.append(voice)
+    voices = pan_mix(singers, n)
+    claps = []
+    for _ in range(2):
+        out = np.zeros(n)
+        for _person in range(35):
+            gain = RNG.uniform(0.4, 1.0)
+            late = RNG.uniform(-0.02, 0.03)
+            for bar in range(bars):
+                t0 = lead_in + bar * 4 * beat + late
+                for hit in (2 * beat, 3 * beat, 3.5 * beat):
+                    add_at(out, bank[RNG.integers(len(bank))], t0 + hit + RNG.normal(0, 0.008), gain)
+        claps.append(out)
+    # A few fans shouting over the end.
+    tail = pan_mix([shouter(n, (seconds - 1.6, seconds - 1.0), (0.5, 1.0)) for _ in range(30)], n)
+    bed = room_bed(n)
+    t = np.arange(n) / SR
+    env = np.clip(t / 0.15, 0, 1)
+    out = []
+    for side in range(2):
+        layer = 0.7 * normalize(voices[side]) + 0.55 * normalize(claps[side]) + 0.25 * normalize(tail[side])
+        out.append(reverb((layer + 0.1 * bed) * env, wet=0.3))
+    write(path, *out)
+
+
+def talker(n, loudness):
+    """Someone talking: syllables at a speaking rate with changing vowels, now and then a laugh."""
+    out = np.zeros(n)
+    base = RNG.uniform(95, 150) if RNG.random() < 0.55 else RNG.uniform(170, 260)
+    t = RNG.uniform(0, 1.5)
+    while t < n / SR:
+        # A phrase of 3-10 syllables, then a pause.
+        for _ in range(RNG.integers(3, 11)):
+            length = RNG.uniform(0.09, 0.22)
+            m = int(length * SR)
+            u = np.arange(m) / m
+            f0 = base * (1 + RNG.uniform(-0.12, 0.18) + 0.08 * np.sin(np.pi * u))
+            env = np.sin(np.pi * u) ** 0.8
+            add_at(out, sing(f0, RNG.choice(list(VOWELS)), harsh=1.0) * env, t, RNG.uniform(0.4, 1.0))
+            if RNG.random() < 0.2:
+                add_at(out, hiss(int(0.06 * SR), RNG.uniform(3500, 7000), 2000) * 0.25, t + length, 1.0)
+            t += length + RNG.uniform(0.0, 0.05)
+        if RNG.random() < 0.12:
+            # Laugh: "ha-ha-ha" at ~5 per second, pitch a bit higher.
+            for k in range(RNG.integers(3, 6)):
+                m = int(0.11 * SR)
+                u = np.arange(m) / m
+                f0 = base * 1.35 * (1 - 0.06 * k) * np.ones(m)
+                breath = hiss(m, 1500, 1200) * 0.3
+                add_at(out, (sing(f0, "ah", 0.8) + breath) * np.sin(np.pi * u), t, 0.9)
+                t += 0.19
+        t += RNG.uniform(0.3, 1.6)
+    return out * loudness
+
+
+def make_chatter(path):
+    seconds = 12.0
+    fade = 1.0  # cross-fade so the loop has no seam
+    n = int((seconds + fade) * SR)
+    people = [talker(n, RNG.uniform(0.25, 1.0)) for _ in range(45)]
+    voices = pan_mix(people, n)
+    bank = clap_bank()
+    claps = (applause(n, 0.0, 2.5, 8, bank), applause(n, 0.0, 2.5, 8, bank))
+    bed = room_bed(n)
+    loop_len = int(seconds * SR)
+    f = int(fade * SR)
+    ramp = np.linspace(0, 1, f)
+    out = []
+    for side in range(2):
+        layer = reverb(0.7 * normalize(voices[side]) + 0.12 * normalize(claps[side]) + 0.25 * bed, wet=0.45)
+        looped = layer[:loop_len].copy()
+        looped[:f] = looped[:f] * ramp + layer[loop_len:loop_len + f] * (1 - ramp)
+        out.append(looped)
+    write(path, *out, peak=0.6, fade_in=0, fade_out=0)
+
+
+if __name__ == "__main__":
+    prefix = sys.argv[1]
+    make_roar(prefix + "_roar.wav")
+    make_chant(prefix + "_chant.wav")
+    make_chatter(prefix + "_chatter.wav")
