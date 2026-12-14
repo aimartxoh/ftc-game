@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Marcador, reloj y ayudas del match. Todos los textos pasan por tr() (español/inglés).
 
 signal choice_made(choice: String)
+signal choice_confirmed
 
 ## Texto del aviso durante el autónomo (cambia si corre el programa del jugador).
 var auto_note := "AUTO_NOTE"
@@ -27,6 +28,7 @@ var _strategy_panel: PanelContainer
 var _strategy_text: Label
 var _choice_row: HBoxContainer
 var _choice_buttons := {}
+var _confirm_button: Button
 
 
 func _ready() -> void:
@@ -99,7 +101,9 @@ func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: 
 	_phase.text = "%s  %s" % [_phase_name(clock), _format_time(clock.time_left)]
 	match clock.phase:
 		MatchClock.Phase.PRE_MATCH:
-			_note.text = tr("PRESS_START") if match_title.is_empty() else "%s\n%s" % [match_title, tr("PRESS_START")]
+			var pending: bool = strategy.get("conflict", false) and not strategy.get("confirmed", false)
+			var prompt := tr("PRESS_CONFIRM_FIRST" if pending else "PRESS_START")
+			_note.text = prompt if match_title.is_empty() else "%s\n%s" % [match_title, prompt]
 		MatchClock.Phase.AUTO:
 			_note.text = tr(auto_note)
 		MatchClock.Phase.STOPPED:
@@ -167,6 +171,13 @@ func _build_strategy_panel(root: Control) -> void:
 		button.pressed.connect(func() -> void: choice_made.emit(choice))
 		_choice_row.add_child(button)
 		_choice_buttons[choice] = button
+	_confirm_button = Button.new()
+	_confirm_button.custom_minimum_size = Vector2(260, 52)
+	_confirm_button.focus_mode = Control.FOCUS_NONE
+	_confirm_button.theme_type_variation = "PrimaryButton"
+	_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_confirm_button.pressed.connect(func() -> void: choice_confirmed.emit())
+	column.add_child(_confirm_button)
 
 
 func _fill_strategy() -> void:
@@ -191,12 +202,22 @@ func _fill_strategy() -> void:
 			lines.append(tr("STRATEGY_RIVALS_OK") % [keeps["name"], other["name"]])
 		else:
 			lines.append(tr("STRATEGY_RIVALS_DEAL") % [keeps["name"], other["name"], tr(String(rival[1]))])
+	var conflict: bool = strategy.get("conflict", false)
+	var confirmed: bool = strategy.get("confirmed", false)
+	if conflict:
+		lines.append(tr("STRATEGY_CONFIRMED") if confirmed else tr("STRATEGY_PICK_THEN_CONFIRM"))
 	_strategy_text.text = "\n".join(lines)
-	_choice_row.visible = strategy.get("conflict", false)
+	_choice_row.visible = conflict
+	_confirm_button.visible = conflict
+	_confirm_button.disabled = confirmed
+	_confirm_button.text = tr("STRATEGY_CONFIRMED_BUTTON" if confirmed else "STRATEGY_CONFIRM")
 	for choice: String in _choice_buttons:
 		var button: Button = _choice_buttons[choice]
 		var chosen := String(strategy.get("choice", "")) == choice
-		button.theme_type_variation = "PrimaryButton" if chosen else ""
+		# Elegida = borde turquesa; el amarillo queda para la acción de confirmar.
+		button.theme_type_variation = ""
+		button.modulate = Color(0.55, 1.0, 0.92) if chosen else Color(1, 1, 1, 0.7 if confirmed else 1.0)
+		button.disabled = confirmed
 		button.text = ("✔ " if chosen else "") + tr("STRATEGY_RUN_" + choice.to_upper())
 
 

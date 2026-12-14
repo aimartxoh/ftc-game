@@ -145,10 +145,12 @@ const MESSAGES := {
 	],
 	"STRATEGY_RECOMMEND_MINE": ["Les conviene el suyo.", "Yours is the better bet."],
 	"STRATEGY_RECOMMEND_THEIRS": ["Nos conviene el nuestro.", "Ours is the better bet."],
-	"STRATEGY_CHANGE": ["Acordado: corres tu programa y %s %s.", "Agreed: you run your program and %s %s."],
+	"STRATEGY_CHANGE": [
+		"Con esta elección: corres tu programa y %s %s.", "With this choice: you run your program and %s %s.",
+	],
 	"STRATEGY_YOU_PARK": [
-		"Acordado: corre el de ellos y tu robot solo se estaciona en la zona de observación.",
-		"Agreed: theirs runs and your robot just parks in the observation zone.",
+		"Con esta elección: corre el de ellos y tu robot solo se estaciona en la zona de observación.",
+		"With this choice: theirs runs and your robot just parks in the observation zone.",
 	],
 	"STRATEGY_NO_CONFLICT": [
 		"Sus autónomos no se cruzan: los dos corren el suyo.", "Your autos don't cross: both of you run yours.",
@@ -158,6 +160,20 @@ const MESSAGES := {
 		"Rivales: %s y %s se cruzaban; acordaron que %s.", "Rivals: %s and %s overlapped; they agreed that %s.",
 	],
 	"STRATEGY_RUN_MINE": ["Corre mi programa [1]", "Run my program [1]"],
+	"STRATEGY_CONFIRM": ["Confirmar [Enter]", "Confirm [Enter]"],
+	"PRESS_CONFIRM_FIRST": [
+		"Confirma con tu compañero qué autónomo corre (Enter / Start)",
+		"Confirm with your partner whose auto runs (Enter / Start)",
+	],
+	"STRATEGY_CONFIRMED_BUTTON": ["✔ Confirmado", "✔ Confirmed"],
+	"STRATEGY_PICK_THEN_CONFIRM": [
+		"Elige cuál autónomo corre y confirma; el partido empieza cuando lo confirmes.",
+		"Pick whose auto runs and confirm; the match starts once you confirm.",
+	],
+	"STRATEGY_CONFIRMED": [
+		"Confirmado con tu compañero. Enter / Start: empezar el partido.",
+		"Confirmed with your partner. Enter / Start: start the match.",
+	],
 	"STRATEGY_RUN_THEIRS": ["Corre el suyo [2]", "Run theirs [2]"],
 	"AUTO_SWITCH": ["cambia a su otra rutina", "switches to its other routine"],
 	"AUTO_WAIT": ["espera a que termines y mete menos muestras", "waits for you to finish and scores fewer samples"],

@@ -96,6 +96,7 @@ func _ready() -> void:
 	else:
 		_hud.strategy = strategy
 		_hud.choice_made.connect(choose_auto)
+		_hud.choice_confirmed.connect(confirm_auto)
 
 
 func _exit_tree() -> void:
@@ -139,7 +140,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (event as InputEventKey).keycode in [KEY_1, KEY_2]:
 		choose_auto("mine" if (event as InputEventKey).keycode == KEY_1 else "theirs")
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.PRE_MATCH:
-		clock.start()
+		# Con un acuerdo pendiente, Enter primero lo confirma y el siguiente Enter empieza.
+		if needs_confirmation():
+			confirm_auto()
+		else:
+			clock.start()
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.ENDED:
 		finish_event()
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.STOPPED:
@@ -491,6 +496,8 @@ func choose_auto(choice: String) -> void:
 		return
 	if choice == "theirs" and not strategy.get("conflict", false):
 		return
+	if strategy.get("confirmed", false):
+		return
 	var partner: RobotAI = ais[0]
 	var info: Dictionary = _routines[partner]
 	var routine: Dictionary = (info["routine"] as Dictionary).duplicate()
@@ -502,6 +509,19 @@ func choose_auto(choice: String) -> void:
 	strategy["partner_routine"] = routine
 	partner.apply_routine(routine)
 	_hud_note_program(choice == "mine")
+
+
+## Si el autónomo se cruza con el del compañero, hay que confirmar cuál corre antes de empezar.
+func needs_confirmation() -> bool:
+	return strategy.get("conflict", false) and not strategy.get("confirmed", false)
+
+
+## Confirma la elección actual (botón "Confirmar" de la junta de estrategia o Enter).
+func confirm_auto() -> void:
+	if clock.phase != MatchClock.Phase.PRE_MATCH or not strategy.get("conflict", false):
+		return
+	strategy["confirmed"] = true
+	_hud.strategy = strategy
 
 
 func _hud_note_program(runs_program: bool) -> void:
