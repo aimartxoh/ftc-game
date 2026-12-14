@@ -51,6 +51,7 @@ var confirm_button: Button
 var discard_button: Button
 var next_button: Button
 var status_label: Label
+var _menu: PopupMenu
 var _money_label: RichTextLabel
 var _catalog: VBoxContainer
 var _tree: VBoxContainer
@@ -207,6 +208,50 @@ func _on_socket_clicked(socket: String) -> void:
 		install(socket, selected_part)
 	elif garage.working.has(socket):
 		_status("%s: %s" % [tr("SOCK_" + socket.to_upper()), tr("PART_" + String(garage.working[socket]).to_upper())], GOLD)
+		if not locked():
+			_part_menu(socket)
+
+
+## Al hacer clic en una pieza montada: moverla al otro lado (si se puede) o quitarla.
+func _part_menu(socket: String) -> void:
+	if _menu:
+		_menu.queue_free()
+	_menu = PopupMenu.new()
+	add_child(_menu)
+	var target := PartsCatalog.mirror_socket(socket)
+	if not target.is_empty():
+		var reason := String(PartsCatalog.moved(garage.working, socket)["reason"])
+		var label := tr("ENG_MOVE_TO") % tr("SOCK_" + target.to_upper())
+		if not reason.is_empty():
+			label += " — " + tr(reason)
+		_menu.add_item(label, 0)
+		_menu.set_item_disabled(0, not reason.is_empty())
+	if socket != "drive":
+		_menu.add_item(tr("ENG_REMOVE"), 1)
+	_menu.id_pressed.connect(func(id: int) -> void:
+		if id == 0:
+			move_part(socket)
+		else:
+			remove(socket))
+	_menu.position = Vector2i(get_viewport().get_mouse_position())
+	_menu.popup()
+
+
+func move_part(socket: String) -> bool:
+	if locked():
+		_status(tr("ENG_LOCKED"), BAD)
+		return false
+	var id: String = garage.working.get(socket, "")
+	var reason := garage.move(socket)
+	if not reason.is_empty():
+		_status(tr(reason), BAD)
+		GameTheme.play("error")
+		return false
+	GameTheme.play("install")
+	var target := PartsCatalog.mirror_socket(socket)
+	_status(tr("ENG_MOVED") % [tr("PART_" + id.to_upper()), tr("SOCK_" + target.to_upper())], GOOD)
+	refresh()
+	return true
 
 
 func _check(socket: String, id: String) -> String:
@@ -639,6 +684,10 @@ func _fill_tree() -> void:
 		row.add_child(text)
 		if buy.has(id):
 			row.add_child(_label(tr("ENG_NEW") % int(PartsCatalog.part(id)["price"]), 13, GOLD))
+		if not PartsCatalog.mirror_socket(socket).is_empty() and not locked():
+			var move_button := _small_button("ENG_MOVE_SHORT", func() -> void: move_part(socket))
+			move_button.tooltip_text = tr("ENG_MOVE_TO") % tr("SOCK_" + PartsCatalog.mirror_socket(socket).to_upper())
+			row.add_child(move_button)
 		if socket != "drive" and not locked():
 			var remove_button := _small_button("ENG_REMOVE", func() -> void: remove(socket))
 			remove_button.set_meta("socket", socket)
@@ -656,6 +705,17 @@ func _fill_tree() -> void:
 			var label := _label(tr(warning[1]), 13, Color(1.0, 0.72, 0.45), true)
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			_tree.add_child(label)
+	# Consejos para planear un mejor robot (peso, movilidad, precisión...).
+	var tips := PartsCatalog.advice(garage.working)
+	if not tips.is_empty():
+		_tree.add_child(GameTheme.header(tr("ENG_TIPS"), GameTheme.CYAN, 18))
+		for tip: Array in tips:
+			var text := tr(String(tip[0]))
+			if not (tip[1] as Array).is_empty():
+				text = text % tip[1]
+			var line := _label("• " + text, 13, Color(0.75, 1.0, 0.95), true)
+			line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_tree.add_child(line)
 
 
 ## Rendimiento: lo confirmado contra lo que se está armando.

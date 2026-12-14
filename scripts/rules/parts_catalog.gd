@@ -24,6 +24,8 @@ const BASE_LENGTH := 0.42
 const BASE_WIDTH := 0.43
 const BASE_HEIGHT := 0.15
 const BASE_MASS := 7.0
+## Arriba de este peso (kg) el robot acelera menos (ver stats_for).
+const HEAVY := 12.5
 const START_MONEY := 2000
 ## Elevador: largo de cada pieza y cuánto se enciman (ver RobotVisual).
 const STAGE_LENGTH := 0.38
@@ -52,8 +54,11 @@ const SOCKETS := {
 	"top": {"cats": ["camera", "ballast"], "side": 0, "pos": Vector3(-0.08, 0.2, 0.02)},
 	"battery": {"cats": ["battery"], "side": 0, "pos": Vector3(-0.07, 0.15, 0.13)},
 	"frame": {"cats": ["frame"], "side": 0, "pos": Vector3(0.15, 0.07, 0.17)},
-	"left": {"cats": ["bumper", "sensor"], "side": 0, "pos": Vector3(-0.23, 0.08, 0.0)},
-	"right": {"cats": ["bumper", "sensor"], "side": 0, "pos": Vector3(0.23, 0.08, -0.05)},
+	"left": {"cats": ["bumper"], "side": 0, "pos": Vector3(-0.23, 0.08, 0.0)},
+	"right": {"cats": ["bumper"], "side": 0, "pos": Vector3(0.23, 0.08, -0.05)},
+	# Sensores aparte de las defensas: en cada lado caben defensa y sensor a la vez.
+	"left_sensor": {"cats": ["sensor"], "side": 0, "pos": Vector3(-0.23, 0.13, 0.12)},
+	"right_sensor": {"cats": ["sensor"], "side": 0, "pos": Vector3(0.23, 0.13, 0.12)},
 	"front_lift": {"cats": ["lift"], "side": -1, "pos": Vector3(0.0, 0.42, -0.2)},
 	"front_slide": {"cats": ["slide"], "side": -1, "pos": Vector3(0.05, 0.16, -0.26)},
 	"front_claw": {"cats": ["claw"], "side": -1, "pos": Vector3(0.0, 0.12, -0.36)},
@@ -265,6 +270,7 @@ static func inspect(build: Dictionary) -> Dictionary:
 	var servos := 0
 	var motor_ports := HUB_MOTORS
 	var servo_ports := HUB_SERVOS
+	var sides := {}
 	for socket: String in build:
 		var p := part(build[socket])
 		var protrude := float(p.get("protrude", 0.0))
@@ -274,12 +280,16 @@ static func inspect(build: Dictionary) -> Dictionary:
 			1:
 				back += protrude
 			_:
-				width += protrude
+				# El sensor va detrás de la defensa de su lado: cuenta lo que más sobresale.
+				var side_key := "left" if socket.begins_with("left") else ("right" if socket.begins_with("right") else socket)
+				sides[side_key] = maxf(float(sides.get(side_key, 0.0)), protrude)
 		height = maxf(height, float(p.get("height", 0.0)))
 		motors += int(p.get("motors", 0))
 		servos += int(p.get("servos", 0))
 		motor_ports += int(p.get("fx", {}).get("motor_ports", 0))
 		servo_ports += int(p.get("fx", {}).get("servo_ports", 0))
+	for extra: float in sides.values():
+		width += extra
 	var stats := stats_for(build)
 	# Extendido: la garra trabaja más allá del chasis y la corredera sale toda.
 	var arm := 0.0
@@ -308,6 +318,71 @@ static func check_install(build: Dictionary, socket: String, id: String) -> Stri
 	var after := build.duplicate()
 	after[socket] = id
 	return _check_build(after, socket)
+
+
+## Consejos para mejorar el robot armado: [[clave de texto, argumentos], …], lo más importante
+## primero. Son sugerencias; ninguna es obligatoria.
+static func advice(build: Dictionary) -> Array:
+	var tips: Array = []
+	var stats := stats_for(build)
+	var gear := String(build.get("gearbox", ""))
+	if stats.mass > HEAVY:
+		tips.append(["ENG_TIP_HEAVY", [stats.mass]])
+		if gear != "gear_torque" and gear != "gear_brushless":
+			tips.append(["ENG_TIP_TORQUE", []])
+		if build.get("top", "") == "ballast":
+			tips.append(["ENG_TIP_BALLAST", []])
+		for side: String in ["left", "right"]:
+			if build.get(side, "") == "bumper_alu":
+				tips.append(["ENG_TIP_LIGHT_BUMPER", []])
+				break
+	if not stats.can_strafe:
+		tips.append(["ENG_TIP_STRAFE", []])
+	if stats.has_claw and stats.extension_max <= 0.0:
+		tips.append(["ENG_TIP_SLIDE", []])
+	if stats.hook_side == 0:
+		tips.append(["ENG_TIP_HOOK", []])
+	if not build.has("bottom"):
+		tips.append(["ENG_TIP_ODOMETRY", []])
+	var report := inspect(build)
+	if int(report["motors"]) >= int(report["motor_ports"]) and not build.has("electronics"):
+		tips.append(["ENG_TIP_HUB", []])
+	return tips
+
+
+## Lugar "espejo" de `socket` (adelante ↔ atrás, izquierda ↔ derecha) o "" si no tiene.
+static func mirror_socket(socket: String) -> String:
+	for pair: Array in [["front_", "back_"], ["back_", "front_"], ["left", "right"], ["right", "left"]]:
+		if socket.begins_with(pair[0]):
+			return pair[1] + socket.substr(String(pair[0]).length())
+	return ""
+
+
+## El robot con la pieza de `socket` pasada a su lugar espejo: el brazo (elevador, corredera,
+## garra) se mueve entero; si en el destino ya había algo, cambian de lugar. {} si no se puede
+## mover; "reason" dice por qué.
+static func moved(build: Dictionary, socket: String) -> Dictionary:
+	var target := mirror_socket(socket)
+	if target.is_empty() or not build.has(socket):
+		return {"reason": "RULE_CANT_MOVE"}
+	var after: Dictionary
+	var kind := socket.get_slice("_", 1)
+	if kind in ["lift", "slide", "claw"]:
+		after = arm_moved_to(build, target.get_slice("_", 0))
+	else:
+		after = build.duplicate()
+		var here: String = after[socket]
+		if after.has(target):
+			after[socket] = after[target]
+		else:
+			after.erase(socket)
+		after[target] = here
+		if kind == "hook" and after.has(target.get_slice("_", 0) + "_lift"):
+			# El gancho va del lado contrario al brazo: el brazo se pasa al otro lado.
+			after = arm_moved_to(after, socket.get_slice("_", 0))
+			after[target] = here
+	var reason := _check_build(after, target)
+	return {"build": after, "reason": reason}
 
 
 ## Por qué no se puede quitar lo que hay en `socket`, o "".

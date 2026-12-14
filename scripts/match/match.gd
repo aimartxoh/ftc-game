@@ -438,9 +438,11 @@ func _spawn_robots() -> void:
 			var player_slot := bool(team.get("is_player", false)) and not attract
 			if player_slot:
 				each.stats = GameState.robot_stats()
+			elif team.has("ai") and not (team["ai"] as Dictionary).get("build", {}).is_empty():
+				# El robot que armó ese equipo: compite con sus piezas (velocidad, elevador, garra, gancho).
+				each.stats = PartsCatalog.stats_for(team["ai"]["build"])
 			elif team.has("tier"):
-				each.stats = RobotStats.new()
-				each.stats.parts = TeamProfile.visual_parts(int(team["tier"]), String(team["number"]))
+				each.stats = PartsCatalog.stats_for(TeamProfile.visual_parts(int(team["tier"]), String(team["number"])))
 			each.position = FieldSpec.mirror(Vector3(0.6 if slot == 0 else -0.6, 0, start_z), alliance)
 			each.rotation.y = 0.0 if alliance == RED else PI
 			each.driver_forward = Vector3.FORWARD if alliance == RED else Vector3.BACK
@@ -461,7 +463,7 @@ func _spawn_robots() -> void:
 		if each == robot and not attract:
 			continue
 		var info: Array = spawned[each]
-		var ai := RobotAI.new(each, samples, _high_basket(each.alliance), FieldSpec.observation_zone_center(each.alliance))
+		var ai := RobotAI.new(each, samples, _basket_for(each), FieldSpec.observation_zone_center(each.alliance))
 		var team: Dictionary = info[0]
 		if team.has("ai"):
 			ai.configure(team["ai"], HANG_SLOTS[int(info[1])], hash([team["number"], setup.get("label", 0)]))
@@ -583,6 +585,15 @@ func _hud_note_program(runs_program: bool) -> void:
 	_program = AutoProgram.new(robot, GameState.program) if runs_program else null
 	_hud.auto_note = "AUTO_NOTE_PROGRAM" if runs_program else "AUTO_NOTE_PARTNER"
 	_hud.strategy = strategy
+
+
+## Canasta a la que va un robot de la IA: la alta si su elevador llega, si no la baja.
+func _basket_for(each: Robot) -> ScoringZone:
+	var reaches_high := each.stats.lift_max_height >= FieldSpec.HIGH_BASKET_LIP + 0.05
+	for zone: ScoringZone in zones["baskets"]:
+		if zone.alliance == each.alliance and zone.event == ("high_basket" if reaches_high else "low_basket"):
+			return zone
+	return _high_basket(each.alliance)
 
 
 func _high_basket(alliance: FieldSpec.Alliance) -> ScoringZone:

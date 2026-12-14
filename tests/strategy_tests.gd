@@ -56,10 +56,14 @@ func test_partner_parking_blocks_clips() -> bool:
 	r.check(AutoStrategy.find_conflict(plan["track"],
 		AutoStrategy.partner_track(fixed, Vector2(-0.6, 1.55), TeamProfile.Tier.WEAK)).is_empty(),
 		"con el ajuste ya no se estorban")
-	# Un compañero que trabaja lejos (amarillas junto a su salida, sin estacionarse) no estorba.
+	# Las amarillas junto a su salida quedan lejos, pero su canasta está de nuestro lado: al ir
+	# a ella cruza frente a nuestro chamber. Si espera a que terminemos, ya no se estorban.
 	var far := {"zone": "near_yellow", "alt": "", "cycles": 1, "delay": 0.0, "park": false}
+	var crossing := AutoStrategy.versus_player(far, Vector2(-0.6, 1.55), TeamProfile.Tier.MID, plan)
+	r.check(crossing["conflict"], "cruzar frente al chamber mientras colgamos sí estorba")
+	far["delay"] = 9.0
 	var none := AutoStrategy.versus_player(far, Vector2(-0.6, 1.55), TeamProfile.Tier.MID, plan)
-	r.check(not none["conflict"], "trabajando en el otro lado no se estorban")
+	r.check(not none["conflict"], "esperando a que terminemos no se estorban")
 	return true
 
 

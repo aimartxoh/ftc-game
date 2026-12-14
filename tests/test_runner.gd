@@ -28,7 +28,8 @@ func _initialize() -> void:
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)
 	var strategy: Object = load("res://tests/strategy_tests.gd").new(self)
-	var suites: Array[Object] = [self, extra, engineering, strategy]
+	var build: Object = load("res://tests/build_tests.gd").new(self)
+	var suites: Array[Object] = [self, extra, engineering, strategy, build]
 	for test_name: String in pure_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
 		if target.call(test_name) != true:
@@ -50,6 +51,8 @@ func _initialize() -> void:
 		"test_arm_moves_sides", "test_engineering_screen", "test_old_save_opens_workshop",
 		"test_mechanisms_hit_structure", "test_partner_agrees_on_auto", "test_crowd_after_match",
 		"test_partner_parking_blocks_clips", "test_commentary_and_crowd_during_match",
+		"test_strafe_needs_mecanum", "test_blocks_follow_parts", "test_practice_stops_at_30_seconds",
+		"test_workshop_moves_and_tips",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
@@ -213,9 +216,16 @@ func test_autonomous_parks() -> bool:
 	var match_node := await _load_match()
 	match_node.clock.start()
 	await _frames(int(MatchClock.AUTO_SECONDS * 60.0) + 10)
-	var score: AllianceScore = match_node.scores[RED]
 	check_eq(match_node.clock.phase, MatchClock.Phase.TRANSITION, "el autónomo terminó")
-	check(score.counts.get("park", 0) >= 1, "el autónomo se estaciona: 3 puntos")
+	# Cada equipo de la IA cuya rutina incluye estacionarse lo logra (3 puntos cada uno).
+	var expected := [0, 0]
+	for ai: RobotAI in match_node.ais:
+		if ai.auto_park:
+			expected[ai.robot.alliance] += 1
+	check(expected[0] + expected[1] >= 1, "algún autónomo de la IA incluye estacionarse")
+	for a: int in [0, 1]:
+		var score: AllianceScore = match_node.scores[a]
+		check(score.counts.get("park", 0) >= expected[a], "los que planean estacionarse lo logran")
 	match_node.queue_free()
 	await _frames(2)
 	return true

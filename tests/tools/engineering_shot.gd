@@ -1,7 +1,7 @@
 extends SceneTree
 ## Captura del taller de ingeniería. Uso:
 ##   xvfb-run godot --rendering-driver vulkan --resolution 1600x900 --path . \\
-##     --script res://tests/tools/engineering_shot.gd -- <salida.png> [build|drag|stowed|expanded]
+##     --script res://tests/tools/engineering_shot.gd -- <salida.png> [build|drag|stowed|side|expanded]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -29,6 +29,13 @@ func _initialize() -> void:
 		shop._status(tr(shop.view.reason_for("back_slide")), Color(1.0, 0.5, 0.45))
 	elif phase == "stowed":
 		shop.view.set_mode(EngineeringView.Mode.STOWED)
+	elif phase == "side":
+		# El robot del usuario (2026-12-14): tracción, gancho atrás, brazo adelante, de lado.
+		shop.install("drive", "drive_traction")
+		shop.install("front_slide", "slide_30")
+		shop.install("left", "bumper")
+		shop.view.set_mode(EngineeringView.Mode.STOWED)
+		shop.view.set_view(PI * 0.5, 0.0)
 	elif phase == "expanded":
 		shop.view.set_mode(EngineeringView.Mode.EXPANDED)
 	for i in 10:

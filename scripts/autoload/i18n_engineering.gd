@@ -143,6 +143,49 @@ const MESSAGES := {
 	"SOCK_TOP": ["Arriba", "Top"],
 	"SOCK_LEFT": ["Lado izquierdo", "Left side"],
 	"SOCK_RIGHT": ["Lado derecho", "Right side"],
+	"ENG_TIPS": ["CONSEJOS", "TIPS"],
+	"ENG_TIP_HEAVY": [
+		"Tu robot pesa %.1f kg: con tanto peso acelera menos y se cansa la batería.",
+		"Your robot weighs %.1f kg: that much weight slows its acceleration.",
+	],
+	"ENG_TIP_TORQUE": [
+		"Con este peso convienen los cartuchos de torque (+25 % de aceleración).",
+		"At this weight, torque cartridges help (+25 % acceleration).",
+	],
+	"ENG_TIP_BALLAST": [
+		"La placa de lastre suma 1.5 kg: quítala si no vas a defender.",
+		"The ballast plate adds 1.5 kg: drop it unless you plan to defend.",
+	],
+	"ENG_TIP_LIGHT_BUMPER": [
+		"Las defensas de aluminio pesan 0.9 kg cada una; las de policarbonato, 0.35.",
+		"Aluminum bumpers weigh 0.9 kg each; polycarbonate ones, 0.35.",
+	],
+	"ENG_TIP_STRAFE": [
+		"Con ruedas mecanum (o X-drive) el robot se desplaza de lado y puedes programar \"desplazar\".",
+		"With mecanum (or X-drive) wheels the robot strafes and you can program \"strafe\".",
+	],
+	"ENG_TIP_SLIDE": [
+		"Una corredera te deja tomar muestras del centro del sumergible sin meter el chasis.",
+		"A slide lets you reach samples in the submersible without driving in.",
+	],
+	"ENG_TIP_HOOK": [
+		"Sin gancho no hay ascenso: el de nivel 1 cuesta $45 y ya da 3 puntos al final.",
+		"No hook means no ascent: the level 1 hook costs $45 and is worth 3 points.",
+	],
+	"ENG_TIP_ODOMETRY": [
+		"Ruedas de odometría abajo = el autónomo llega donde lo programaste.",
+		"Odometry pods underneath make the autonomous land where you programmed it.",
+	],
+	"ENG_TIP_HUB": [
+		"Ya usas los 4 puertos de motor del Control Hub: el hub de expansión da 4 más.",
+		"You're using all 4 Control Hub motor ports: an expansion hub adds 4 more.",
+	],
+	"ENG_MOVE_TO": ["Mover a: %s", "Move to: %s"],
+	"ENG_MOVE_SHORT": ["⇄", "⇄"],
+	"ENG_MOVED": ["%s pasó a %s (sin costo)", "%s moved to %s (no cost)"],
+	"RULE_CANT_MOVE": ["Esta pieza no tiene otro lado", "This part has no other side"],
+	"SOCK_LEFT_SENSOR": ["Sensor izquierdo", "Left sensor"],
+	"SOCK_RIGHT_SENSOR": ["Sensor derecho", "Right sensor"],
 	"SOCK_FRONT_LIFT": ["Adelante · elevador", "Front · lift"],
 	"SOCK_FRONT_SLIDE": ["Adelante · corredera", "Front · slide"],
 	"SOCK_FRONT_CLAW": ["Adelante · garra", "Front · claw"],

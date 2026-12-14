@@ -39,7 +39,28 @@ const TIME_SLACK := 2.0
 
 ## Rutina propia de un equipo: {"zone", "alt", "cycles", "delay", "park"}.
 ## zone = "" (no busca muestras) o una de ZONES; alt = otra zona que también sabe hacer ("" si no).
-static func routine_for(number: String, tier: int) -> Dictionary:
+static func routine_for(number: String, tier: int, skill := 1.0, robot_build := {}) -> Dictionary:
+	var routine := _base_routine(number, tier)
+	if robot_build.is_empty():
+		return routine
+	# Su autónomo depende de lo bien que lo programaron (`skill`) y de su robot.
+	var stats := PartsCatalog.stats_for(robot_build)
+	routine["each"] = SAMPLE_POINTS if stats.lift_max_height >= FieldSpec.HIGH_BASKET_LIP + 0.05 else 4
+	if stats.extension_max <= 0.0:
+		for key: String in ["zone", "alt"]:
+			if routine[key] == "submersible":
+				routine[key] = "near_yellow" if key == "zone" else ""
+	if int(routine["cycles"]) > 0:
+		routine["cycles"] = clampi(roundi(float(routine["cycles"]) * skill), 0, 5)
+		if int(routine["cycles"]) == 0:
+			routine["zone"] = ""
+	if not stats.has_claw:
+		routine["cycles"] = 0
+		routine["zone"] = ""
+	return routine
+
+
+static func _base_routine(number: String, tier: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("auto-" + number)
 	var routine := {"zone": "", "alt": "", "cycles": 0, "delay": 0.0, "park": true}
@@ -91,7 +112,7 @@ static func for_match(routine: Dictionary, match_seed: int) -> Dictionary:
 
 
 static func expected_points(routine: Dictionary) -> int:
-	return int(routine["cycles"]) * SAMPLE_POINTS + (PARK_POINTS if routine["park"] else 0)
+	return int(routine["cycles"]) * int(routine.get("each", SAMPLE_POINTS)) + (PARK_POINTS if routine["park"] else 0)
 
 
 static func zone_rect(zone: String) -> Rect2:

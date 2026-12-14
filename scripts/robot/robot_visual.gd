@@ -111,6 +111,8 @@ func _build_extras(robot: Node3D, parts: Dictionary, y0: float) -> void:
 		"frame": [Vector3(0, y0 + 0.048, 0), 0.0],
 		"left": [Vector3(-0.222, y0 + 0.03, 0), 0.0],
 		"right": [Vector3(0.222, y0 + 0.03, 0), PI],
+		"left_sensor": [Vector3(-0.222, y0 + 0.08, 0.12), 0.0],
+		"right_sensor": [Vector3(0.222, y0 + 0.08, 0.12), PI],
 	}
 	for socket: String in mounts:
 		if not parts.has(socket):
@@ -119,7 +121,7 @@ func _build_extras(robot: Node3D, parts: Dictionary, y0: float) -> void:
 		model.position = mounts[socket][0]
 		model.rotation.y = mounts[socket][1]
 		if PartsCatalog.category_of(String(parts[socket])) == "sensor":
-			model.rotation.z = PI * 0.5 * (1.0 if socket == "left" else -1.0)
+			model.rotation.z = PI * 0.5 * (1.0 if socket.begins_with("left") else -1.0)
 		robot.add_child(model)
 	if parts.has("gearbox"):
 		for sz: float in [-1.0, 1.0]:

@@ -11,14 +11,16 @@ enum Tier { WEAK, MID, GOOD, ELITE }
 
 const TIER_KEYS := ["TIER_WEAK", "TIER_MID", "TIER_GOOD", "TIER_ELITE"]
 ## Puntos de partido que aporta un equipo sin contar el final (autónomo + manual), [media, desv.].
-## Ajustado el 2026-12-14 a lo que la IA anota de verdad en el campo (tests/tools/ai_bench.gd,
-## alianzas de 2: débil ~45, media ~70, buena ~125, élite ~190 con el final), para que la tabla
-## y los partidos que juega el jugador cuenten la misma historia.
+## Ajustado el 2026-12-14 a lo que la IA anota de verdad en el campo con sus robots armados con
+## piezas (tests/tools/ai_bench.gd, 4 partidos por nivel, alianzas de 2: débil ~30, media ~44,
+## buena ~112, élite ~193 con el final), para que la tabla y los partidos que juega el jugador
+## cuenten la misma historia. Referencia real (INTO THE DEEP): regionales, alianzas débiles 20-40
+## y fuertes 100-200; el mejor equipo del mundo ~150 de OPR.
 const CONTRIBUTION := {
-	Tier.WEAK: [20.0, 8.0], Tier.MID: [32.0, 10.0], Tier.GOOD: [55.0, 13.0], Tier.ELITE: [80.0, 16.0],
+	Tier.WEAK: [12.0, 5.0], Tier.MID: [19.0, 8.0], Tier.GOOD: [43.0, 12.0], Tier.ELITE: [71.0, 15.0],
 }
 ## De lo anterior, cuánto es del autónomo, [media, desv.].
-const AUTO := {Tier.WEAK: [3.0, 3.0], Tier.MID: [7.0, 4.0], Tier.GOOD: [12.0, 5.0], Tier.ELITE: [16.0, 6.0]}
+const AUTO := {Tier.WEAK: [2.0, 2.0], Tier.MID: [4.5, 3.0], Tier.GOOD: [9.5, 4.0], Tier.ELITE: [11.0, 5.0]}
 ## Plan del final por nivel: [plan, probabilidad de elegirlo].
 const ENDGAME_PLANS := {
 	Tier.WEAK: [["none", 0.25], ["park", 0.55], ["ascent_1", 0.2]],
@@ -38,6 +40,50 @@ const AI := {
 	Tier.GOOD: {"speed": 0.9, "pause": 0.5, "grab_miss": 0.08, "auto_cycles": 2},
 	Tier.ELITE: {"speed": 1.12, "pause": 0.1, "grab_miss": 0.02, "auto_cycles": 4},
 }
+## Cada equipo es la suma de tres cosas que no siempre van juntas (como en FTC: hay robots
+## buenísimos con drivers novatos y equipos de robot sencillo con un autónomo excelente):
+## - su robot, armado con piezas del mismo catálogo que el jugador (ROBOTS: plantillas por nivel;
+##   uno de cada 4 equipos trae un robot del nivel de al lado);
+## - la habilidad de sus drivers (`driver`, 0.55 a 1.25: velocidad, pausas y fallos al recoger);
+## - la calidad de su autónomo (`auto_skill`, 0.1 a 1.7: cuántas muestras mete en el autónomo).
+## En FTC el autónomo pesa ~25-30 % de lo que aporta un buen equipo (p. ej. OPR 126 = 36 de
+## autónomo + 101 del manual, temporada INTO THE DEEP; un OPR de ~150 ya era el 4 % mejor de
+## ~7,600 equipos), y la mayoría de los equipos nuevos casi no anota en el autónomo.
+const ROBOTS := {
+	Tier.WEAK: [
+		{"drive": "drive_traction", "front_lift": "lift_3", "front_claw": "claw_basic"},
+		{"drive": "drive_traction", "front_lift": "lift_3", "front_claw": "claw_basic", "back_hook": "hook_l1",
+			"left": "bumper", "right": "bumper"},
+		{"drive": "drive_mecanum", "electronics": "expansion_hub", "front_lift": "lift_3", "front_claw": "claw_basic"},
+	],
+	Tier.MID: [
+		{"drive": "drive_mecanum", "electronics": "expansion_hub", "front_lift": "lift_3", "front_slide": "slide_15",
+			"front_claw": "claw_basic", "back_hook": "hook_l1"},
+		{"drive": "drive_mecanum", "electronics": "expansion_hub", "front_lift": "lift_4", "front_claw": "claw_basic",
+			"back_hook": "hook_l2"},
+		{"drive": "drive_traction", "electronics": "expansion_hub", "front_lift": "lift_4", "front_slide": "slide_30",
+			"front_claw": "claw_wrist", "back_hook": "hook_l2", "bottom": "odometry_2wheel"},
+	],
+	Tier.GOOD: [
+		{"drive": "drive_mecanum", "gearbox": "gear_speed", "electronics": "expansion_hub", "front_lift": "lift_4",
+			"front_slide": "slide_30", "front_claw": "claw_wrist", "back_hook": "hook_l2", "bottom": "odometry_2wheel"},
+		PartsCatalog.COMPETITIVE_BUILD,
+		{"drive": "drive_omni_x", "electronics": "expansion_hub", "front_lift": "lift_4", "front_slide": "slide_30",
+			"front_claw": "claw_sensor", "back_hook": "hook_l3", "bottom": "odometry_pods", "top": "camera"},
+	],
+	Tier.ELITE: [
+		{"drive": "drive_mecanum_pro", "gearbox": "gear_brushless", "electronics": "expansion_hub",
+			"bottom": "odometry_pods", "top": "camera_apriltag", "front_lift": "lift_4_fast", "front_slide": "slide_45",
+			"front_claw": "claw_roller", "back_hook": "hook_l3", "battery": "battery_hd"},
+		{"drive": "drive_mecanum", "gearbox": "gear_speed", "electronics": "expansion_hub", "bottom": "odometry_pods",
+			"front_lift": "lift_4_fast", "front_slide": "slide_30", "front_claw": "claw_diff", "back_hook": "hook_l3"},
+	],
+}
+## Habilidad media de los drivers y del autónomo por nivel [media, desv.].
+const DRIVER := {Tier.WEAK: [0.68, 0.07], Tier.MID: [0.92, 0.08], Tier.GOOD: [1.0, 0.08], Tier.ELITE: [1.18, 0.05]}
+const AUTO_SKILL := {Tier.WEAK: [0.5, 0.35], Tier.MID: [0.8, 0.35], Tier.GOOD: [1.0, 0.3], Tier.ELITE: [1.2, 0.25]}
+## Nivel de ascenso más alto que deja cada gancho (sin gancho: estacionarse).
+const HOOK_LEVEL := {"": 0, "hook_l1": 1, "hook_l2": 2, "hook_l3": 3, "hook_l3_fast": 3}
 
 ## Dificultad elegida por el jugador: cambia qué tan rápido juega la IA en el campo, cuánto
 ## anotan los equipos en los partidos simulados y qué tan fuertes salen los equipos de cada evento.
@@ -77,6 +123,10 @@ var foul_rate := 0.6
 var judged := 0.5
 ## Si defiende a veces (se mete en el camino de los rivales): 0 a ~0.06 por decisión.
 var aggression := 0.0
+## Su robot (piezas por lugar, como el del jugador), sus drivers y su autónomo (ver ROBOTS).
+var build := {}
+var driver := 1.0
+var auto_skill := 1.0
 
 # Estadísticas de clasificación (sin los partidos de suplente).
 var plays := 0
@@ -106,16 +156,63 @@ static func generate(rng: RandomNumberGenerator, team_number: String, weights: A
 	var shift := float(DIFFICULTY[difficulty]["shift"])
 	if rng.randf() < absf(shift):
 		team.tier = clampi(team.tier + int(signf(shift)), Tier.WEAK, Tier.ELITE) as Tier
+	team.build = robot_for(team.tier, rng)
+	team.driver = clampf(rng.randfn(DRIVER[team.tier][0], DRIVER[team.tier][1]), 0.55, 1.25)
+	team.auto_skill = clampf(rng.randfn(AUTO_SKILL[team.tier][0], AUTO_SKILL[team.tier][1]), 0.1, 1.7)
+	# Lo que aporta en un partido simulado sale de su robot y de sus drivers (con el promedio de su
+	# nivel calibrado en el campo), y el autónomo de su calidad de autónomo.
 	var c: Array = CONTRIBUTION[team.tier]
-	team.contribution = maxf(4.0, rng.randfn(c[0], c[1] * 0.5))
+	var relative := robot_power(team.build) / typical_power(team.tier) * team.driver / float(DRIVER[team.tier][0])
+	team.contribution = maxf(4.0, float(c[0]) * relative * rng.randfn(1.0, 0.08))
 	var a: Array = AUTO[team.tier]
-	team.auto_mean = clampf(rng.randfn(a[0], a[1] * 0.5), 0.0, team.contribution * 0.6)
-	team.endgame = _pick_plan(rng, ENDGAME_PLANS[team.tier])
+	team.auto_mean = clampf(float(a[0]) * team.auto_skill / float(AUTO_SKILL[team.tier][0]) * relative,
+		0.0, team.contribution * 0.6)
+	team.endgame = _cap_plan(_pick_plan(rng, ENDGAME_PLANS[team.tier]), team.build)
 	team.endgame_success = clampf(ENDGAME_SUCCESS[team.tier] + rng.randf_range(-0.1, 0.1), 0.2, 1.0)
 	team.foul_rate = FOULS_PER_MATCH[team.tier] * rng.randf_range(0.5, 1.6)
 	team.judged = clampf(rng.randfn(0.35 + 0.15 * team.tier, 0.18), 0.0, 1.0)
 	team.aggression = 0.04 if rng.randf() < 0.15 else 0.0
 	return team
+
+
+## Robot de un equipo de su nivel; uno de cada 4 trae el de un nivel de al lado.
+static func robot_for(level: int, rng: RandomNumberGenerator) -> Dictionary:
+	var pick_tier := level
+	if rng.randf() < 0.25:
+		pick_tier = clampi(level + (1 if rng.randf() < 0.5 else -1), Tier.WEAK, Tier.ELITE)
+	var options: Array = ROBOTS[pick_tier]
+	return (options[rng.randi() % options.size()] as Dictionary).duplicate()
+
+
+## Qué tan capaz es un robot (1.0 = el robot competitivo): velocidad, si alcanza la canasta alta
+## o solo la baja, alcance de la corredera, tamaño de la garra y si se mueve de lado.
+static func robot_power(robot_build: Dictionary) -> float:
+	var stats := PartsCatalog.stats_for(robot_build)
+	if not stats.has_claw:
+		return 0.2
+	var basket := 1.0 if stats.lift_max_height >= FieldSpec.HIGH_BASKET_LIP + 0.05 else 0.5
+	var power := basket * (stats.max_speed / 1.4) * (1.0 if stats.can_strafe else 0.85)
+	power *= 1.0 + 0.25 * stats.extension_max + 0.4 * (stats.intake_size.x - 0.26)
+	power *= 0.85 + 0.15 * stats.lift_speed
+	return power
+
+
+## Promedio de robot_power de las plantillas de un nivel (para escalar lo que aporta).
+static func typical_power(level: int) -> float:
+	var total := 0.0
+	for robot_build: Dictionary in ROBOTS[level]:
+		total += robot_power(robot_build)
+	return total / float((ROBOTS[level] as Array).size())
+
+
+## Su plan del final no puede pasar de lo que deja su gancho.
+static func _cap_plan(plan: String, robot_build: Dictionary) -> String:
+	if not plan.begins_with("ascent"):
+		return plan
+	var top := int(HOOK_LEVEL.get(String(robot_build.get("back_hook", robot_build.get("front_hook", ""))), 0))
+	if top == 0:
+		return "park"
+	return "ascent_%d" % mini(int(plan.right(1)), top)
 
 
 static func _pick_plan(rng: RandomNumberGenerator, plans: Array) -> String:
@@ -171,7 +268,15 @@ func record_match(alliance_points: int, alliance_auto: int, alliance_ascent: int
 
 ## Lo que necesita RobotAI para manejar como este equipo en el campo.
 func ai_params() -> Dictionary:
-	var params: Dictionary = AI[tier].duplicate()
+	if build.is_empty():
+		_fill_old_save()
+	# Cómo manejan sus drivers: de lo peor (débil) a lo mejor (élite) según `driver`.
+	var t := clampf((driver - 0.55) / 0.7, 0.0, 1.0)
+	var params := {
+		"speed": lerpf(AI[Tier.WEAK]["speed"], AI[Tier.ELITE]["speed"], t),
+		"pause": lerpf(AI[Tier.WEAK]["pause"], AI[Tier.ELITE]["pause"], t),
+		"grab_miss": lerpf(AI[Tier.WEAK]["grab_miss"], AI[Tier.ELITE]["grab_miss"], t),
+	}
 	var level: Dictionary = DIFFICULTY[difficulty]
 	params["speed"] = float(params["speed"]) * float(level["speed"])
 	params["pause"] = float(params["pause"]) * float(level["pause"])
@@ -180,15 +285,29 @@ func ai_params() -> Dictionary:
 	params["endgame_success"] = endgame_success
 	params["aggression"] = aggression
 	params["tier"] = tier
-	params["auto"] = AutoStrategy.routine_for(number, tier)
+	params["build"] = build.duplicate()
+	params["driver"] = driver
+	params["auto_skill"] = auto_skill
+	params["auto"] = AutoStrategy.routine_for(number, tier, auto_skill, build)
 	return params
+
+
+## Partidas guardadas antes del 2026-12-14 no traían robot ni habilidades: salen de su número.
+func _fill_old_save() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("robot-" + number)
+	build = robot_for(tier, rng)
+	driver = float(DRIVER[tier][0])
+	auto_skill = float(AUTO_SKILL[tier][0])
+	endgame = _cap_plan(endgame, build)
 
 
 func to_dict() -> Dictionary:
 	var data := {}
 	for key: String in [
 		"number", "name", "tier", "is_player", "contribution", "auto_mean", "endgame", "endgame_success",
-		"foul_rate", "judged", "aggression", "plays", "wins", "losses", "ties", "ranking_points",
+		"foul_rate", "judged", "aggression", "build", "driver", "auto_skill", "plays", "wins", "losses", "ties",
+		"ranking_points",
 		"auto_sum", "ascent_sum", "points_sum", "high_score",
 	]:
 		data[key] = get(key)
@@ -199,27 +318,13 @@ static func from_dict(data: Dictionary) -> TeamProfile:
 	var team := TeamProfile.new()
 	for key: String in data:
 		team.set(key, data[key])
+	if team.build.is_empty() and not team.is_player:
+		team._fill_old_save()
 	return team
 
 
-## Piezas visibles del robot de un equipo de la IA según su nivel (solo cambia cómo se ve; su
-## desempeño sale del perfil). Así cada equipo trae un robot distinto, como en un torneo real.
+## Robot de un equipo de la IA que no trae uno guardado (equipos de práctica): sale de su número.
 static func visual_parts(tier_value: int, team_number: String) -> Dictionary:
-	var pick := absi(team_number.hash())
-	var options := [
-		[{"drive": "drive_traction", "front_claw": "claw_basic"},
-			{"drive": "drive_traction", "front_claw": "claw_wrist", "left": "bumper", "right": "bumper"}],
-		[{"drive": "drive_mecanum", "front_claw": "claw_wrist", "back_hook": "hook_l2"},
-			{"drive": "drive_mecanum", "front_claw": "claw_basic", "top": "camera", "back_hook": "hook_l1"}],
-		[{"drive": "drive_mecanum", "gearbox": "gear_speed", "electronics": "expansion_hub", "bottom": "odometry_pods",
-			"front_claw": "claw_wrist", "back_hook": "hook_l3"},
-			{"drive": "drive_omni_x", "electronics": "expansion_hub", "bottom": "odometry_2wheel",
-			"front_claw": "claw_sensor", "back_hook": "hook_l2", "left": "bumper_alu", "right": "bumper_alu"}],
-		[{"drive": "drive_mecanum_pro", "gearbox": "gear_brushless", "electronics": "expansion_hub",
-			"bottom": "odometry_pods", "top": "camera_apriltag", "front_claw": "claw_roller", "back_hook": "hook_l3_fast",
-			"battery": "battery_hd"},
-			{"drive": "drive_swerve", "electronics": "expansion_hub", "bottom": "odometry_pods", "top": "camera_apriltag",
-			"front_claw": "claw_diff", "back_hook": "hook_l3", "frame": "frame_light"}],
-	]
-	var level: Array = options[clampi(tier_value, 0, options.size() - 1)]
-	return (level[pick % level.size()] as Dictionary).duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("robot-" + team_number)
+	return robot_for(clampi(tier_value, Tier.WEAK, Tier.ELITE), rng)

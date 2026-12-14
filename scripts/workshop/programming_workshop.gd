@@ -14,6 +14,8 @@ class PaletteBlock:
 	var workshop: Control
 
 	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if disabled:
+			return null
 		var preview := Label.new()
 		preview.text = tr(AutoProgram.BLOCKS[op][0])
 		set_drag_preview(preview)
@@ -105,9 +107,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _runner == null:
+	if _runner == null or _auto_over:
 		return
-	_test_time += delta
+	_test_time = minf(_test_time + delta, TEST_SECONDS)
 	_runner.update(delta)
 	_human_player.update(delta)
 	for zone: ScoringZone in _zones["baskets"]:
@@ -116,17 +118,36 @@ func _physics_process(delta: float) -> void:
 				sample.scored = true
 				_score.add(zone.event, true)
 	if _test_time >= TEST_SECONDS and not _auto_over:
-		_auto_over = true
-		_runner.done = true
-		# Fin del autónomo: estacionado en la zona de observación suma 3.
-		if (_zones["observation"][FieldSpec.Alliance.RED] as ScoringZone).contains(_robot):
-			_score.add("park", true)
+		_end_test()
+		return
 	if _runner.done:
 		_robot.drive_input = Vector2.ZERO
 		_robot.turn_input = 0.0
 		_robot.lift_input = 0.0
 		_robot.extension_input = 0.0
 	_status.text = tr("PROG_STATUS") % [_test_time, TEST_SECONDS, _score.total()]
+
+
+## A los 30 s el autónomo termina como en un partido: todo se congela donde quedó (robot,
+## mecanismos y muestras) y se cuentan estacionarse o el ascenso de nivel 1.
+func _end_test() -> void:
+	_auto_over = true
+	_runner.done = true
+	_robot.drive_input = Vector2.ZERO
+	_robot.turn_input = 0.0
+	_robot.lift_input = 0.0
+	_robot.extension_input = 0.0
+	if _robot.hook.side() != 0:
+		_robot.hook.input = 0.0
+	if _robot.hook.side() != 0 and _robot.hook.touches_low_rung():
+		_score.add("ascent_1", true)
+	elif (_zones["observation"][FieldSpec.Alliance.RED] as ScoringZone).contains(_robot):
+		_score.add("park", true)
+	for body: Node in _preview_world.find_children("*", "RigidBody3D", true, false):
+		(body as RigidBody3D).freeze = true
+	current_block = -1
+	_rebuild_list()
+	_status.text = tr("PROG_STATUS_END") % [TEST_SECONDS, _score.total()]
 
 
 # --- Edición del programa ---------------------------------------------------------------
@@ -194,6 +215,12 @@ func _block_row(i: int) -> BlockRow:
 	label.add_theme_font_size_override("font_size", 17)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(label)
+	var missing := AutoProgram.missing_part(block["op"], GameState.robot_stats())
+	if not missing.is_empty():
+		# El robot ya no tiene la pieza (se quitó en el taller): el bloque se salta.
+		label.text += "  " + tr("PROG_BLOCK_SKIPPED") % tr(missing)
+		label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.85))
+		row.modulate = Color(1, 1, 1, 0.6)
 	if block["op"] == "lift":
 		var options := OptionButton.new()
 		for key: String in ["LIFT_DOWN", "LIFT_LOW", "LIFT_HIGH", "LIFT_CHAMBER_HIGH", "LIFT_CHAMBER_LOW", "LIFT_WALL"]:
@@ -228,6 +255,8 @@ func _unit(op: String) -> String:
 		return "°"
 	if op == "wait":
 		return "s"
+	if op in ["ascend", "align_sample", "intake_color"]:
+		return ""
 	return "cm"
 
 
@@ -322,6 +351,18 @@ func _palette_panel() -> PanelContainer:
 	panel.add_child(box)
 	box.add_child(GameTheme.header(tr("PROG_PALETTE"), GameTheme.GOLD, 22))
 	box.add_child(_text("PROG_PALETTE_HINT", 13, Color(1, 1, 1, 0.6)))
+	box.add_child(_text("PROG_PARTS_HINT", 12, Color(0.75, 1.0, 0.95, 0.8)))
+	# Los bloques dependen de las piezas montadas en el taller: lo que falta queda en gris.
+	var stats := GameState.robot_stats()
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var blocks := VBoxContainer.new()
+	blocks.add_theme_constant_override("separation", 6)
+	blocks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(blocks)
+	box = blocks
 	var last_category := ""
 	for op: String in AutoProgram.BLOCK_ORDER:
 		var info: Array = AutoProgram.BLOCKS[op]
@@ -340,6 +381,12 @@ func _palette_panel() -> PanelContainer:
 		block.add_theme_stylebox_override("hover", _style(color.lightened(0.15), 8))
 		block.add_theme_stylebox_override("pressed", _style(color.darkened(0.1), 8))
 		block.pressed.connect(func() -> void: insert_block(AutoProgram.make_block(op), program.size()))
+		var missing := AutoProgram.missing_part(op, stats)
+		if not missing.is_empty():
+			block.disabled = true
+			block.modulate = Color(1, 1, 1, 0.45)
+			block.tooltip_text = tr(missing)
+			block.add_theme_stylebox_override("disabled", _style(color.darkened(0.45), 8))
 		box.add_child(block)
 	return panel
 

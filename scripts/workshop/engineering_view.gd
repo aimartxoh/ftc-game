@@ -135,6 +135,7 @@ func apply_mode() -> void:
 	robot._update_lift_nodes()
 	if robot.hook.side() != 0:
 		robot.hook.extension = robot.hook.max_extension() if mode == Mode.EXPANDED else 0.0
+		robot.hook.deployed = mode != Mode.STOWED
 		robot.hook._update_visual()
 	if mode == Mode.STOWED and robot.visual.claw:
 		# Configuración inicial: la garra se pliega hacia arriba junto al elevador.

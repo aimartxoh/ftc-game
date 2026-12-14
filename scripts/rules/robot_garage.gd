@@ -131,6 +131,15 @@ func install(socket: String, id: String) -> String:
 	return ""
 
 
+## Pasa la pieza de `socket` a su lugar espejo (adelante ↔ atrás, izquierda ↔ derecha); no cuesta.
+func move(socket: String) -> String:
+	var result := PartsCatalog.moved(working, socket)
+	if not String(result["reason"]).is_empty():
+		return result["reason"]
+	working = result["build"]
+	return ""
+
+
 func remove(socket: String) -> String:
 	if not working.has(socket):
 		return "RULE_UNKNOWN"
@@ -201,4 +210,10 @@ static func from_dict(data: Dictionary) -> RobotGarage:
 	garage.unlocked_event = String(data.get("unlocked_event", ""))
 	garage.unlocked_tier = int(data.get("unlocked_tier", 0))
 	garage.seen_tier = int(data.get("seen_tier", 0))
+	# Partidas de antes del 2026-12-14: los sensores iban en "left"/"right" (ahora son de defensas).
+	for build: Dictionary in [garage.installed, garage.working]:
+		for side: String in ["left", "right"]:
+			if build.has(side) and PartsCatalog.category_of(String(build[side])) == "sensor":
+				build[side + "_sensor"] = build[side]
+				build.erase(side)
 	return garage

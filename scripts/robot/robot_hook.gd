@@ -11,7 +11,8 @@ extends RefCounted
 ## Medidas y puntos del Competition Manual de INTO THE DEEP (tabla 10-2); la mecánica es nuestra.
 
 ## Distancia del gancho detrás del centro del chasis (el chasis mide 0.42: sobresale 2 cm).
-const BACK := 0.23
+## Tubo a 21 cm del centro: con su grosor queda dentro del cubo de 18 in (R101) al empezar.
+const BACK := 0.21
 ## Altura de la punta del gancho con el tubo recogido.
 const BASE_HEIGHT := 0.2
 const MAX_EXTENSION := 0.85  ## La punta llega a 1.05 m: sobra para la barra alta (0.914).
@@ -29,6 +30,9 @@ var input := 0.0
 var extension := 0.0
 ## 0 = no está colgado; 2 o 3 = nivel de ascenso.
 var hung_level := 0
+## Al empezar el partido el gancho en J va plegado hacia arriba y adentro (así el robot cabe en
+## el cubo de 18 in); se despliega la primera vez que se sube el tubo.
+var deployed := false
 var _robot: Robot
 var _last_tip_y := 0.0
 var _rung_top := 0.0
@@ -103,6 +107,8 @@ func update(delta: float) -> void:
 	if not _robot.arm_hits_field(xform, _robot.lift_height, _robot.extension, next) \
 			or _robot.arm_hits_field(xform, _robot.lift_height, _robot.extension, extension):
 		extension = next
+	if extension > 0.03:
+		deployed = true
 	_update_visual()
 	var tip := tip_position()
 	var level := _crossed_rung(_last_tip_y, tip)
@@ -199,4 +205,5 @@ func _update_visual() -> void:
 	_tube.scale.y = top - 0.05
 	_tube.position = Vector3(0, 0.05 + (top - 0.05) * 0.5, side() * BACK)
 	_hook.position = Vector3(0, top, side() * BACK)
-	_hook.rotation.y = 0.0 if side() > 0 else PI
+	# Plegado: la J gira hacia arriba y hacia adentro del robot.
+	_hook.rotation = Vector3(0.0 if deployed else -PI * 0.5, (0.0 if side() > 0 else PI) + (0.0 if deployed else PI), 0)

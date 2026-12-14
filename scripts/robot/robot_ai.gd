@@ -65,6 +65,9 @@ var _auto_elapsed := 0.0
 var _backoff_dir := Vector3.ZERO
 var _after_backoff := State.SEEK
 var _stuck_anchor := Vector3.ZERO
+var _turn_anchor := 0.0
+var _turn_blocked := 0.0
+var _still_near := 0.0
 
 
 func _init(ai_robot: Robot, all_samples: Array[GameSample], own_basket: ScoringZone, own_park: Vector3) -> void:
@@ -108,6 +111,15 @@ func update(delta: float, clock: MatchClock) -> void:
 		if _blacklist[sample] <= 0.0:
 			_blacklist.erase(sample)
 	_retry = maxf(_retry - delta, 0.0)
+	# Un autónomo que se estaciona deja lo que esté haciendo a tiempo para llegar (como los
+	# programas reales, que cortan por tiempo). Si está anotando, termina eso primero.
+	if _in_auto and auto_park and not state in [State.AUTO_DONE, State.LIFT, State.OVER_BASKET, State.DROP]:
+		var trip := robot.global_position.distance_to(park_point) / 0.55 + 2.5
+		if clock.time_left < trip:
+			_release_claim()
+			_release_basket()
+			robot.lift_input = -1.0
+			_set_state(State.AUTO_DONE)
 	var endgame_time := clock.phase == MatchClock.Phase.TELEOP and clock.time_left <= endgame.start_time()
 	if endgame_time and state != State.PARK:
 		_release_claim()
@@ -236,9 +248,15 @@ func _approach() -> void:
 	var plan := _grab_plan(_target.global_position)
 	var stand: Vector3 = plan[0]
 	robot.lift_input = -1.0
-	var arrived := drive_to(stand, _target.global_position, 0.02)
+	var arrived := drive_routed(stand, _target.global_position, 0.02)
 	# Estira la corredera al llegar (y la recoge mientras viaja, para no barrer muestras).
-	var goal_extension: float = plan[1] if arrived or robot.global_position.distance_to(stand) < 0.1 else 0.0
+	# Solo estira ya de frente a la muestra: estirada mientras gira, la garra pega en el marco del
+	# sumergible y el giro se traba.
+	var to_target := _target.global_position - robot.global_position
+	to_target.y = 0.0
+	var facing := absf(forward().signed_angle_to(to_target.normalized(), Vector3.UP)) < 0.2
+	var near := arrived or robot.global_position.distance_to(stand) < 0.1
+	var goal_extension: float = plan[1] if near and facing else 0.0
 	robot.extension_input = clampf((goal_extension - robot.extension) * 8.0, -1.0, 1.0)
 	var claw := robot.claw_position()
 	var gap := Vector2(claw.x - _target.global_position.x, claw.z - _target.global_position.z).length()
@@ -292,6 +310,10 @@ func _pick_sample() -> GameSample:
 			continue
 		if _in_auto and auto_zone.has_area() and not _in_zone(sample.global_position):
 			continue
+		# Las que quedaron en una esquina, bajo una canasta, no se alcanzan sin trabarse contra
+		# el muro y el compañero que está anotando (y en la zona de red ya cuentan).
+		if absf(sample.global_position.x) > 1.38 and absf(sample.global_position.z) > 1.38:
+			continue
 		var cost := robot.global_position.distance_to(sample.global_position) + _rng.randf() * 0.3
 		if cost < best_cost:
 			best_cost = cost
@@ -328,12 +350,57 @@ func drive_to(point: Vector3, face: Vector3, tolerance: float) -> bool:
 	to_point.y = 0.0
 	var to_face := face - robot.global_position
 	to_face.y = 0.0
+	if not robot.stats.can_strafe and to_point.length() > maxf(tolerance, 0.03) + 0.12:
+		# Chasis tanque (ruedas de tracción): no se mueve de lado. Gira hacia donde va (de frente o
+		# de reversa, lo que gire menos), avanza, y al llegar gira hacia donde debe quedar viendo.
+		var travel := to_point.normalized()
+		var reverse := forward().dot(travel) < -0.2
+		var aim := -travel if reverse else travel
+		var error := forward().signed_angle_to(aim, Vector3.UP)
+		robot.turn_input = clampf(-error * 2.5, -1.0, 1.0)
+		var along := clampf(to_point.length() * 3.0, 0.15, 1.0) * maxf(0.0, cos(error)) ** 3
+		robot.drive_input = _to_driver_frame(travel * along)
+		return false
 	var yaw_error := forward().signed_angle_to(to_face.normalized(), Vector3.UP) if to_face.length() > 0.01 else 0.0
 	robot.turn_input = clampf(-yaw_error * 2.5, -1.0, 1.0)
 	var distance := to_point.length()
 	var speed := clampf(distance * 3.0, 0.15, 1.0)
 	robot.drive_input = _to_driver_frame(to_point.normalized() * speed) if distance > tolerance else Vector2.ZERO
+	if _turn_is_blocked(yaw_error):
+		# Pegado a un muro o a una canasta no puede girar (las esquinas o el brazo chocarían):
+		# se aparta hacia el centro del campo mientras gira y luego vuelve.
+		var center := -robot.global_position
+		center.y = 0.0
+		if robot.stats.can_strafe:
+			robot.drive_input = _to_driver_frame(center.normalized() * 0.5)
+		else:
+			robot.drive_input = _to_driver_frame(forward() * signf(forward().dot(center) + 0.01) * 0.5)
+		return false
+	# Ya casi llegó pero algo lo frena (el brazo topa con la canasta, el muro, otro robot):
+	# a pocos centímetros y quieto medio segundo cuenta como llegar.
+	var close := distance <= maxf(tolerance, 0.03) + 0.07 and absf(yaw_error) < 0.15
+	if close and robot.linear_velocity.length() < 0.08:
+		_still_near += robot.get_physics_process_delta_time()
+	else:
+		_still_near = 0.0
+	if _still_near > 0.5:
+		_still_near = 0.0
+		return true
 	return distance <= maxf(tolerance, 0.03) and absf(yaw_error) < 0.08
+
+
+## Quiere girar bastante pero en 0.8 s casi no giró: el giro está bloqueado.
+func _turn_is_blocked(yaw_error: float) -> bool:
+	var yaw := robot.global_rotation.y
+	if absf(yaw_error) < 0.3 or absf(angle_difference(yaw, _turn_anchor)) > 0.1:
+		_turn_anchor = yaw
+		_turn_blocked = 0.0
+		return false
+	_turn_blocked += robot.get_physics_process_delta_time()
+	if _turn_blocked > 1.4:
+		_turn_anchor = yaw
+		_turn_blocked = 0.0
+	return _turn_blocked > 0.8
 
 
 func _to_driver_frame(world: Vector3) -> Vector2:
@@ -349,7 +416,7 @@ func forward() -> Vector3:
 ## Atorado = quiere moverse pero en los últimos segundos no avanzó ni 6 cm (empujando algo,
 ## temblando contra una pared o girando en su lugar).
 func _is_stuck() -> bool:
-	var wants_to := robot.drive_input.length() > 0.2
+	var wants_to := robot.drive_input.length() > 0.1 or absf(robot.turn_input) > 0.5
 	if not wants_to or robot.global_position.distance_to(_stuck_anchor) > 0.06:
 		_stuck_anchor = robot.global_position
 		_stuck_timer = 0.0
@@ -443,7 +510,21 @@ static func route(from: Vector3, to: Vector3) -> Vector3:
 		+ Vector2.ONE * (SUBMERSIBLE_CLEARANCE - 0.05)
 	var a := Vector2(from.x, from.z)
 	var b := Vector2(to.x, to.z)
-	if not _segment_hits_box(a, b, half):
+	if absf(b.x) < half.x and absf(b.y) < half.y:
+		# El destino está pegado al sumergible (pararse a tomar una muestra de adentro): se llega
+		# por la cara más cercana. Ya de ese lado, derecho; si no, rodea hasta ese lado.
+		var gap_b := half - b.abs()
+		var exit := Vector2(signf(b.x) * (half.x + 0.02), b.y) if gap_b.x < gap_b.y \
+			else Vector2(b.x, signf(b.y) * (half.y + 0.02))
+		# "De ese lado" = al menos tan afuera como el destino y sin cortar la esquina del marco.
+		var inner := Vector2(absf(b.x) - 0.01, half.y) if gap_b.x < gap_b.y else Vector2(half.x, absf(b.y) - 0.01)
+		var outward := a.x * signf(b.x) if gap_b.x < gap_b.y else a.y * signf(b.y)
+		var same_side := outward >= (absf(b.x) if gap_b.x < gap_b.y else absf(b.y)) - 0.01 \
+			and not _segment_hits_box(a, b, inner)
+		if same_side or not _segment_hits_box(a, exit, half - Vector2.ONE * 0.01):
+			return to if same_side else Vector3(exit.x, 0, exit.y)
+		b = exit
+	elif not _segment_hits_box(a, b, half):
 		return to
 	if absf(a.x) < half.x and absf(a.y) < half.y:
 		# Ya está pegado al sumergible: primero se despega por el lado más cercano (si no, desde
@@ -458,13 +539,28 @@ static func route(from: Vector3, to: Vector3) -> Vector3:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			var corner := Vector2(sx * corner_half.x, sz * corner_half.y)
-			if _segment_hits_box(a, corner, half):
+			# Una esquina en la que ya está no sirve de punto de paso (se quedaba quieto en ella).
+			if a.distance_to(corner) < 0.1 or _segment_hits_box(a, corner, half):
 				continue
-			var length := a.distance_to(corner) + corner.distance_to(b)
+			var length := a.distance_to(corner) + _tail_length(corner, b, corner_half, half)
 			if length < best_length:
 				best_length = length
 				best = Vector3(corner.x, 0, corner.y)
 	return best
+
+
+## Lo que falta desde la esquina `c` hasta `b`: directo si está libre, si no por otra esquina.
+static func _tail_length(c: Vector2, b: Vector2, corner_half: Vector2, half: Vector2) -> float:
+	if not _segment_hits_box(c, b, half):
+		return c.distance_to(b)
+	var best := INF
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var other := Vector2(sx * corner_half.x, sz * corner_half.y)
+			if other.distance_to(c) < 0.01 or _segment_hits_box(c, other, half) or _segment_hits_box(other, b, half):
+				continue
+			best = minf(best, c.distance_to(other) + other.distance_to(b))
+	return best if best < INF else c.distance_to(b) + 10.0
 
 
 ## Si el segmento a-b corta el rectángulo centrado en el origen de medio tamaño `half`.
