@@ -116,3 +116,5 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 
 - `WARNING: Jolt Physics job system exceeded the maximum number of jobs` aparece en las pruebas que cargan varios matches seguidos; no aparece en la prueba de humo de un solo match.
 - Las muestras del sumergible deben ir amontonadas en varias capas (así se ve en el video de referencia); ahora van en una sola capa. Medir rendimiento antes de cambiarlo.
+
+- 2026-12-13: el taller de ingeniería está abierto entre partidos durante todo el evento (como el pit en FTC); solo es de solo lectura cuando la temporada terminó. Antes del primer partido de cada evento el flujo sigue pasando por el taller.

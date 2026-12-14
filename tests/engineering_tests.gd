@@ -252,7 +252,7 @@ func test_engineering_screen() -> bool:
 
 
 ## Un guardado de antes del taller (evento ya empezado) deja pasar por el taller una vez; después,
-## con el evento empezado, el taller solo se puede ver.
+## con el evento empezado, el taller se puede seguir usando entre partidos.
 func test_old_save_opens_workshop() -> bool:
 	var state := r.root.get_node("GameState")
 	var saved: SeasonProgress = state.get("season")
@@ -269,11 +269,14 @@ func test_old_save_opens_workshop() -> bool:
 	state.set("season", loaded)
 	r.check(state.needs_engineering(), "guardado viejo con el evento empezado: pasa por el taller")
 	state.finish_engineering()
-	r.check(not state.engineering_open(), "después ya no se cambian piezas en este evento")
+	r.check(not state.needs_engineering(), "ya pasó por el taller en este evento: no lo pide otra vez")
+	r.check(state.engineering_open(), "entre partidos el taller sigue abierto")
 	var workshop: Control = (load(ENGINEERING_SCENE) as PackedScene).instantiate()
 	r.root.add_child(workshop)
 	await r._frames(3)
-	r.check(not workshop.install("front_claw", "claw_basic"), "taller cerrado: se ve pero no se cambia")
+	r.check(workshop.install("top", "ballast"), "con el evento empezado se puede montar una pieza")
+	var removed: bool = workshop.remove("top")
+	r.check(removed, "y quitarla otra vez")
 	workshop.queue_free()
 	await r._frames(2)
 	state.set("season", saved)

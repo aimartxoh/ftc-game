@@ -39,18 +39,19 @@ func robot_stats() -> RobotStats:
 
 
 ## El taller de ingeniería se abre antes del primer partido de cada evento.
+## El taller está abierto entre partidos mientras la temporada siga en juego (como en FTC: los
+## equipos reparan y cambian piezas en el pit entre partidos; el robot debe seguir siendo legal).
 func engineering_open() -> bool:
-	var t := tournament()
-	if not season.is_playable():
-		return false
-	if season.garage.unlocked_event == season.event_id() and season.garage.engineered_event != season.event_id():
-		return true
-	return t == null or (t.phase == Tournament.Phase.QUALS and t.history.is_empty())
+	return season.is_playable()
 
 
 ## Todavía no pasa por el taller en este evento: el siguiente paso es ingeniería.
 func needs_engineering() -> bool:
-	return engineering_open() and season.garage.engineered_event != season.event_id()
+	if not engineering_open() or season.garage.engineered_event == season.event_id():
+		return false
+	var t := tournament()
+	var fresh := t == null or (t.phase == Tournament.Phase.QUALS and t.history.is_empty())
+	return fresh or season.garage.unlocked_event == season.event_id()
 
 
 func finish_engineering() -> void:

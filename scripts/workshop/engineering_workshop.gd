@@ -133,7 +133,7 @@ func select_part(id: String) -> void:
 
 
 ## Monta `id` en `socket` del robot en armado (no se paga hasta confirmar).
-## Con el evento ya empezado el taller solo se puede ver (los cambios van entre eventos).
+## Con la temporada terminada el taller solo se puede ver; entre partidos siempre se puede cambiar.
 func locked() -> bool:
 	return not GameState.engineering_open()
 
@@ -386,8 +386,9 @@ func refresh() -> void:
 	discard_button.disabled = not garage.has_changes()
 	next_button.disabled = garage.has_changes()
 	next_button.tooltip_text = tr("ENG_CONFIRM_FIRST") if garage.has_changes() else ""
+	# Ya hay un botón "< Temporada"; con el taller cerrado no se repite en el botón principal.
+	next_button.visible = not locked()
 	if locked():
-		next_button.text = tr("BTN_BACK_SEASON")
 		_status(tr("ENG_LOCKED"), GOLD)
 	_fill_catalog()
 	_fill_tree()
@@ -635,7 +636,7 @@ func _fill_tree() -> void:
 		row.add_child(text)
 		if buy.has(id):
 			row.add_child(_label(tr("ENG_NEW") % int(PartsCatalog.part(id)["price"]), 13, GOLD))
-		if socket != "drive":
+		if socket != "drive" and not locked():
 			var remove_button := _small_button("ENG_REMOVE", func() -> void: remove(socket))
 			remove_button.set_meta("socket", socket)
 			row.add_child(remove_button)
