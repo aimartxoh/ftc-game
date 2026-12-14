@@ -44,7 +44,8 @@ func _initialize() -> void:
 		"test_clip_after_two_seconds_in_zone", "test_practice_field_makes_clips",
 		"test_hook_hang_with_keys", "test_ai_ascends", "test_controllers_picked_up", "test_fouls",
 		"test_player_on_blue_alliance", "test_rebind_controls", "test_event_screen_phases",
-		"test_base_robot_limits", "test_claw_on_back", "test_engineering_screen", "test_old_save_opens_workshop",
+		"test_base_robot_limits", "test_claw_on_back",
+		"test_arm_moves_sides", "test_engineering_screen", "test_old_save_opens_workshop",
 		"test_mechanisms_hit_structure",
 	]
 	for test_name: String in physics_tests:

@@ -211,6 +211,28 @@ func test_claw_on_back() -> bool:
 	return true
 
 
+## Con el brazo atrás, poner una pieza del brazo adelante pasa el brazo entero al frente (sin
+## costo: son las mismas piezas) y el gancho se va al lado libre.
+func test_arm_moves_sides() -> bool:
+	var build := PartsCatalog.COMPETITIVE_BUILD.duplicate()
+	for kind: String in ["lift", "slide", "claw"]:
+		build["back_" + kind] = build["front_" + kind]
+		build.erase("front_" + kind)
+	build.erase("back_hook")
+	build["front_hook"] = "hook_l3"
+	var garage := RobotGarage.with_build(build)
+	garage.money = 0
+	r.check_eq(garage.install("front_claw", "claw_wrist"), "", "la garra se puede poner adelante")
+	r.check(garage.arm_moved, "avisa que el brazo se movió")
+	for kind: String in ["lift", "slide"]:
+		r.check(garage.working.has("front_" + kind) and not garage.working.has("back_" + kind), kind + " pasó al frente")
+	r.check(garage.working.has("back_hook") and not garage.working.has("front_hook"), "el gancho pasó atrás")
+	r.check_eq(garage.pending_cost(), 0, "mover el brazo no cuesta")
+	r.check_eq(garage.install("back_lift", "lift_4"), "", "y se puede regresar atrás")
+	r.check(garage.working.has("back_claw") and garage.working.has("front_hook"), "brazo atrás, gancho adelante")
+	return true
+
+
 ## La pantalla: soltar piezas en el visor, confirmar, quitar sin reembolso, y no se sigue a
 ## programación con cambios sin confirmar.
 func test_engineering_screen() -> bool:

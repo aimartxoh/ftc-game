@@ -118,3 +118,4 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 - Las muestras del sumergible deben ir amontonadas en varias capas (así se ve en el video de referencia); ahora van en una sola capa. Medir rendimiento antes de cambiarlo.
 
 - 2026-12-13: el taller de ingeniería está abierto entre partidos durante todo el evento (como el pit en FTC); solo es de solo lectura cuando la temporada terminó. Antes del primer partido de cada evento el flujo sigue pasando por el taller.
+- 2026-12-13: el brazo (elevador, corredera, garra) es uno solo; al poner una pieza del brazo del otro lado, el brazo entero se pasa a ese lado sin costo y el gancho se va al lado libre.

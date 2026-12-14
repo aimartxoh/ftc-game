@@ -190,6 +190,8 @@ const MESSAGES := {
 		"El tren motriz no se quita: cámbialo soltando otras ruedas encima",
 		"The drivetrain can't be removed: replace it by dropping other wheels on it",
 	],
+	"ENG_ARM_MOVED_FRONT": ["el brazo completo pasó al frente", "the whole arm moved to the front"],
+	"ENG_ARM_MOVED_BACK": ["el brazo completo pasó atrás", "the whole arm moved to the back"],
 	"RULE_ARM_ONE_SIDE": [
 		"Elevador, corredera y garra van del mismo lado (el brazo es uno)",
 		"Lift, slide and claw go on the same side (there is one arm)",

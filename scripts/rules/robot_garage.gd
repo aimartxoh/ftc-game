@@ -18,6 +18,9 @@ const PRIZE_AWARD := 750
 ## solo por dinero) y los eventos más difíciles pagan más.
 const PRIZE_MULTIPLIER := {"practice": 0.5, "regional": 1.0, "national": 1.5, "worlds": 2.0}
 
+## Si se pone una pieza del brazo del otro lado, el brazo entero (elevador, corredera, garra) se
+## pasa a ese lado; `arm_moved` lo avisa a la pantalla.
+var arm_moved := false
 var money := PartsCatalog.START_MONEY
 ## Piezas compradas: {id: cantidad}.
 var owned := {"drive_traction": 1}
@@ -108,12 +111,19 @@ func unlock(tier: int) -> void:
 
 
 func install(socket: String, id: String) -> String:
+	arm_moved = false
 	if not is_unlocked(id):
 		return "RULE_LOCKED"
-	var reason := PartsCatalog.check_install(working, socket, id)
+	var base := working
+	var reason := PartsCatalog.check_install(base, socket, id)
+	if reason == "RULE_ARM_ONE_SIDE":
+		base = PartsCatalog.arm_moved_to(working, socket.get_slice("_", 0))
+		reason = PartsCatalog.check_install(base, socket, id)
+		arm_moved = reason.is_empty()
 	if not reason.is_empty():
 		return reason
 	var before := working.duplicate()
+	working = base.duplicate()
 	working[socket] = id
 	if pending_cost() > money:
 		working = before

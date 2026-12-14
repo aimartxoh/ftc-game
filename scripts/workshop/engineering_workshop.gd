@@ -152,7 +152,10 @@ func install(socket: String, id: String) -> bool:
 		GameTheme.play("error")
 		return false
 	GameTheme.play("install")
-	_status(tr("ENG_INSTALLED") % [tr("PART_" + id.to_upper()), tr("SOCK_" + socket.to_upper())], GOOD)
+	var msg := tr("ENG_INSTALLED") % [tr("PART_" + id.to_upper()), tr("SOCK_" + socket.to_upper())]
+	if garage.arm_moved:
+		msg += " · " + tr("ENG_ARM_MOVED_FRONT" if socket.begins_with("front") else "ENG_ARM_MOVED_BACK")
+	_status(msg, GOOD)
 	selected_part = ""
 	view.active_part = ""
 	refresh()

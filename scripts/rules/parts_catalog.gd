@@ -184,6 +184,22 @@ static func arm_side(build: Dictionary) -> int:
 	return 0
 
 
+## `build` con el brazo (elevador, corredera, garra) pasado al lado `side` ("front" o "back"); si en
+## ese lado había gancho, el gancho se pasa al otro lado (no caben los dos juntos).
+static func arm_moved_to(build: Dictionary, side: String) -> Dictionary:
+	var other := "back" if side == "front" else "front"
+	var out := build.duplicate()
+	for kind: String in ["lift", "slide", "claw"]:
+		if out.has("%s_%s" % [other, kind]):
+			out["%s_%s" % [side, kind]] = out["%s_%s" % [other, kind]]
+			out.erase("%s_%s" % [other, kind])
+	var hook := "%s_hook" % side
+	if out.has(hook) and out.has("%s_lift" % side):
+		out["%s_hook" % other] = out[hook]
+		out.erase(hook)
+	return out
+
+
 static func hook_side(build: Dictionary) -> int:
 	if build.has("front_hook"):
 		return -1
