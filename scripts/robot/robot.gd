@@ -464,6 +464,7 @@ func release() -> void:
 	sample.freeze = false
 	sample.held = false
 	sample.set_carried(false)
+	sample.last_robot = self
 	sample.linear_velocity = linear_velocity
 	get_tree().create_timer(RELEASE_COLLISION_GRACE, true, true).timeout.connect(
 		func() -> void:

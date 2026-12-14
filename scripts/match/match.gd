@@ -19,6 +19,8 @@ const DEFAULT_TEAMS := {
 ## Dónde se cuelga cada robot de una alianza en su barra (z), para no estorbarse.
 const HANG_SLOTS := [-0.27, 0.27]
 
+## Comentaristas (subtítulos y voz del sistema); ver MatchCommentary.
+var commentary: MatchCommentary
 var clock := MatchClock.new()
 var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
 var zones: Dictionary
@@ -82,6 +84,9 @@ func _ready() -> void:
 	_audio.clock = clock
 	_audio.muted = attract
 	add_child(_audio)
+	commentary = MatchCommentary.new()
+	commentary.mode = MatchCommentary.Mode.OFF if attract else GameState.commentary as MatchCommentary.Mode
+	add_child(commentary)
 	_hud = MatchHud.new()
 	_hud.visible = not attract
 	_hud.match_title = _title()
@@ -89,6 +94,9 @@ func _ready() -> void:
 	_hud.winner.winner_revealed.connect(_on_winner_revealed)
 	clock.phase_changed.connect(_on_phase_changed)
 	_plan_autos()
+	commentary.team_names = _team_names()
+	commentary.setup(clock, scores, hash([setup.get("label", 0), "cast"]))
+	commentary.line_said.connect(_hud.show_caption)
 	if attract:
 		_cameras.orbit = true
 		_cameras.set_view(MatchCameras.View.OVERVIEW)
@@ -285,7 +293,7 @@ func _score_baskets() -> void:
 		for sample: GameSample in zone.settled_samples(SETTLE_SECONDS):
 			if sample.can_score_for(zone.alliance):
 				sample.scored = true
-				(scores[zone.alliance] as AllianceScore).add(zone.event, in_auto)
+				_add_points(zone.alliance, zone.event, in_auto, sample.last_robot)
 
 
 ## Human player (IA): la muestra de su color que queda en la zona de observación se convierte
@@ -313,17 +321,45 @@ func _announce_lead() -> void:
 	_leader = leader
 	if attract or not had_leader or not clock.is_running():
 		return
+	commentary.on_lead(leader)
+	_audio.crowd_react(20)
 	var mine := leader == player_alliance
 	_hud.flash(tr("LEAD_OURS" if mine else "LEAD_THEIRS") % (tr("HUD_RED") if leader == RED else tr("HUD_BLUE")),
 		Color(1.0, 0.45, 0.4) if leader == RED else Color(0.5, 0.65, 1.0))
 
 
-func _on_specimen_hung(level: String, alliance: FieldSpec.Alliance) -> void:
+func _on_specimen_hung(level: String, alliance: FieldSpec.Alliance, by: Robot) -> void:
 	var in_auto := clock.phase == MatchClock.Phase.AUTO or clock.phase == MatchClock.Phase.TRANSITION
-	(scores[alliance] as AllianceScore).add(level, in_auto)
+	_add_points(alliance, level, in_auto, by)
+
+
+## Puntos durante el juego (canastas y especímenes): el público y los comentaristas reaccionan.
+func _add_points(alliance: FieldSpec.Alliance, event: String, in_auto: bool, by: Node) -> void:
+	var value := (scores[alliance] as AllianceScore).add(event, in_auto)
+	if attract:
+		return
+	_audio.crowd_react(value)
+	commentary.on_scored(event, alliance, by)
+
+
+## Nombre de equipo de cada robot ("Pumas Bots"; el nuestro con su nombre registrado).
+func _team_names() -> Dictionary:
+	var names := {}
+	for each: Robot in robots:
+		var team: Dictionary = {}
+		for alliance: FieldSpec.Alliance in [RED, BLUE]:
+			for candidate: Dictionary in _teams(alliance):
+				if String(candidate.get("number", "")) == each.team_number:
+					team = candidate
+		var name := String(team.get("name", ""))
+		if team.get("is_player", false) or (each == robot and name.is_empty()):
+			name = GameState.team_name
+		names[each] = name if not name.is_empty() else each.team_number
+	return names
 
 
 func _on_phase_changed(new_phase: MatchClock.Phase) -> void:
+	commentary.on_phase(new_phase)
 	if new_phase == MatchClock.Phase.TRANSITION:
 		_score_period_end(true)
 	elif new_phase == MatchClock.Phase.ENDED:
@@ -410,7 +446,7 @@ func _spawn_robots() -> void:
 			each.driver_forward = Vector3.FORWARD if alliance == RED else Vector3.BACK
 			each.driver_right = Vector3.RIGHT if alliance == RED else Vector3.LEFT
 			add_child(each)
-			each.specimen_hung.connect(_on_specimen_hung.bind(alliance))
+			each.specimen_hung.connect(_on_specimen_hung.bind(alliance, each))
 			spawned[each] = [team, slot, player_slot]
 	# Orden: jugador, su compañero, luego los rivales.
 	for alliance: FieldSpec.Alliance in [player_alliance, BLUE if player_alliance == RED else RED]:

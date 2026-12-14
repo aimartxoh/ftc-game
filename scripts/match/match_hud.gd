@@ -23,6 +23,8 @@ var _note: Label
 var _status: Label
 var _controls: Label
 var _flash: Label
+var _caption: Label
+var _caption_tween: Tween
 var _strategy_dirty := false
 var _strategy_panel: PanelContainer
 var _strategy_text: Label
@@ -90,6 +92,20 @@ func _ready() -> void:
 	_flash.offset_top = 150
 	_flash.modulate.a = 0.0
 
+	# Subtítulos de los comentaristas, abajo al centro.
+	_caption = _label(root, 22, GameTheme.CREAM)
+	_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption.offset_left = -560
+	_caption.offset_right = 560
+	_caption.offset_top = -150
+	_caption.offset_bottom = -78
+	_caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_caption.add_theme_constant_override("outline_size", 6)
+	_caption.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.12))
+	_caption.modulate.a = 0.0
+
 	# Anuncio del ganador a pantalla completa, encima de todo lo demás.
 	winner = WinnerScreen.new()
 	root.add_child(winner)
@@ -126,6 +142,17 @@ func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: 
 	if _strategy_dirty and _strategy_panel.visible:
 		_strategy_dirty = false
 		_fill_strategy()
+
+
+## Subtítulo de un comentarista ("LUCÍA: ¡Canasta alta!") que se desvanece solo.
+func show_caption(speaker: String, text: String) -> void:
+	_caption.text = "%s: %s" % [tr(speaker), text]
+	_caption.modulate.a = 1.0
+	if _caption_tween:
+		_caption_tween.kill()
+	_caption_tween = create_tween()
+	_caption_tween.tween_interval(3.2 + text.length() * 0.03)
+	_caption_tween.tween_property(_caption, "modulate:a", 0.0, 0.6)
 
 
 ## Aviso grande que aparece y se desvanece (cambios de ventaja en el marcador).

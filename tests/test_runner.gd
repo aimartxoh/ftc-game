@@ -49,7 +49,7 @@ func _initialize() -> void:
 		"test_base_robot_limits", "test_claw_on_back",
 		"test_arm_moves_sides", "test_engineering_screen", "test_old_save_opens_workshop",
 		"test_mechanisms_hit_structure", "test_partner_agrees_on_auto", "test_crowd_after_match",
-		"test_partner_parking_blocks_clips",
+		"test_partner_parking_blocks_clips", "test_commentary_and_crowd_during_match",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
@@ -420,15 +420,14 @@ func test_match_audio_cues() -> bool:
 	audio.clock = clock
 	audio.muted = true
 	root.add_child(audio)
-	var heard: Array[String] = []
 	clock.start()
-	heard.append(audio.last_cue)
 	var step := 1.0 / 60.0
 	while clock.phase != MatchClock.Phase.ENDED:
 		clock.tick(step)
 		await physics_frame
-		if audio.last_cue != heard[-1]:
-			heard.append(audio.last_cue)
+	# Los del público (murmullo, festejos, porras) suenan entre medio; aquí solo cuentan los del reloj.
+	var heard: Array[String] = []
+	heard.assign(audio.cues.filter(func(cue: String) -> bool: return not cue.begins_with("crowd_")))
 	var expected: Array[String] = [
 		"match_start_charge.ogg", "auto_end_buzzers.ogg", "announcer.ogg", "teleop_start_bells.ogg",
 		"endgame_whistle.ogg", "match_end_buzzer.ogg",

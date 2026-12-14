@@ -18,6 +18,13 @@ var season := SeasonProgress.load_or_new():
 	set(value):
 		season = value
 		TeamProfile.difficulty = season.difficulty
+## Comentaristas del partido (MatchCommentary.Mode); se guarda con la temporada.
+var commentary: int:
+	get:
+		return season.commentary
+	set(value):
+		season.commentary = clampi(value, 0, 2)
+		save()
 ## Dificultad de los equipos de la IA (ver TeamProfile.DIFFICULTY); se guarda con la temporada.
 var difficulty: int:
 	get:
@@ -159,6 +166,7 @@ func reset_season() -> void:
 	season.team_name = old.team_name
 	season.team_registered = old.team_registered
 	season.difficulty = old.difficulty
+	season.commentary = old.commentary
 	last_result = {}
 	last_match = {}
 	save()

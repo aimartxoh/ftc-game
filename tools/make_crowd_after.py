@@ -5,6 +5,8 @@ Three files:
   crowd_chant   ~9 s  a team cheer ("porra"): the stands shout "¡VA-MOS!" in unison on the beat,
                        with the classic clap pattern (clap, clap, clap-clap-clap) in between.
   crowd_chatter ~12 s people talking and laughing after the match; seamless loop.
+  crowd_pop_1..3 ~2.5 s short cheers when an alliance scores during the match (3 variants).
+  crowd_chant_short ~4 s two bars of "¡VA-MOS!" with claps, for the middle of the match.
 
     python3 tools/make_crowd_after.py /tmp/crowd
     for f in roar chant chatter; do
@@ -176,11 +178,28 @@ def make_roar(path):
     write(path, *out)
 
 
-def make_chant(path):
-    """"¡VA-MOS!" on beats 1-2, then claps on 3, 4 and 4-and... repeated 4 times at 126 bpm."""
+def make_pop(path, seed):
+    """A short burst: a few dozen fans yell and clap for ~2 s, then it fades."""
+    global RNG
+    RNG = np.random.default_rng(seed)
+    seconds = 2.6
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    bank = clap_bank()
+    env = np.clip(t / 0.08, 0, 1) * np.where(t < 0.9, 1.0, np.exp(-(t - 0.9) / 0.6))
+    voices = pan_mix([shouter(n, (0.0, 0.5), (0.4, 1.1)) for _ in range(45)], n)
+    claps = (applause(n, 0.05, 2.0, 20, bank), applause(n, 0.05, 2.0, 20, bank))
+    out = []
+    for side in range(2):
+        layer = 0.7 * normalize(voices[side]) + 0.4 * normalize(claps[side])
+        out.append(reverb(layer * env, wet=0.3))
+    write(path, *out, fade_out=0.4)
+
+
+def make_chant(path, bars=4):
+    """"¡VA-MOS!" on beats 1-2, then claps on 3, 4 and 4-and... repeated `bars` times at 126 bpm."""
     bpm = 126.0
     beat = 60.0 / bpm
-    bars = 4
     lead_in = 0.3
     seconds = lead_in + bars * 4 * beat + 1.2
     n = int(seconds * SR)
@@ -287,3 +306,7 @@ if __name__ == "__main__":
     make_roar(prefix + "_roar.wav")
     make_chant(prefix + "_chant.wav")
     make_chatter(prefix + "_chatter.wav")
+    for k in range(1, 4):
+        make_pop(prefix + "_pop_%d.wav" % k, 900 + k)
+    RNG = np.random.default_rng(77)
+    make_chant(prefix + "_chant_short.wav", bars=2)

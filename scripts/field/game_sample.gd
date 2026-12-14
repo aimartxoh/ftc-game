@@ -17,6 +17,8 @@ var held := false
 var is_specimen := false
 ## Colgada en una barra.
 var hung := false
+## Último robot que la soltó o la colgó (para los comentaristas).
+var last_robot: Node = null
 ## Colgado en la pared de la zona de observación por el human player (espera a un robot).
 var on_wall := false
 

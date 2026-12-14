@@ -50,6 +50,8 @@ var team_name := "Engranes del Valle"
 var team_registered := false
 ## Dificultad que eligió el jugador (TeamProfile.DIFFICULTY): 0 fácil, 1 normal, 2 difícil.
 var difficulty := 1
+## Comentaristas: 0 apagados, 1 solo subtítulos, 2 voz (MatchCommentary.Mode).
+var commentary := 2
 ## Dinero, piezas e inventario del robot (taller de ingeniería).
 var garage := RobotGarage.new()
 
@@ -178,7 +180,8 @@ func save(path := SAVE_PATH) -> Error:
 	var config := ConfigFile.new()
 	for key: String in [
 		"season", "stage", "regional", "qualified", "practice", "choice_pending", "results",
-		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered", "difficulty",
+		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered",
+		"difficulty", "commentary",
 	]:
 		config.set_value("season", key, get(key))
 	config.set_value("season", "tournament", tournament.to_dict() if tournament else {})
@@ -193,7 +196,8 @@ static func load_or_new(path := SAVE_PATH) -> SeasonProgress:
 		return progress
 	for key: String in [
 		"season", "stage", "regional", "qualified", "practice", "choice_pending", "results",
-		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered", "difficulty",
+		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered",
+		"difficulty", "commentary",
 	]:
 		if config.has_section_key("season", key):
 			progress.set(key, config.get_value("season", key))

@@ -23,6 +23,10 @@ GameInput="*res://scripts/autoload/game_input.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 GameTheme="*res://scripts/autoload/game_theme.gd"
 
+[audio]
+
+general/text_to_speech=true
+
 [display]
 
 window/size/viewport_width=1600

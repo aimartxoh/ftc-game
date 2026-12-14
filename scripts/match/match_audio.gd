@@ -17,6 +17,15 @@ const WHISTLE_AT := 20.0  ## Segundos que faltan del periodo manual.
 const ROAR_DELAY := 0.7
 const CHANT_DELAY := 3.0
 const CHATTER_DB := -9.0
+## Ambiente durante el partido: murmullo de fondo, festejo cuando alguien anota (más fuerte
+## cuantos más puntos) y porras de vez en cuando en el periodo manual.
+const BED_AUTO_DB := -21.0
+const BED_TELEOP_DB := -16.0
+const POP_MIN_DB := -17.0
+const POP_MAX_DB := -3.0
+const POP_GAP := 0.5
+const CHANT_EVERY := Vector2(26.0, 42.0)
+const CHANT_DB := -9.0
 
 var clock: MatchClock
 var muted := false
@@ -28,6 +37,12 @@ var _player: AudioStreamPlayer
 var _voice: AudioStreamPlayer
 var _crowd: AudioStreamPlayer
 var _chatter: AudioStreamPlayer
+var _bed: AudioStreamPlayer
+var _pops: Array[AudioStreamPlayer] = []
+var _since_pop := 99.0
+var _next_chant := 0.0
+var _chanted_endgame := false
+var _rng := RandomNumberGenerator.new()
 var _announced := false
 var _whistled := false
 
@@ -43,10 +58,24 @@ func _ready() -> void:
 	_chatter = AudioStreamPlayer.new()
 	_chatter.volume_db = CHATTER_DB
 	add_child(_chatter)
+	_bed = AudioStreamPlayer.new()
+	add_child(_bed)
+	for k in 2:
+		var pop := AudioStreamPlayer.new()
+		add_child(pop)
+		_pops.append(pop)
 	clock.phase_changed.connect(_on_phase_changed)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_since_pop += delta
+	if clock.phase == MatchClock.Phase.TELEOP:
+		_next_chant -= delta
+		if clock.time_left <= 30.0 and not _chanted_endgame:
+			_chanted_endgame = true
+			_chant()
+		elif _next_chant <= 0.0 and clock.time_left > 35.0:
+			_chant()
 	if clock.phase == MatchClock.Phase.TRANSITION and not _announced and clock.time_left <= ANNOUNCE_AT:
 		_announced = true
 		_play(_voice, "announcer.ogg")
@@ -59,17 +88,46 @@ func _on_phase_changed(phase: MatchClock.Phase) -> void:
 	match phase:
 		MatchClock.Phase.AUTO:
 			_play(_player, "match_start_charge.ogg")
+			_bed.volume_db = BED_AUTO_DB
+			_play_loop(_bed, "crowd_chatter.ogg")
 		MatchClock.Phase.TRANSITION:
 			_play(_player, "auto_end_buzzers.ogg")
 		MatchClock.Phase.TELEOP:
 			_play(_player, "teleop_start_bells.ogg")
+			_next_chant = _rng.randf_range(CHANT_EVERY.x, CHANT_EVERY.y)
+			create_tween().tween_property(_bed, "volume_db", BED_TELEOP_DB, 2.0)
 		MatchClock.Phase.ENDED:
+			create_tween().tween_property(_bed, "volume_db", -40.0, 3.0)
+			_crowd.volume_db = 0.0
 			_play(_player, "match_end_buzzer.ogg")
 			_later(ROAR_DELAY, func() -> void: _play(_crowd, "crowd_roar.ogg"))
 		MatchClock.Phase.STOPPED:
+			_bed.stop()
 			_voice.stop()
 			_player.stop()
 			_play(_player, "match_stopped_foghorn.wav")
+
+
+## El público festeja una anotación: más fuerte cuantos más puntos (`value`).
+func crowd_react(value: int) -> void:
+	if _since_pop < POP_GAP:
+		return
+	_since_pop = 0.0
+	var player: AudioStreamPlayer = _pops[0] if not _pops[0].playing else _pops[1]
+	player.volume_db = lerpf(POP_MIN_DB, POP_MAX_DB, clampf((value - 2.0) / 28.0, 0.0, 1.0))
+	_play(player, "crowd_pop_%d.ogg" % (_rng.randi() % 3 + 1))
+
+
+func _chant() -> void:
+	_next_chant = _rng.randf_range(CHANT_EVERY.x, CHANT_EVERY.y)
+	_crowd.volume_db = CHANT_DB
+	_play(_crowd, "crowd_chant_short.ogg")
+
+
+func _play_loop(player: AudioStreamPlayer, file: String) -> void:
+	var stream := (load(DIR + file) as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	stream.loop = true
+	_play(player, file, stream)
 
 
 ## Público festejando al anunciar al ganador (sintetizado: tools/make_crowd_cheer.py); luego la
@@ -82,9 +140,8 @@ func play_cheer() -> void:
 
 
 func _play_chatter() -> void:
-	var stream := load(DIR + "crowd_chatter.ogg") as AudioStreamOggVorbis
-	stream.loop = true
-	_play(_chatter, "crowd_chatter.ogg", stream)
+	_bed.stop()
+	_play_loop(_chatter, "crowd_chatter.ogg")
 
 
 func _later(seconds: float, action: Callable) -> void:
