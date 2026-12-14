@@ -137,29 +137,65 @@ const MESSAGES := {
 	"LEAD_OURS": ["¡%s TOMA LA VENTAJA!", "%s TAKES THE LEAD!"],
 	"LEAD_THEIRS": ["%s SE VA ARRIBA", "%s PULLS AHEAD"],
 	"STRATEGY_PARTNER": ["Tu compañero %s %s: %s.", "Your partner %s %s: %s."],
-	"STRATEGY_CONFLICT": [
-		"⚠ Su autónomo se cruza con tu programa. %s dice: «Con tu programa esperamos %d pts y con el nuestro %d. "
-			+ "%s ¿Cuál corremos?»",
-		"⚠ Their auto crosses your program. %s says: \"Your program should make about %d pts and ours %d. "
-			+ "%s Whose do we run?\"",
-	],
-	"STRATEGY_RECOMMEND_MINE": ["Les conviene el suyo.", "Yours is the better bet."],
-	"STRATEGY_RECOMMEND_THEIRS": ["Nos conviene el nuestro.", "Ours is the better bet."],
-	"STRATEGY_CHANGE": [
-		"Con esta elección: corres tu programa y %s %s.", "With this choice: you run your program and %s %s.",
-	],
-	"STRATEGY_YOU_PARK": [
-		"Con esta elección: corre el de ellos y tu robot solo se estaciona en la zona de observación.",
-		"With this choice: theirs runs and your robot just parks in the observation zone.",
-	],
-	"STRATEGY_NO_CONFLICT": [
-		"Sus autónomos no se cruzan: los dos corren el suyo.", "Your autos don't cross: both of you run yours.",
-	],
 	"STRATEGY_RIVALS_OK": ["Rivales: %s y %s corren cada uno su autónomo.", "Rivals: %s and %s each run their auto."],
 	"STRATEGY_RIVALS_DEAL": [
 		"Rivales: %s y %s se cruzaban; acordaron que %s.", "Rivals: %s and %s overlapped; they agreed that %s.",
 	],
 	"STRATEGY_RUN_MINE": ["Corre mi programa [1]", "Run my program [1]"],
+	"STRATEGY_DATA_YOU": [
+		"TU PROGRAMA\n~%d pts · %s\nDura ~%d s", "YOUR PROGRAM\n~%d pts · %s\nTakes ~%d s",
+	],
+	"STRATEGY_DATA_PARTNER": [
+		"COMPAÑERO %s %s (equipo %s)\n~%d pts · %s", "PARTNER %s %s (%s team)\n~%d pts · %s",
+	],
+	"STRATEGY_COUNT_SPECIMENS": ["%d espécimen(es) colgado(s)", "%d specimen(s) hung"],
+	"STRATEGY_COUNT_SAMPLES": ["%d muestra(s) en canasta", "%d sample(s) in a basket"],
+	"STRATEGY_COUNT_CLIPS": ["%d clip(s) de la pared", "%d clip(s) from the wall"],
+	"STRATEGY_PARKS": ["se estaciona", "parks"],
+	"STRATEGY_NOTHING": ["no anota", "scores nothing"],
+	"STRATEGY_HIT": [
+		"⚠ Si los dos corren su autónomo completo, sus robots se estorban cerca de %s, hacia el segundo %d.",
+		"⚠ If both run their full auto, the robots get in each other's way near %s, around second %d.",
+	],
+	"STRATEGY_NO_HIT": [
+		"Revisé los dos recorridos segundo a segundo: no se estorban, pueden correr los dos.",
+		"Both paths checked second by second: they don't get in each other's way; both can run.",
+	],
+	"STRATEGY_OPTION_MINE": [
+		"[1] Tu programa (~%d) y %s %s (~%d) = ~%d pts",
+		"[1] Your program (~%d) and %s %s (~%d) = ~%d pts",
+	],
+	"STRATEGY_OPTION_THEIRS": [
+		"[2] La rutina completa de %s (~%d) y tu robot %s = ~%d pts",
+		"[2] %s's full routine (~%d) and your robot %s = ~%d pts",
+	],
+	"STRATEGY_YOU_STAY": ["se queda en su lugar para no estorbar (0)", "stays put so it's not in the way (0)"],
+	"STRATEGY_YOU_PARK": ["se estaciona (3)", "parks (3)"],
+	"STRATEGY_RECOMMENDS": ["%s recomienda la opción %d.", "%s recommends option %d."],
+	"AUTO_KEEP": ["corre su rutina completa", "runs its full routine"],
+	"AUTO_NO_PARK": [
+		"corre su rutina pero no se estaciona (te deja libre la zona de observación)",
+		"runs its routine but doesn't park (keeps the observation zone clear for you)",
+	],
+	"AUTO_SWITCH_NO_PARK": ["cambia a su otra rutina y no se estaciona", "switches to its other routine and doesn't park"],
+	"AUTO_WAIT_NO_PARK": [
+		"espera a que termines, mete menos muestras y no se estaciona",
+		"waits for you to finish, scores fewer samples and doesn't park",
+	],
+	"AUTO_STAY": ["se queda quieto en su lugar", "stays put"],
+	"PLACE_OBSERVATION": ["la zona de observación", "the observation zone"],
+	"PLACE_BASKET": ["las canastas", "the baskets"],
+	"PLACE_CHAMBER": ["el chamber", "the chamber"],
+	"PLACE_SUBMERSIBLE": ["el sumergible", "the submersible"],
+	"PLACE_START": ["la salida", "the starting line"],
+	"PLACE_OWN_MARKS": ["las marcas de tu color", "your color's marks"],
+	"PLACE_NEAR_YELLOW": ["las amarillas junto a la salida", "the yellow marks by the start"],
+	"PLACE_FAR_YELLOW": ["las amarillas junto a la canasta", "the yellow marks by the basket"],
+	"PLACE_FIELD": ["el centro de su lado", "the middle of your side"],
+	"TIER_WEAK": ["débil", "weak"],
+	"TIER_MID": ["medio", "average"],
+	"TIER_GOOD": ["bueno", "good"],
+	"TIER_ELITE": ["élite", "elite"],
 	"STRATEGY_CONFIRM": ["Confirmar [Enter]", "Confirm [Enter]"],
 	"PRESS_CONFIRM_FIRST": [
 		"Confirma con tu compañero qué autónomo corre (Enter / Start)",

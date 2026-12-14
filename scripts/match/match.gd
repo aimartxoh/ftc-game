@@ -262,6 +262,11 @@ func _align_controls_to_camera() -> void:
 
 ## Sin programa: estacionarse en la zona de observación.
 func _run_autonomous() -> void:
+	if strategy.get("choice", "") == "theirs" and strategy["options"]["theirs"]["you_stay"]:
+		# Acordado: el compañero corre su rutina completa y nuestro robot no le estorba.
+		robot.drive_input = Vector2.ZERO
+		robot.turn_input = 0.0
+		return
 	var target := FieldSpec.observation_zone_center(player_alliance)
 	var to_target := target - robot.global_position
 	to_target.y = 0.0
@@ -467,11 +472,33 @@ func _plan_autos() -> void:
 		_hud.strategy = strategy
 		return
 	var start := FieldSpec.mirror(robot.global_position, player_alliance)
+	var partner_pos := FieldSpec.mirror(partner.robot.global_position, player_alliance)
+	var partner_start := Vector2(partner_pos.x, partner_pos.z)
+	var tier := int(info["tier"])
 	var plan := AutoStrategy.player_plan(GameState.program, Vector2(start.x, start.z))
-	var verdict := AutoStrategy.versus_player(info["routine"], plan)
-	strategy.merge(verdict, true)
+	var routine: Dictionary = info["routine"]
+	strategy.merge(AutoStrategy.versus_player(routine, partner_start, tier, plan), true)
 	strategy["plan"] = plan
-	choose_auto(String(verdict["recommend"]) if verdict["conflict"] else "mine")
+	# Opción 1: corre el programa del jugador y el compañero hace lo mejor que no le estorbe.
+	var mine: Dictionary = routine.duplicate()
+	var change := AutoStrategy.fit_around(mine, partner_start, tier, plan)
+	# Opción 2: corre la rutina completa del compañero; nuestro robot se estaciona si eso no le
+	# estorba y si no, se queda en su lugar.
+	var theirs: Dictionary = routine.duplicate()
+	var observation := FieldSpec.observation_zone_center(FieldSpec.Alliance.RED)
+	var park_plan := AutoStrategy.player_plan([], Vector2(start.x, start.z))
+	park_plan["track"].append(Vector3(observation.x, observation.z,
+		Vector2(start.x, start.z).distance_to(Vector2(observation.x, observation.z)) / AutoStrategy.PLAYER_SPEED))
+	var stay := not AutoStrategy.find_conflict(park_plan["track"],
+		AutoStrategy.partner_track(theirs, partner_start, tier)).is_empty()
+	strategy["options"] = {
+		"mine": {"routine": mine, "change": change, "total": int(plan["points"]) + AutoStrategy.expected_points(mine)},
+		"theirs": {"routine": theirs, "you_stay": stay,
+			"total": AutoStrategy.expected_points(theirs) + (0 if stay else AutoStrategy.PARK_POINTS)},
+	}
+	strategy["recommend"] = "theirs" if strategy["options"]["theirs"]["total"] > strategy["options"]["mine"]["total"] \
+		else "mine"
+	choose_auto(String(strategy["recommend"]))
 
 
 func _settle_ai_pair(pair: Array[RobotAI], report: bool) -> void:
@@ -488,37 +515,29 @@ func _settle_ai_pair(pair: Array[RobotAI], report: bool) -> void:
 			_routines[yielder]])
 
 
-## El jugador elige quién corre su autónomo cuando se cruza con su compañero: "mine" (corre su
-## programa y el compañero se ajusta) o "theirs" (corre el del compañero y nuestro robot solo
-## se estaciona). Solo antes de que empiece el partido.
+## El jugador elige qué autónomo corre: "mine" (su programa; el compañero hace lo mejor que no
+## le estorbe) o "theirs" (la rutina completa del compañero; nuestro robot se estaciona o se
+## queda en su lugar). Siempre se puede elegir y hay que confirmar. Solo antes de empezar.
 func choose_auto(choice: String) -> void:
-	if clock.phase != MatchClock.Phase.PRE_MATCH or strategy.get("partner", {}).is_empty():
-		return
-	if choice == "theirs" and not strategy.get("conflict", false):
+	if clock.phase != MatchClock.Phase.PRE_MATCH or not strategy.has("options"):
 		return
 	if strategy.get("confirmed", false):
 		return
-	var partner: RobotAI = ais[0]
-	var info: Dictionary = _routines[partner]
-	var routine: Dictionary = (info["routine"] as Dictionary).duplicate()
+	var option: Dictionary = strategy["options"][choice]
 	strategy["choice"] = choice
-	strategy["change"] = ""
-	if choice == "mine" and strategy.get("conflict", false):
-		var plan: Dictionary = strategy["plan"]
-		strategy["change"] = AutoStrategy.adjust(routine, plan["area"], float(plan["seconds"]), int(info["tier"]))
-	strategy["partner_routine"] = routine
-	partner.apply_routine(routine)
+	strategy["partner_routine"] = option["routine"]
+	ais[0].apply_routine(option["routine"])
 	_hud_note_program(choice == "mine")
 
 
-## Si el autónomo se cruza con el del compañero, hay que confirmar cuál corre antes de empezar.
+## Con programa y compañero, hay que confirmar qué autónomo corre antes de empezar.
 func needs_confirmation() -> bool:
-	return strategy.get("conflict", false) and not strategy.get("confirmed", false)
+	return strategy.has("options") and not strategy.get("confirmed", false)
 
 
 ## Confirma la elección actual (botón "Confirmar" de la junta de estrategia o Enter).
 func confirm_auto() -> void:
-	if clock.phase != MatchClock.Phase.PRE_MATCH or not strategy.get("conflict", false):
+	if clock.phase != MatchClock.Phase.PRE_MATCH or not strategy.has("options"):
 		return
 	strategy["confirmed"] = true
 	_hud.strategy = strategy

@@ -49,6 +49,7 @@ func _initialize() -> void:
 		"test_base_robot_limits", "test_claw_on_back",
 		"test_arm_moves_sides", "test_engineering_screen", "test_old_save_opens_workshop",
 		"test_mechanisms_hit_structure", "test_partner_agrees_on_auto", "test_crowd_after_match",
+		"test_partner_parking_blocks_clips",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]

@@ -34,9 +34,38 @@ func test_auto_routines_differ() -> bool:
 	return true
 
 
-## Si el programa del jugador pasa por la zona del compañero, el compañero propone quién corre
-## su autónomo; con "mine" corre nuestro programa y el compañero se ajusta; con "theirs" nuestro
-## robot solo se estaciona y el compañero hace su rutina completa.
+## El caso del usuario: su programa cuelga un espécimen y va a la pared de la zona de observación
+## por un clip; un compañero que "solo se estaciona" va justo ahí. El análisis por recorridos lo
+## detecta, y para la opción 1 el compañero no se estaciona (o se queda quieto).
+func test_partner_parking_blocks_clips() -> bool:
+	var program: Array = AutoProgram.EXAMPLE.duplicate(true)
+	program.append({"op": "lift", "value": 5.0})
+	program.append({"op": "intake", "value": 0.0})
+	var plan := AutoStrategy.player_plan(program, Vector2(0.6, 1.55))
+	r.check_eq(int(plan["specimens"]), 1, "el plan ve el espécimen colgado")
+	r.check_eq(int(plan["clips"]), 1, "y el clip de la pared")
+	var park_only := {"zone": "", "alt": "", "cycles": 0, "delay": 0.0, "park": true}
+	var verdict := AutoStrategy.versus_player(park_only, Vector2(-0.6, 1.55), TeamProfile.Tier.WEAK, plan)
+	r.check(verdict["conflict"], "estacionarse en la zona de observación sí estorba al que toma clips")
+	# Para llegar a la zona de observación cruza frente a nuestra salida: ahí se topan primero.
+	r.check(AutoStrategy.place_key(verdict["hit"]["where"]) in ["PLACE_START", "PLACE_OBSERVATION"],
+		"y dice dónde (%s)" % AutoStrategy.place_key(verdict["hit"]["where"]))
+	var fixed := park_only.duplicate()
+	var change := AutoStrategy.fit_around(fixed, Vector2(-0.6, 1.55), TeamProfile.Tier.WEAK, plan)
+	r.check(change in ["AUTO_NO_PARK", "AUTO_STAY"], "el compañero ya no se estaciona ahí (%s)" % change)
+	r.check(AutoStrategy.find_conflict(plan["track"],
+		AutoStrategy.partner_track(fixed, Vector2(-0.6, 1.55), TeamProfile.Tier.WEAK)).is_empty(),
+		"con el ajuste ya no se estorban")
+	# Un compañero que trabaja lejos (amarillas junto a su salida, sin estacionarse) no estorba.
+	var far := {"zone": "near_yellow", "alt": "", "cycles": 1, "delay": 0.0, "park": false}
+	var none := AutoStrategy.versus_player(far, Vector2(-0.6, 1.55), TeamProfile.Tier.MID, plan)
+	r.check(not none["conflict"], "trabajando en el otro lado no se estorban")
+	return true
+
+
+## Antes de cada partido con programa y compañero, la junta muestra los datos de los dos
+## autónomos y lo que daría cada opción; se elige "mine" o "theirs" (siempre, haya o no cruce) y
+## se confirma. Con "theirs" nuestro programa no corre.
 func test_partner_agrees_on_auto() -> bool:
 	var state := r.root.get_node("GameState")
 	state.set("program", AutoProgram.EXAMPLE.duplicate(true))
@@ -53,17 +82,19 @@ func test_partner_agrees_on_auto() -> bool:
 	await r._frames(3)
 	var partner: RobotAI = match_node.ais[0]
 	var strategy: Dictionary = match_node.strategy
-	r.check(strategy.get("conflict", false), "el ejemplo pasa por las marcas de la alianza: se cruzan")
-	r.check_eq(strategy.get("recommend", ""), "theirs", "su rutina (27 pts) conviene más que el ejemplo (13)")
-	r.check(match_node._program == null, "con la recomendación, nuestro robot solo se estaciona")
-	r.check(partner.auto_zone == AutoStrategy.zone_rect("own_color"), "y el compañero hace su rutina completa")
+	r.check(strategy.get("conflict", false), "el ejemplo y las marcas de su color se estorban")
+	r.check(strategy.has("options"), "hay dos opciones con sus puntos")
 	match_node.choose_auto("mine")
-	r.check(match_node._program != null, "si elijo el mío, corre mi programa")
-	r.check(partner.auto_delay > 5.0 or partner.auto_hold or partner.auto_cycles == 0,
-		"y el compañero se ajusta (espera, guarda la muestra o solo se estaciona)")
-	r.check(String(match_node.strategy.get("change", "")).begins_with("AUTO_"), "queda dicho qué cambió")
+	r.check(match_node._program != null, "opción 1: corre mi programa")
+	var mine: Dictionary = strategy["options"]["mine"]
+	r.check(String(mine["change"]) != "AUTO_KEEP", "y el compañero se ajusta (%s)" % mine["change"])
+	match_node.choose_auto("theirs")
+	r.check(match_node._program == null, "opción 2: no corre mi programa")
+	r.check(partner.auto_zone == AutoStrategy.zone_rect("own_color"), "y el compañero hace su rutina completa")
 	match_node._hud._fill_strategy()
-	r.check(match_node._hud._strategy_text.text.length() > 40, "la junta de estrategia explica el acuerdo")
+	var text: String = match_node._hud._strategy_text.text
+	r.check(text.length() > 80, "la junta explica dónde se estorban y qué da cada opción")
+	r.check(match_node._hud._data_labels["mine"].text.length() > 10, "con los datos de mi autónomo")
 	r.check(match_node.needs_confirmation(), "hay que confirmar antes de empezar")
 	r.check(match_node._hud._confirm_button.visible, "con el botón Confirmar")
 	var enter := InputEventAction.new()
@@ -72,8 +103,8 @@ func test_partner_agrees_on_auto() -> bool:
 	match_node._unhandled_input(enter)
 	r.check(match_node.clock.phase == MatchClock.Phase.PRE_MATCH, "el primer Enter confirma, no empieza")
 	r.check(not match_node.needs_confirmation(), "queda confirmado")
-	match_node.choose_auto("theirs")
-	r.check(match_node._program != null, "ya confirmado no se cambia")
+	match_node.choose_auto("mine")
+	r.check(match_node._program == null, "ya confirmado no se cambia")
 	match_node._unhandled_input(enter)
 	r.check(match_node.clock.phase != MatchClock.Phase.PRE_MATCH, "el segundo Enter empieza el partido")
 	match_node.queue_free()

@@ -28,6 +28,13 @@ const PARK_POINTS := 3
 const PATH_MARGIN := 0.3
 ## Si el compañero cede pero puede esperar a que el jugador termine, espera hasta este tope.
 const MAX_DELAY := 18.0
+## Velocidad media del robot del jugador en su programa (m/s, con arranques y frenados).
+const PLAYER_SPEED := 0.6
+## Dos centros a menos de esto = los robots se tocan (cada chasis mide ~45 cm).
+const ROBOT_GAP := 0.5
+## Los tiempos de los recorridos son aproximados: también cuenta pasar por el mismo lugar con
+## esta diferencia de segundos.
+const TIME_SLACK := 2.0
 
 
 ## Rutina propia de un equipo: {"zone", "alt", "cycles", "delay", "park"}.
@@ -103,7 +110,7 @@ static func settle_pair(routines: Array, tiers: Array) -> Dictionary:
 	return {"conflict": true, "yields": yields, "change": change}
 
 
-## Ajusta `routine` para no estorbar en `busy` (zona o recorrido del otro robot) y devuelve qué
+## Ajusta `routine` para no estorbar en `busy` (zona del otro robot de la IA) y devuelve qué
 ## hizo: "AUTO_SWITCH" (cambió a su otra zona), "AUTO_WAIT" (espera a que el otro termine y mete
 ## menos), "AUTO_HOLD" (toma la muestra pero la guarda hasta el manual) o "AUTO_PARK_ONLY".
 static func adjust(routine: Dictionary, busy: Rect2, other_seconds: float, tier: int) -> String:
@@ -113,9 +120,7 @@ static func adjust(routine: Dictionary, busy: Rect2, other_seconds: float, tier:
 		routine["alt"] = ""
 		return "AUTO_SWITCH"
 	var delay := clampf(other_seconds + 1.0, 0.0, MAX_DELAY)
-	# Un ciclo (ir, tomar, subir, soltar) le toma ~7 s a un buen equipo y más a uno débil.
-	var cycle_time := 7.0 + 3.0 * (TeamProfile.Tier.ELITE - tier)
-	var fits := int((MatchClock.AUTO_SECONDS - delay) / cycle_time)
+	var fits := int((MatchClock.AUTO_SECONDS - delay) / cycle_seconds(tier))
 	if fits >= 1 and tier >= TeamProfile.Tier.MID:
 		routine["delay"] = delay
 		routine["cycles"] = mini(int(routine["cycles"]), fits)
@@ -129,72 +134,244 @@ static func adjust(routine: Dictionary, busy: Rect2, other_seconds: float, tier:
 	return "AUTO_PARK_ONLY"
 
 
-## Lo que hace el programa de bloques del jugador, sin correrlo: el rectángulo que recorre (vista
-## de su alianza, con el tamaño del robot), puntos que espera y cuánto dura más o menos.
+## Un ciclo (ir, tomar, subir, soltar) le toma ~7 s a un equipo élite y más a uno débil.
+static func cycle_seconds(tier: int) -> float:
+	return 7.0 + 3.0 * (TeamProfile.Tier.ELITE - tier)
+
+
+## Lo que hace el programa de bloques del jugador, sin correrlo: su recorrido en el tiempo
+## (`track`: Vector3(x, z, segundo) en la vista de su alianza), puntos que espera, muestras,
+## especímenes y clips, si termina estacionado y cuánto dura más o menos.
 static func player_plan(program: Array, start: Vector2) -> Dictionary:
 	var pos := start
 	var yaw := 0.0
-	var min_p := pos
-	var max_p := pos
-	var seconds := 0.0
+	var t := 0.0
 	var lift := 0
-	var points := 0
+	var info := {"points": 0, "samples": 0, "specimens": 0, "clips": 0, "parks": false}
+	var track: Array[Vector3] = [Vector3(pos.x, pos.y, 0.0)]
 	for block: Dictionary in program:
 		var value := float(block.get("value", 0.0))
-		var heading := Vector2(-sin(yaw), -cos(yaw))
-		var side := Vector2(cos(yaw), -sin(yaw))
+		var move := _block_move(block, yaw)
 		match String(block.get("op", "")):
-			"forward":
-				pos += heading * value / 100.0
-				seconds += value / 100.0 / 0.5
-			"backward":
-				pos -= heading * value / 100.0
-				seconds += value / 100.0 / 0.5
-			"strafe_left":
-				pos -= side * value / 100.0
-				seconds += value / 100.0 / 0.5
-			"strafe_right":
-				pos += side * value / 100.0
-				seconds += value / 100.0 / 0.5
 			"turn_left":
 				yaw += deg_to_rad(value)
-				seconds += 0.8
+				t += 0.8
 			"turn_right":
 				yaw -= deg_to_rad(value)
-				seconds += 0.8
+				t += 0.8
 			"lift":
 				lift = int(value)
-				seconds += 1.5
+				t += 1.5
 			"lower_arm":
 				if lift in [3, 4]:
-					points += 10 if lift == 3 else 6
-				seconds += 0.6
+					info["points"] += 10 if lift == 3 else 6
+					info["specimens"] += 1
+				t += 0.6
+			"intake":
+				if lift == 5:
+					info["clips"] += 1
+				t += 0.6
 			"release":
-				points += [0, 4, 8][lift] if lift <= 2 else 0
-				seconds += 0.5
+				if lift in [1, 2]:
+					info["points"] += 4 if lift == 1 else 8
+					info["samples"] += 1
+				t += 0.5
 			"wait":
-				seconds += value
+				t += value
+			"forward", "backward", "strafe_left", "strafe_right":
+				pass
 			_:
-				seconds += 0.5
-		min_p = Vector2(minf(min_p.x, pos.x), minf(min_p.y, pos.y))
-		max_p = Vector2(maxf(max_p.x, pos.x), maxf(max_p.y, pos.y))
-	var area := Rect2(min_p, max_p - min_p).grow(PATH_MARGIN)
+				t += 0.5
+		if move != Vector2.ZERO:
+			var steps := maxi(1, ceili(move.length() / 0.15))
+			for k in steps:
+				pos += move / steps
+				t += move.length() / steps / PLAYER_SPEED
+				track.append(Vector3(pos.x, pos.y, t))
+		else:
+			track.append(Vector3(pos.x, pos.y, t))
 	var observation := FieldSpec.observation_zone_center(FieldSpec.Alliance.RED)
 	if pos.distance_to(Vector2(observation.x, observation.z)) < 0.5:
-		points += PARK_POINTS
-	return {"area": area, "points": points, "seconds": minf(seconds, MatchClock.AUTO_SECONDS)}
+		info["points"] += PARK_POINTS
+		info["parks"] = true
+	info["track"] = track
+	info["seconds"] = minf(t, MatchClock.AUTO_SECONDS)
+	info["area"] = _track_area(track)
+	return info
 
 
-## Plan del compañero frente al programa del jugador. Devuelve {"conflict", "partner_points",
-## "player_points", "recommend": "mine"/"theirs"}.
-static func versus_player(routine: Dictionary, plan: Dictionary) -> Dictionary:
-	var crosses := int(routine["cycles"]) > 0 and zone_rect(routine["zone"]).intersects(plan["area"])
+static func _block_move(block: Dictionary, yaw: float) -> Vector2:
+	var meters := float(block.get("value", 0.0)) / 100.0
+	var heading := Vector2(-sin(yaw), -cos(yaw))
+	var side := Vector2(cos(yaw), -sin(yaw))
+	match String(block.get("op", "")):
+		"forward":
+			return heading * meters
+		"backward":
+			return -heading * meters
+		"strafe_left":
+			return -side * meters
+		"strafe_right":
+			return side * meters
+	return Vector2.ZERO
+
+
+## Recorrido aproximado de un robot de la IA con su rutina: sale de `start`, espera, va a su zona
+## por una muestra, la lleva a la canasta alta (rodeando el sumergible), repite y se estaciona.
+static func partner_track(routine: Dictionary, start: Vector2, tier: int) -> Array[Vector3]:
+	var speed := 1.4 * float(TeamProfile.AI[tier]["speed"]) * 0.75
+	var track: Array[Vector3] = [Vector3(start.x, start.y, 0.0)]
+	var t := float(routine.get("delay", 0.0))
+	var pos := start
+	track.append(Vector3(pos.x, pos.y, t))
+	var zone := String(routine.get("zone", ""))
+	var cycles := int(routine.get("cycles", 0)) if not zone.is_empty() else 0
+	var basket_stand := Vector2(FieldSpec.HALF - 0.27, -FieldSpec.HALF + 0.55)
+	for cycle in cycles:
+		var target := zone_rect(zone).get_center()
+		t = _go(track, pos, target, t, speed)
+		pos = target
+		t += 1.5  # tomar la muestra
+		track.append(Vector3(pos.x, pos.y, t))
+		if routine.get("hold", false):
+			break
+		t = _go(track, pos, basket_stand, t, speed)
+		pos = basket_stand
+		t += 3.0  # subir, soltar y bajar
+		track.append(Vector3(pos.x, pos.y, t))
+		if t > MatchClock.AUTO_SECONDS:
+			break
+	if routine.get("park", false):
+		var observation := FieldSpec.observation_zone_center(FieldSpec.Alliance.RED)
+		_go(track, pos, Vector2(observation.x, observation.z), t, speed)
+	return track
+
+
+## Dónde y cuándo se estorban dos recorridos (cada robot ocupa ~45 cm; los tiempos son
+## aproximados, así que también cuenta pasar por el mismo lugar con pocos segundos de
+## diferencia, y un robot ya detenido sigue ocupando su lugar el resto del autónomo).
+## Devuelve {} si no se estorban o {"t": segundo, "where": Vector2}.
+static func find_conflict(a: Array[Vector3], b: Array[Vector3]) -> Dictionary:
+	var step := 0.25
+	var times := int(MatchClock.AUTO_SECONDS / step) + 1
+	var pa: Array[Vector2] = []
+	var pb: Array[Vector2] = []
+	for k in times:
+		pa.append(_at(a, k * step))
+		pb.append(_at(b, k * step))
+	var window := int(TIME_SLACK / step)
+	for i in times:
+		for j in range(maxi(0, i - window), mini(times, i + window + 1)):
+			if pa[i].distance_to(pb[j]) < ROBOT_GAP:
+				return {"t": maxi(i, j) * step, "where": (pa[i] + pb[j]) * 0.5}
+	return {}
+
+
+## El compañero frente al programa del jugador: si se estorban (dónde y cuándo) y los puntos de
+## cada autónomo para decidir. "recommend": "mine" o "theirs".
+static func versus_player(routine: Dictionary, partner_start: Vector2, tier: int, plan: Dictionary) -> Dictionary:
+	var hit := find_conflict(plan["track"], partner_track(routine, partner_start, tier))
 	var partner_points := expected_points(routine)
 	var player_points := int(plan["points"])
+	var theirs_better := partner_points > player_points + PARK_POINTS
 	return {
-		"conflict": crosses, "partner_points": partner_points, "player_points": player_points,
-		"recommend": "theirs" if partner_points > player_points + PARK_POINTS else "mine",
+		"conflict": not hit.is_empty(), "hit": hit, "partner_points": partner_points,
+		"player_points": player_points, "recommend": "theirs" if not hit.is_empty() and theirs_better else "mine",
 	}
+
+
+## Mejor rutina del compañero que no estorba al jugador: prueba quedarse igual, no estacionarse,
+## su otra zona, esperar a que el jugador termine, tomar una y guardarla, o quedarse quieto.
+## Cambia `routine` y devuelve la clave de lo que hizo ("AUTO_KEEP" si no hizo falta nada).
+static func fit_around(routine: Dictionary, partner_start: Vector2, tier: int, plan: Dictionary) -> String:
+	var options: Array = [["AUTO_KEEP", {}], ["AUTO_NO_PARK", {"park": false}]]
+	var alt := String(routine.get("alt", ""))
+	if not alt.is_empty():
+		options.append(["AUTO_SWITCH", {"zone": alt, "alt": ""}])
+		options.append(["AUTO_SWITCH_NO_PARK", {"zone": alt, "alt": "", "park": false}])
+	var delay := clampf(float(plan["seconds"]) + 1.0, 0.0, MAX_DELAY)
+	var fits := int((MatchClock.AUTO_SECONDS - delay) / cycle_seconds(tier))
+	if fits >= 1 and int(routine["cycles"]) > 0:
+		var cycles := mini(int(routine["cycles"]), fits)
+		options.append(["AUTO_WAIT", {"delay": delay, "cycles": cycles}])
+		options.append(["AUTO_WAIT_NO_PARK", {"delay": delay, "cycles": cycles, "park": false}])
+	if int(routine["cycles"]) > 0:
+		options.append(["AUTO_HOLD", {"hold": true, "cycles": 1, "park": false}])
+	var best_key := "AUTO_STAY"
+	var best: Dictionary = routine.merged({"cycles": 0, "park": false, "hold": false}, true)
+	var best_points := -1
+	for option: Array in options:
+		var candidate: Dictionary = routine.merged(option[1], true)
+		if not find_conflict(plan["track"], partner_track(candidate, partner_start, tier)).is_empty():
+			continue
+		var points := expected_points(candidate) - (4 if candidate.get("hold", false) else 0)
+		if points > best_points:
+			best_points = points
+			best_key = option[0]
+			best = candidate
+	routine.merge(best, true)
+	return best_key
+
+
+## Nombre del lugar del campo más cercano a `where` (vista de la alianza), para explicar dónde
+## se estorban.
+static func place_key(where: Vector2) -> String:
+	var observation := FieldSpec.observation_zone_center(FieldSpec.Alliance.RED)
+	var places := {
+		"PLACE_OBSERVATION": Vector2(observation.x, observation.z),
+		"PLACE_BASKET": Vector2(FieldSpec.HALF - 0.4, -FieldSpec.HALF + 0.5),
+		"PLACE_CHAMBER": Vector2(0.0, FieldSpec.SUBMERSIBLE_ZONE.y * 0.5 + 0.25),
+		"PLACE_SUBMERSIBLE": Vector2.ZERO,
+		"PLACE_START": Vector2(0.0, FieldSpec.HALF - 0.3),
+		"PLACE_OWN_MARKS": zone_rect("own_color").get_center(),
+		"PLACE_NEAR_YELLOW": zone_rect("near_yellow").get_center(),
+		"PLACE_FAR_YELLOW": zone_rect("far_yellow").get_center(),
+	}
+	var best := "PLACE_FIELD"
+	var best_d := 0.7
+	for key: String in places:
+		var d := where.distance_to(places[key])
+		if d < best_d:
+			best_d = d
+			best = key
+	return best
+
+
+static func _go(track: Array[Vector3], from: Vector2, to: Vector2, t: float, speed: float) -> float:
+	var via := RobotAI.route(Vector3(from.x, 0, from.y), Vector3(to.x, 0, to.y))
+	var points: Array[Vector2] = [from]
+	if Vector2(via.x, via.z) != to:
+		points.append(Vector2(via.x, via.z))
+	points.append(to)
+	for k in range(1, points.size()):
+		var a: Vector2 = points[k - 1]
+		var b: Vector2 = points[k]
+		var steps := maxi(1, ceili(a.distance_to(b) / 0.15))
+		for s in steps:
+			var p := a.lerp(b, float(s + 1) / steps)
+			t += a.distance_to(b) / steps / speed
+			track.append(Vector3(p.x, p.y, t))
+	return t
+
+
+## Posición en el segundo `t` (interpolada; antes del primer punto o después del último se queda).
+static func _at(track: Array[Vector3], t: float) -> Vector2:
+	if t <= track[0].z:
+		return Vector2(track[0].x, track[0].y)
+	for k in range(1, track.size()):
+		if track[k].z >= t:
+			var a := track[k - 1]
+			var b := track[k]
+			var w := 0.0 if b.z - a.z < 0.001 else (t - a.z) / (b.z - a.z)
+			return Vector2(lerpf(a.x, b.x, w), lerpf(a.y, b.y, w))
+	return Vector2(track[-1].x, track[-1].y)
+
+
+static func _track_area(track: Array[Vector3]) -> Rect2:
+	var area := Rect2(Vector2(track[0].x, track[0].y), Vector2.ZERO)
+	for p: Vector3 in track:
+		area = area.expand(Vector2(p.x, p.y))
+	return area.grow(PATH_MARGIN)
 
 
 ## Texto corto (ya traducido) de una rutina, para la junta de estrategia.

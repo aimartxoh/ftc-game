@@ -29,6 +29,7 @@ var _strategy_text: Label
 var _choice_row: HBoxContainer
 var _choice_buttons := {}
 var _confirm_button: Button
+var _data_labels := {}
 
 
 func _ready() -> void:
@@ -144,9 +145,9 @@ func _build_strategy_panel(root: Control) -> void:
 	_strategy_panel = PanelContainer.new()
 	_strategy_panel.add_theme_stylebox_override("panel", GameTheme.panel_style(GameTheme.CYAN))
 	_strategy_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_strategy_panel.offset_left = -430
-	_strategy_panel.offset_right = 430
-	_strategy_panel.offset_top = -60
+	_strategy_panel.offset_left = -480
+	_strategy_panel.offset_right = 480
+	_strategy_panel.offset_top = -40
 	_strategy_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_strategy_panel.visible = false
 	root.add_child(_strategy_panel)
@@ -154,10 +155,26 @@ func _build_strategy_panel(root: Control) -> void:
 	column.add_theme_constant_override("separation", 10)
 	_strategy_panel.add_child(column)
 	column.add_child(GameTheme.header(tr("STRATEGY_TITLE")))
+	# Datos de cada autónomo, lado a lado, para decidir.
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 14)
+	column.add_child(cards)
+	for key: String in ["mine", "theirs"]:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", GameTheme.card_style(
+			GameTheme.GOLD if key == "mine" else GameTheme.PINK, Color(0.12, 0.06, 0.2, 0.9)))
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cards.add_child(card)
+		var label := Label.new()
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(420, 0)
+		label.add_theme_font_size_override("font_size", 17)
+		card.add_child(label)
+		_data_labels[key] = label
 	_strategy_text = Label.new()
 	_strategy_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_strategy_text.custom_minimum_size = Vector2(820, 0)
-	_strategy_text.add_theme_font_size_override("font_size", 18)
+	_strategy_text.custom_minimum_size = Vector2(900, 0)
+	_strategy_text.add_theme_font_size_override("font_size", 17)
 	column.add_child(_strategy_text)
 	_choice_row = HBoxContainer.new()
 	_choice_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -166,13 +183,13 @@ func _build_strategy_panel(root: Control) -> void:
 	for choice: String in ["mine", "theirs"]:
 		var button := Button.new()
 		button.text = tr("STRATEGY_RUN_" + choice.to_upper())
-		button.custom_minimum_size = Vector2(330, 52)
+		button.custom_minimum_size = Vector2(330, 50)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(func() -> void: choice_made.emit(choice))
 		_choice_row.add_child(button)
 		_choice_buttons[choice] = button
 	_confirm_button = Button.new()
-	_confirm_button.custom_minimum_size = Vector2(260, 52)
+	_confirm_button.custom_minimum_size = Vector2(260, 50)
 	_confirm_button.focus_mode = Control.FOCUS_NONE
 	_confirm_button.theme_type_variation = "PrimaryButton"
 	_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -183,18 +200,31 @@ func _build_strategy_panel(root: Control) -> void:
 func _fill_strategy() -> void:
 	var lines: Array[String] = []
 	var partner: Dictionary = strategy.get("partner", {})
-	if not partner.is_empty():
-		var routine: Dictionary = strategy.get("partner_routine", partner["routine"])
-		lines.append(tr("STRATEGY_PARTNER") % [partner["number"], partner["name"], AutoStrategy.describe(routine)])
-		if strategy.get("conflict", false):
-			lines.append(tr("STRATEGY_CONFLICT") % [partner["name"], int(strategy["player_points"]),
-				int(strategy["partner_points"]), tr("STRATEGY_RECOMMEND_" + String(strategy["recommend"]).to_upper())])
-			if String(strategy.get("change", "")) != "":
-				lines.append(tr("STRATEGY_CHANGE") % [partner["name"], tr(String(strategy["change"]))])
-			elif strategy.get("choice", "") == "theirs":
-				lines.append(tr("STRATEGY_YOU_PARK"))
-		elif strategy.has("plan"):
-			lines.append(tr("STRATEGY_NO_CONFLICT"))
+	var deciding := strategy.has("options")
+	_data_labels["mine"].get_parent().get_parent().visible = deciding
+	if deciding:
+		var plan: Dictionary = strategy["plan"]
+		var routine: Dictionary = partner["routine"]
+		_data_labels["mine"].text = tr("STRATEGY_DATA_YOU") % [int(plan["points"]), _program_details(plan),
+			int(round(float(plan["seconds"])))]
+		_data_labels["theirs"].text = tr("STRATEGY_DATA_PARTNER") % [partner["number"], partner["name"],
+			tr(TeamProfile.TIER_KEYS[int(partner["tier"])]), AutoStrategy.expected_points(routine),
+			AutoStrategy.describe(routine)]
+		var hit: Dictionary = strategy.get("hit", {})
+		if hit.is_empty():
+			lines.append(tr("STRATEGY_NO_HIT"))
+		else:
+			lines.append(tr("STRATEGY_HIT") % [tr(AutoStrategy.place_key(hit["where"])), int(round(float(hit["t"])))])
+		var mine: Dictionary = strategy["options"]["mine"]
+		var theirs: Dictionary = strategy["options"]["theirs"]
+		lines.append(tr("STRATEGY_OPTION_MINE") % [int(plan["points"]), partner["name"], tr(String(mine["change"])),
+			AutoStrategy.expected_points(mine["routine"]), int(mine["total"])])
+		lines.append(tr("STRATEGY_OPTION_THEIRS") % [partner["name"], AutoStrategy.expected_points(theirs["routine"]),
+			tr("STRATEGY_YOU_STAY" if theirs["you_stay"] else "STRATEGY_YOU_PARK"), int(theirs["total"])])
+		lines.append(tr("STRATEGY_RECOMMENDS") % [partner["name"], 1 if strategy["recommend"] == "mine" else 2])
+	elif not partner.is_empty():
+		lines.append(tr("STRATEGY_PARTNER") % [partner["number"], partner["name"],
+			AutoStrategy.describe(partner["routine"])])
 	for rival: Array in strategy.get("rivals", []):
 		var keeps: Dictionary = rival[0]
 		var other: Dictionary = rival[2]
@@ -202,23 +232,33 @@ func _fill_strategy() -> void:
 			lines.append(tr("STRATEGY_RIVALS_OK") % [keeps["name"], other["name"]])
 		else:
 			lines.append(tr("STRATEGY_RIVALS_DEAL") % [keeps["name"], other["name"], tr(String(rival[1]))])
-	var conflict: bool = strategy.get("conflict", false)
 	var confirmed: bool = strategy.get("confirmed", false)
-	if conflict:
+	if deciding:
 		lines.append(tr("STRATEGY_CONFIRMED") if confirmed else tr("STRATEGY_PICK_THEN_CONFIRM"))
 	_strategy_text.text = "\n".join(lines)
-	_choice_row.visible = conflict
-	_confirm_button.visible = conflict
+	_choice_row.visible = deciding
+	_confirm_button.visible = deciding
 	_confirm_button.disabled = confirmed
 	_confirm_button.text = tr("STRATEGY_CONFIRMED_BUTTON" if confirmed else "STRATEGY_CONFIRM")
 	for choice: String in _choice_buttons:
 		var button: Button = _choice_buttons[choice]
 		var chosen := String(strategy.get("choice", "")) == choice
-		# Elegida = borde turquesa; el amarillo queda para la acción de confirmar.
+		# Elegida = color turquesa; el amarillo queda para la acción de confirmar.
 		button.theme_type_variation = ""
 		button.modulate = Color(0.55, 1.0, 0.92) if chosen else Color(1, 1, 1, 0.7 if confirmed else 1.0)
 		button.disabled = confirmed
 		button.text = ("✔ " if chosen else "") + tr("STRATEGY_RUN_" + choice.to_upper())
+
+
+## "1 espécimen · 1 clip de la pared · se estaciona" a partir del plan del programa.
+func _program_details(plan: Dictionary) -> String:
+	var parts: Array[String] = []
+	for key: String in ["specimens", "samples", "clips"]:
+		if int(plan[key]) > 0:
+			parts.append(tr("STRATEGY_COUNT_" + key.to_upper()) % int(plan[key]))
+	if plan["parks"]:
+		parts.append(tr("STRATEGY_PARKS"))
+	return " · ".join(parts) if not parts.is_empty() else tr("STRATEGY_NOTHING")
 
 
 ## Cierre del partido: puntos del campo, ganador y marcador final con faltas.
