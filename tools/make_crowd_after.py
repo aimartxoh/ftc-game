@@ -4,7 +4,7 @@ Three files:
   crowd_roar    ~5 s  the stands erupt at the final buzzer: shouts, applause, whistles.
   crowd_chant   ~9 s  a team cheer ("porra"): the stands shout "¡VA-MOS!" in unison on the beat,
                        with the classic clap pattern (clap, clap, clap-clap-clap) in between.
-  crowd_chatter ~12 s people talking and laughing after the match; seamless loop.
+  crowd_chatter ~20 s a gym full of people talking (mid-match bed and after the match); seamless loop.
   crowd_pop_1..3 ~2.5 s short cheers when an alliance scores during the match (3 variants).
   crowd_chant_short ~4 s two bars of "¡VA-MOS!" with claps, for the middle of the match.
 
@@ -250,51 +250,133 @@ def make_chant(path, bars=4):
     write(path, *out)
 
 
+def _one_pole_lowpass(x, cutoff):
+    """Gentle 6 dB/oct low-pass (vectorized via FFT)."""
+    spec = np.fft.rfft(x)
+    freqs = np.fft.rfftfreq(len(x), 1 / SR)
+    spec /= np.sqrt(1.0 + (freqs / cutoff) ** 2)
+    return np.fft.irfft(spec, len(x))
+
+
+def _speech_envelope(freqs, vowel, size):
+    """Formant envelope of a vowel; `size` scales formants (smaller = child/woman, bigger = man)."""
+    gain = np.full_like(freqs, 0.015)
+    for center, width in VOWELS[vowel]:
+        c = center * size
+        gain += 1.0 / (1.0 + ((freqs - c) / (width * 1.6)) ** 2)
+    return gain
+
+
+def _glottal_train(m, f0, jitter):
+    """Glottal pulses with a natural spectral tilt; each period jitters a little (no steady buzz)."""
+    out = np.zeros(m)
+    i = 0.0
+    while i < m:
+        out[int(i)] = 1.0 + RNG.normal(0, 0.12)  # shimmer
+        period = SR / (f0[min(int(i), m - 1)] * (1 + RNG.normal(0, jitter)))
+        i += max(period, 20)
+    # Two gentle low-passes = about -12 dB/oct, like a real glottal source.
+    out = _one_pole_lowpass(_one_pole_lowpass(out, 220), 900)
+    return out
+
+
 def talker(n, loudness):
-    """Someone talking: syllables at a speaking rate with changing vowels, now and then a laugh."""
+    """Someone talking a few meters away in a gym: syllables at speech rate, intonation,
+    breathy voice, consonant noise. Built to blur into a murmur, not to be understood.
+    (The old version used steady sine harmonics per syllable: in a crowd it buzzed like flies.)"""
     out = np.zeros(n)
-    base = RNG.uniform(95, 150) if RNG.random() < 0.55 else RNG.uniform(170, 260)
-    t = RNG.uniform(0, 1.5)
+    male = RNG.random() < 0.55
+    base = RNG.uniform(95, 140) if male else RNG.uniform(175, 250)
+    size = RNG.uniform(0.92, 1.0) if male else RNG.uniform(1.08, 1.2)
+    breathy = RNG.uniform(0.15, 0.4)
+    t = RNG.uniform(0, 2.0)
     while t < n / SR:
-        # A phrase of 3-10 syllables, then a pause.
-        for _ in range(RNG.integers(3, 11)):
-            length = RNG.uniform(0.09, 0.22)
+        phrase = RNG.integers(4, 14)
+        declination = np.linspace(1.12, 0.9, phrase)
+        for k in range(phrase):
+            length = RNG.uniform(0.11, 0.26)
             m = int(length * SR)
             u = np.arange(m) / m
-            f0 = base * (1 + RNG.uniform(-0.12, 0.18) + 0.08 * np.sin(np.pi * u))
-            env = np.sin(np.pi * u) ** 0.8
-            add_at(out, sing(f0, RNG.choice(list(VOWELS)), harsh=1.0) * env, t, RNG.uniform(0.4, 1.0))
-            if RNG.random() < 0.2:
-                add_at(out, hiss(int(0.06 * SR), RNG.uniform(3500, 7000), 2000) * 0.25, t + length, 1.0)
-            t += length + RNG.uniform(0.0, 0.05)
-        if RNG.random() < 0.12:
-            # Laugh: "ha-ha-ha" at ~5 per second, pitch a bit higher.
-            for k in range(RNG.integers(3, 6)):
-                m = int(0.11 * SR)
-                u = np.arange(m) / m
-                f0 = base * 1.35 * (1 - 0.06 * k) * np.ones(m)
-                breath = hiss(m, 1500, 1200) * 0.3
-                add_at(out, (sing(f0, "ah", 0.8) + breath) * np.sin(np.pi * u), t, 0.9)
-                t += 0.19
-        t += RNG.uniform(0.3, 1.6)
-    return out * loudness
+            f0 = base * declination[k] * (1 + RNG.uniform(-0.06, 0.1) + 0.05 * np.sin(np.pi * u))
+            source = _glottal_train(m, f0, 0.035) + breathy * RNG.standard_normal(m) * 0.06
+            freqs = np.fft.rfftfreq(m, 1 / SR)
+            voiced = np.fft.irfft(np.fft.rfft(source) * _speech_envelope(freqs, RNG.choice(list(VOWELS)), size), m)
+            env = np.minimum(u / 0.12, 1.0) * np.minimum((1 - u) / 0.35, 1.0)
+            add_at(out, voiced * env, t, RNG.uniform(0.5, 1.0) * (1.15 - 0.3 * k / phrase))
+            if RNG.random() < 0.35:
+                # Consonant at the start of the syllable (s, sh, t, k): short noise burst.
+                c = int(RNG.uniform(0.025, 0.07) * SR)
+                burst = hiss(c, RNG.uniform(2500, 6000), 1500) * np.hanning(c)
+                add_at(out, burst, t - c / SR * 0.5, 0.05)
+            t += length + RNG.uniform(0.0, 0.04)
+        if RNG.random() < 0.1:
+            # A short laugh: breathy "ha" pulses.
+            for k in range(RNG.integers(2, 5)):
+                m = int(0.12 * SR)
+                f0 = np.full(m, base * 1.3 * (1 - 0.05 * k))
+                src = _glottal_train(m, f0, 0.04) * 0.6 + RNG.standard_normal(m) * 0.05
+                freqs = np.fft.rfftfreq(m, 1 / SR)
+                ha = np.fft.irfft(np.fft.rfft(src) * _speech_envelope(freqs, "ah", size), m)
+                add_at(out, ha * np.hanning(m), t, 0.8)
+                t += 0.17
+        t += RNG.uniform(0.35, 2.2)
+    return out / (np.max(np.abs(out)) + 1e-9) * loudness
+
+
+def babble_noise(n):
+    """Speech-shaped noise with slow syllable-rate swells: the 'wash' of a far crowd."""
+    freqs = np.fft.rfftfreq(n, 1 / SR)
+    shape = 1.0 / (1.0 + (freqs / 500.0) ** 2) ** 0.7 * (freqs > 90)
+    noise = np.fft.irfft(np.fft.rfft(RNG.standard_normal(n)) * shape, n)
+    swell = np.zeros(n)
+    for _ in range(12):
+        rate = RNG.uniform(0.15, 0.6)
+        swell += np.sin(2 * np.pi * rate * np.arange(n) / SR + RNG.uniform(0, 6.3))
+    swell = 1.0 + 0.12 * swell / 12
+    return normalize(noise * swell)
+
+
+def hall_reverb(x, seed, seconds=2.6, decay=0.75, wet=0.55):
+    """Big gym: 30 ms pre-delay, dark tail (high frequencies die first)."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    ir = rng.standard_normal(n) * np.exp(-np.arange(n) / (decay * SR / 6.9))
+    ir = _one_pole_lowpass(ir, 2200)
+    ir[: int(0.03 * SR)] = 0.0
+    size = len(x) + n
+    y = np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(ir, size), size)
+    # Wrap the tail onto the start so the loop has reverb already playing at 0 s.
+    tail = y[len(x):]
+    y = y[: len(x)]
+    y[: len(tail)] += tail
+    return (1 - wet) * normalize(x) + wet * normalize(y)
 
 
 def make_chatter(path):
-    seconds = 12.0
-    fade = 1.0  # cross-fade so the loop has no seam
+    """Gym full of people talking (mid-match bed and after the match). Seamless 20 s loop."""
+    seconds = 20.0
+    fade = 1.5  # cross-fade so the loop has no seam
     n = int((seconds + fade) * SR)
-    people = [talker(n, RNG.uniform(0.25, 1.0)) for _ in range(45)]
-    voices = pan_mix(people, n)
+    # Near people (a few, can almost be heard) + many far people (just murmur).
+    near = [talker(n, RNG.uniform(0.5, 1.0)) for _ in range(10)]
+    far = [_one_pole_lowpass(talker(n, RNG.uniform(0.3, 0.8)), 1800) for _ in range(90)]
+    near_l, near_r = pan_mix(near, n)
+    far_l, far_r = pan_mix(far, n)
     bank = clap_bank()
-    claps = (applause(n, 0.0, 2.5, 8, bank), applause(n, 0.0, 2.5, 8, bank))
-    bed = room_bed(n)
+    claps = (applause(n, 0.0, 2.0, 5, bank), applause(n, 0.0, 2.0, 5, bank))
+    wash = (babble_noise(n), babble_noise(n))
     loop_len = int(seconds * SR)
     f = int(fade * SR)
     ramp = np.linspace(0, 1, f)
     out = []
-    for side in range(2):
-        layer = reverb(0.7 * normalize(voices[side]) + 0.12 * normalize(claps[side]) + 0.25 * bed, wet=0.45)
+    for side, (nv, fv) in enumerate([(near_l, far_l), (near_r, far_r)]):
+        dry = 0.35 * normalize(nv) + 0.6 * normalize(fv) + 0.22 * wash[side] + 0.06 * normalize(claps[side])
+        # Room: no rumble below 100 Hz, softened top (people are meters away).
+        spec = np.fft.rfft(dry)
+        freqs = np.fft.rfftfreq(len(dry), 1 / SR)
+        spec *= (freqs > 100) / np.sqrt(1.0 + (freqs / 4500.0) ** 4)
+        dry = np.fft.irfft(spec, len(dry))
+        layer = hall_reverb(dry, 31 + side)
         looped = layer[:loop_len].copy()
         looped[:f] = looped[:f] * ramp + layer[loop_len:loop_len + f] * (1 - ramp)
         out.append(looped)
