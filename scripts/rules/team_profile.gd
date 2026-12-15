@@ -73,10 +73,10 @@ const ROBOTS := {
 	],
 	Tier.ELITE: [
 		{"drive": "drive_mecanum_pro", "gearbox": "gear_brushless", "electronics": "expansion_hub",
-			"bottom": "odometry_pods", "top": "camera_apriltag", "front_lift": "lift_4_fast", "front_slide": "slide_45",
-			"front_claw": "claw_roller", "back_hook": "hook_l3", "battery": "battery_hd"},
+			"bottom": "odometry_pods", "top": "camera_apriltag", "front_lift": "lift_4_fast", "front_slide": "slide_30",
+			"front_claw": "claw_sensor", "back_hook": "hook_l3", "battery": "battery_hd"},
 		{"drive": "drive_mecanum", "gearbox": "gear_speed", "electronics": "expansion_hub", "bottom": "odometry_pods",
-			"front_lift": "lift_4_fast", "front_slide": "slide_30", "front_claw": "claw_diff", "back_hook": "hook_l3"},
+			"front_lift": "lift_4_fast", "front_slide": "slide_30", "front_claw": "claw_sensor", "back_hook": "hook_l3"},
 	],
 }
 ## Habilidad media de los drivers y del autónomo por nivel [media, desv.].

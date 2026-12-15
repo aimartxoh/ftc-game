@@ -1,7 +1,7 @@
 extends SceneTree
 ## Captura del taller de ingeniería. Uso:
 ##   xvfb-run godot --rendering-driver vulkan --resolution 1600x900 --path . \\
-##     --script res://tests/tools/engineering_shot.gd -- <salida.png> [build|drag|stowed|side|expanded]
+##     --script res://tests/tools/engineering_shot.gd -- <salida.png> [build|drag|stowed|side|expanded|damaged]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -36,6 +36,11 @@ func _initialize() -> void:
 		shop.install("left", "bumper")
 		shop.view.set_mode(EngineeringView.Mode.STOWED)
 		shop.view.set_view(PI * 0.5, 0.0)
+	elif phase == "damaged":
+		# Después de un choque: la garra y un módulo de ruedas rotos, hay que repararlos.
+		shop.confirm()
+		shop.garage.damage(["front_claw", "drive"])
+		shop.refresh()
 	elif phase == "expanded":
 		shop.view.set_mode(EngineeringView.Mode.EXPANDED)
 	for i in 10:

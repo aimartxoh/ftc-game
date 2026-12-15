@@ -26,6 +26,7 @@ Referencias consultadas (no se incluyen en el juego): Competition Manuals de FIR
 | `assets/audio/match_stopped_foghorn.wav` | Sintetizado por código (`tools/make_match_sounds.py`) | Propio del proyecto | Match detenido |
 | `assets/audio/crowd_cheer.ogg` | Sintetizado por código (`tools/make_crowd_cheer.py`): voces por síntesis aditiva con formantes, aplausos, silbidos y reverberación; sin grabaciones | Propio del proyecto | Público festejando al anunciar al ganador |
 | `assets/audio/crowd_roar.ogg`, `crowd_chant.ogg`, `crowd_chatter.ogg`, `crowd_pop_1..3.ogg`, `crowd_chant_short.ogg` | Sintetizados por código (`tools/make_crowd_after.py`): voces con formantes, aplausos, silbidos, porra rítmica y plática; sin grabaciones | Propio del proyecto | Público al terminar cada partido |
+| `assets/audio/ref_whistle.ogg`, `robot_crunch_1..3.ogg` | Sintetizados por código (`tools/make_field_sfx.py`): silbato de árbitro y choque que rompe una pieza; sin grabaciones | Propio del proyecto | Faltas y piezas rotas a medio partido |
 
 ## Fuentes
 

@@ -53,6 +53,8 @@ var driver_right := Vector3.RIGHT
 
 ## Número de equipo en las placas (ficticio).
 var team_number := "00000"
+## Lugares (sockets) de piezas rotas en choques durante este partido (`RobotDamage`).
+var broken_parts: Array[String] = []
 var visual: RobotVisual
 ## Gancho trasero para ascender (ver RobotHook).
 var hook := RobotHook.new(self)
@@ -343,8 +345,50 @@ func claw_position() -> Vector3:
 
 ## Recoge la muestra más cercana a la garra si el elevador está abajo, o el espécimen de la
 ## pared cuyo clip toca la garra.
+## Se rompe una pieza en un choque: el robot sigue con menos rendimiento hasta el pit.
+func break_part(socket: String, part_id: String) -> void:
+	if broken_parts.has(socket):
+		return
+	broken_parts.append(socket)
+	stats = stats.duplicate()  # los robots de la IA pueden compartir el mismo recurso
+	RobotDamage.apply(stats, part_id)
+	if is_inside_tree():
+		_spark()
+
+
+## Chispazo corto donde se rompió algo (partículas de CPU: funcionan también en la web).
+func _spark() -> void:
+	var sparks := CPUParticles3D.new()
+	sparks.one_shot = true
+	sparks.amount = 28
+	sparks.lifetime = 0.45
+	sparks.explosiveness = 0.95
+	sparks.direction = Vector3.UP
+	sparks.spread = 80.0
+	sparks.initial_velocity_min = 1.2
+	sparks.initial_velocity_max = 2.6
+	sparks.gravity = Vector3(0, -6.0, 0)
+	sparks.scale_amount_min = 0.5
+	sparks.scale_amount_max = 1.0
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.008
+	mesh.height = 0.016
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.8, 0.35)
+	mesh.material = mat
+	sparks.mesh = mesh
+	sparks.position = Vector3(0, 0.15, 0)
+	add_child(sparks)
+	sparks.emitting = true
+	get_tree().create_timer(1.0).timeout.connect(sparks.queue_free)
+
+
 func try_intake() -> bool:
 	if held_sample or not stats.has_claw:
+		return false
+	# Garra rota en un choque: a veces se le resbala la muestra al cerrar.
+	if stats.grip < 1.0 and randf() > stats.grip:
 		return false
 	var on_wall := _wall_specimen_at_claw()
 	if on_wall:

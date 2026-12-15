@@ -31,6 +31,9 @@ var engineered_event := ""
 ## Piezas desbloqueadas (nivel más alto alcanzado, ver PartsCatalog.TIER_EVENTS) y el que ya se vio
 ## en el taller (para avisar de piezas nuevas).
 var unlocked_tier := 0
+## Lugares (sockets) del robot confirmado con piezas rotas en un choque del último partido.
+## Hay que repararlas en el pit (taller) antes del siguiente partido.
+var damaged: Array = []
 var seen_tier := 0
 ## Evento que ya estaba empezado cuando apareció el taller (guardados viejos): se abre una vez igual.
 var unlocked_event := ""
@@ -112,6 +115,8 @@ func unlock(tier: int) -> void:
 
 func install(socket: String, id: String) -> String:
 	arm_moved = false
+	if not damaged.is_empty():
+		return "RULE_DAMAGED"
 	if not is_unlocked(id):
 		return "RULE_LOCKED"
 	var base := working
@@ -133,6 +138,8 @@ func install(socket: String, id: String) -> String:
 
 ## Pasa la pieza de `socket` a su lugar espejo (adelante ↔ atrás, izquierda ↔ derecha); no cuesta.
 func move(socket: String) -> String:
+	if not damaged.is_empty():
+		return "RULE_DAMAGED"
 	var result := PartsCatalog.moved(working, socket)
 	if not String(result["reason"]).is_empty():
 		return result["reason"]
@@ -143,10 +150,37 @@ func move(socket: String) -> String:
 func remove(socket: String) -> String:
 	if not working.has(socket):
 		return "RULE_UNKNOWN"
+	if not damaged.is_empty():
+		return "RULE_DAMAGED"
 	var reason := PartsCatalog.check_remove(working, socket)
 	if reason.is_empty():
 		working.erase(socket)
 	return reason
+
+
+## Piezas que se rompieron en un partido (solo cuentan las que el robot tiene montadas).
+func damage(sockets: Array) -> void:
+	for socket: String in sockets:
+		if installed.has(socket) and not damaged.has(socket):
+			damaged.append(socket)
+
+
+func repair_cost() -> int:
+	var cost := 0
+	for socket: String in damaged:
+		cost += RobotDamage.repair_cost(String(installed.get(socket, "")))
+	return cost
+
+
+## Repara todo en el pit. Si no alcanza el dinero, otro equipo presta las refacciones (así se
+## ayudan los equipos en los pits de FTC) y no cuesta nada. Devuelve lo que se pagó.
+func repair() -> int:
+	var cost := repair_cost()
+	if cost > money:
+		cost = 0
+	money -= cost
+	damaged.clear()
+	return cost
 
 
 ## Paga lo nuevo y deja el robot armado como el que compite.
@@ -175,6 +209,7 @@ func start_season() -> void:
 		owned["drive_traction"] = 1
 	money += PartsCatalog.START_MONEY
 	engineered_event = ""
+	damaged.clear()
 
 
 ## Dinero que gana el equipo por un evento (`summary` de SeasonProgress.finish_event).
@@ -196,7 +231,7 @@ func to_dict() -> Dictionary:
 	return {
 		"money": money, "owned": owned, "installed": installed, "working": working,
 		"engineered_event": engineered_event, "unlocked_event": unlocked_event,
-		"unlocked_tier": unlocked_tier, "seen_tier": seen_tier,
+		"unlocked_tier": unlocked_tier, "seen_tier": seen_tier, "damaged": damaged,
 	}
 
 
@@ -210,6 +245,7 @@ static func from_dict(data: Dictionary) -> RobotGarage:
 	garage.unlocked_event = String(data.get("unlocked_event", ""))
 	garage.unlocked_tier = int(data.get("unlocked_tier", 0))
 	garage.seen_tier = int(data.get("seen_tier", 0))
+	garage.damaged = (data.get("damaged", []) as Array).duplicate()
 	# Partidas de antes del 2026-12-14: los sensores iban en "left"/"right" (ahora son de defensas).
 	for build: Dictionary in [garage.installed, garage.working]:
 		for side: String in ["left", "right"]:

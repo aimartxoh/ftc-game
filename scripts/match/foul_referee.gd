@@ -2,15 +2,18 @@ class_name FoulReferee
 extends RefCounted
 ## Los árbitros: vigilan el contacto entre robots de alianzas distintas y anotan las faltas
 ## del Competition Manual de INTO THE DEEP (sección 11.4) que se pueden juzgar en el juego.
-## Durante el partido no se muestran: al final, cada falta le da puntos a la otra alianza
-## (MENOR = 5, MAYOR = 15; tabla 10-4).
+## Al marcarla, el HUD muestra el banderín amarillo (señal `foul_called`); los puntos se
+## suman al final: cada falta le da puntos a la otra alianza (MENOR = 5, MAYOR = 15; tabla 10-4).
 ## - G404: en el autónomo, tocar a un robot rival que está en su mitad del campo = MAYOR.
 ## - G423: inmovilizar (PIN) a un rival más de 5 s = MENOR, y otra MENOR cada 5 s más.
 ## - G425: tocar a un rival dentro de su zona de red = MAYOR (una por contacto).
 ## - G426: meterse en la zona de observación del rival = MENOR, y otra cada 5 s.
+## - G421: embestir a alta velocidad a un rival y dañarlo = MAYOR (lo detecta RobotDamage).
 ## - G427: en los últimos 30 s, tocar a un rival en su zona de ascenso = MAYOR y ese robot
 ##   recibe el ASCENSO NIVEL 3.
 ## Contacto = chasis a menos de CONTACT de distancia (aproximación del juego).
+
+signal foul_called(foul: Dictionary)
 
 enum Kind { MINOR, MAJOR }
 
@@ -123,8 +126,15 @@ func _check_observation_zone(robot: Robot, delta: float, now: float) -> void:
 		_add("G426", Kind.MINOR, robot.alliance, now)
 
 
+## Falta marcada desde fuera (G421, al romperle algo a un rival embistiéndolo).
+func call_foul(rule: String, kind: Kind, alliance: FieldSpec.Alliance, clock: MatchClock) -> void:
+	_add(rule, kind, alliance, _elapsed(clock))
+
+
 func _add(rule: String, kind: Kind, alliance: FieldSpec.Alliance, now: float) -> void:
-	fouls.append({"rule": rule, "kind": kind, "alliance": alliance, "time": now})
+	var foul := {"rule": rule, "kind": kind, "alliance": alliance, "time": now}
+	fouls.append(foul)
+	foul_called.emit(foul)
 
 
 ## La mitad del campo de cada alianza: la roja es z > 0.

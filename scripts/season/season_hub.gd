@@ -318,6 +318,8 @@ func _last_match(parent: VBoxContainer) -> void:
 		key = "LAST_MATCH_LOSS"
 	var text := tr(key) % [int(last["red_score"]), int(last["blue_score"])]
 	parent.add_child(_label(text, 18, GOOD if mine > theirs else (BAD if mine < theirs else DIM)))
+	if not GameState.season.garage.damaged.is_empty():
+		parent.add_child(_label(tr("HUB_ROBOT_DAMAGED") % GameState.season.garage.damaged.size(), 18, BAD))
 
 
 ## Tu próximo partido: tu alianza, tu compañero y los rivales con sus estadísticas.

@@ -32,3 +32,5 @@ extends Resource
 ## Piezas montadas ({lugar: pieza}); vacío = robot de la IA sin detalle de piezas.
 @export var parts := {}
 @export var hook_speed := 1.0  ## multiplica la velocidad del gancho
+## Qué tan seguido cierra bien la garra (1 = siempre). Baja si la garra se rompe en un choque.
+@export var grip := 1.0

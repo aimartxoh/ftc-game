@@ -35,6 +35,8 @@ var ais: Array[RobotAI] = []
 ## Los human players de las dos alianzas (convierten muestras en clips y los cuelgan).
 var human_players := HumanPlayer.new()
 var referee := FoulReferee.new()
+## Choques fuertes que rompen piezas (se reparan en el pit antes del siguiente partido).
+var damage := RobotDamage.new()
 var samples: Array[GameSample] = []
 var attract := false
 ## Datos del partido (GameState.match_setup) o {} en un match suelto.
@@ -77,6 +79,8 @@ func _ready() -> void:
 	human_players.samples = samples
 	human_players.robots = robots
 	referee.robots = robots
+	damage.robots = robots
+	damage.rng.randomize()
 	_setup_cameras()
 	_post = PainterlyPost.new()
 	add_child(_post)
@@ -92,6 +96,11 @@ func _ready() -> void:
 	_hud.match_title = _title()
 	add_child(_hud)
 	_hud.winner.winner_revealed.connect(_on_winner_revealed)
+	if not attract:
+		referee.foul_called.connect(_on_foul_called)
+		damage.broke.connect(_on_part_broke)
+		damage.rammed.connect(func(rammer: Robot, _victim: Robot) -> void:
+			referee.call_foul("G421", FoulReferee.Kind.MAJOR, rammer.alliance, clock))
 	clock.phase_changed.connect(_on_phase_changed)
 	_plan_autos()
 	commentary.team_names = _team_names()
@@ -176,6 +185,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cameras.look((event as InputEventMouseMotion).relative)
 
 
+## Un árbitro marcó una falta: banderín amarillo en pantalla y silbatazo.
+func _on_foul_called(foul: Dictionary) -> void:
+	_hud.show_foul(foul)
+	_audio.whistle()
+
+
+## Un choque rompió una pieza: aviso, crujido de metal y los comentaristas lo notan.
+func _on_part_broke(broken: Robot, _socket: String, part_id: String) -> void:
+	_hud.show_damage(broken.team_number, part_id, broken == robot)
+	_audio.crunch()
+
+
 ## El partido terminó: se registra en el torneo y se vuelve a la pantalla del evento.
 func finish_event() -> void:
 	_apply_fouls()
@@ -194,6 +215,7 @@ func result() -> Dictionary:
 		out[pair[0] + "_ascent"] = score.endgame_points()
 	out["player_alliance"] = player_alliance
 	out["fouls"] = referee.fouls.duplicate(true)
+	out["player_damage"] = [] if attract or robots.is_empty() else Array(robots[0].broken_parts)
 	return out
 
 
@@ -218,6 +240,8 @@ func _physics_process(delta: float) -> void:
 	if clock.is_running():
 		human_players.update(delta)
 		referee.update(delta, clock)
+		if not attract:
+			damage.update(delta, clock)
 	_call_controllers()
 	_cheer_on_points()
 

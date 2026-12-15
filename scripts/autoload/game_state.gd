@@ -69,7 +69,11 @@ func engineering_open() -> bool:
 
 ## Todavía no pasa por el taller en este evento: el siguiente paso es ingeniería.
 func needs_engineering() -> bool:
-	if not engineering_open() or season.garage.engineered_event == season.event_id():
+	if not engineering_open():
+		return false
+	if not season.garage.damaged.is_empty():
+		return true
+	if season.garage.engineered_event == season.event_id():
 		return false
 	var t := tournament()
 	var fresh := t == null or (t.phase == Tournament.Phase.QUALS and t.history.is_empty())
@@ -130,6 +134,8 @@ func finish_match(result: Dictionary) -> void:
 	var t := tournament()
 	last_match = result.duplicate()
 	last_match["setup"] = current_match
+	# Piezas rotas en choques: hay que pasar por el pit (taller) antes del siguiente partido.
+	season.garage.damage(result.get("player_damage", []))
 	if t == null or current_match.is_empty():
 		return
 	match String(current_match["kind"]):

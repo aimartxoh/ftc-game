@@ -39,6 +39,7 @@ var _crowd: AudioStreamPlayer
 var _chatter: AudioStreamPlayer
 var _bed: AudioStreamPlayer
 var _pops: Array[AudioStreamPlayer] = []
+var _sfx: AudioStreamPlayer
 var _since_pop := 99.0
 var _next_chant := 0.0
 var _chanted_endgame := false
@@ -64,6 +65,9 @@ func _ready() -> void:
 		var pop := AudioStreamPlayer.new()
 		add_child(pop)
 		_pops.append(pop)
+	_sfx = AudioStreamPlayer.new()
+	_sfx.max_polyphony = 3
+	add_child(_sfx)
 	clock.phase_changed.connect(_on_phase_changed)
 
 
@@ -116,6 +120,18 @@ func crowd_react(value: int) -> void:
 	var player: AudioStreamPlayer = _pops[0] if not _pops[0].playing else _pops[1]
 	player.volume_db = lerpf(POP_MIN_DB, POP_MAX_DB, clampf((value - 2.0) / 28.0, 0.0, 1.0))
 	_play(player, "crowd_pop_%d.ogg" % (_rng.randi() % 3 + 1))
+
+
+## Silbatazo del árbitro al marcar una falta (sintetizado: tools/make_field_sfx.py).
+func whistle() -> void:
+	_sfx.volume_db = -4.0
+	_play(_sfx, "ref_whistle.ogg")
+
+
+## Golpe que rompe una pieza: golpe seco, aluminio que vibra y algo que se truena.
+func crunch() -> void:
+	_sfx.volume_db = -2.0
+	_play(_sfx, "robot_crunch_%d.ogg" % (_rng.randi() % 3 + 1))
 
 
 func _chant() -> void:

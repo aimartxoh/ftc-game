@@ -193,8 +193,20 @@ func discard() -> void:
 	refresh()
 
 
+## Repara las piezas rotas en el último partido (pit): cobra las refacciones o, si no
+## alcanza, otro equipo las presta.
+func repair() -> void:
+	if garage.damaged.is_empty():
+		return
+	var paid := garage.repair()
+	GameState.save()
+	GameTheme.play("purchase" if paid > 0 else "confirm")
+	_status(tr("ENG_REPAIRED") % paid if paid > 0 else tr("ENG_REPAIRED_LOAN"), GOOD)
+	refresh()
+
+
 func go_next() -> void:
-	if garage.has_changes():
+	if garage.has_changes() or not garage.damaged.is_empty():
 		return
 	if locked() or not GameState.season.is_playable():
 		get_tree().change_scene_to_file(SEASON_SCENE)
@@ -432,12 +444,19 @@ func refresh() -> void:
 	confirm_button.disabled = not garage.has_changes() or cost > garage.money
 	confirm_button.text = tr("BTN_CONFIRM_CHANGES") % cost if garage.has_changes() else tr("BTN_NO_CHANGES")
 	discard_button.disabled = not garage.has_changes()
-	next_button.disabled = garage.has_changes()
-	next_button.tooltip_text = tr("ENG_CONFIRM_FIRST") if garage.has_changes() else ""
+	var broken := not garage.damaged.is_empty()
+	next_button.disabled = garage.has_changes() or broken
+	next_button.tooltip_text = ""
+	if garage.has_changes():
+		next_button.tooltip_text = tr("ENG_CONFIRM_FIRST")
+	elif broken:
+		next_button.tooltip_text = tr("ENG_REPAIR_FIRST")
 	# Ya hay un botón "< Temporada"; con el taller cerrado no se repite en el botón principal.
 	next_button.visible = not locked()
 	if locked():
 		_status(tr("ENG_LOCKED"), GOLD)
+	elif broken:
+		_status(tr("ENG_REPAIR_FIRST"), BAD)
 	_fill_catalog()
 	_fill_tree()
 	_fill_stats(garage.stats(), stats)
@@ -668,9 +687,30 @@ func _places_text(id: String) -> String:
 	return ", ".join(names)
 
 
+## Piezas rotas en el último partido, con el botón para repararlas (antes de todo lo demás).
+func _fill_damage() -> void:
+	if garage.damaged.is_empty():
+		return
+	_tree.add_child(GameTheme.header(tr("ENG_DAMAGED_TITLE"), BAD, 18))
+	for socket: String in garage.damaged:
+		var id := String(garage.installed.get(socket, ""))
+		var line := _label(tr("ENG_DAMAGED_PART") % [tr("SOCK_" + socket.to_upper()), tr("PART_" + id.to_upper())],
+			14, BAD, true)
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_tree.add_child(line)
+	var cost := garage.repair_cost()
+	var text := tr("ENG_REPAIR") % cost if cost <= garage.money else tr("ENG_REPAIR_LOAN")
+	var button := Button.new()
+	button.text = text
+	button.theme_type_variation = "PrimaryButton"
+	button.pressed.connect(repair)
+	_tree.add_child(button)
+
+
 func _fill_tree() -> void:
 	for child: Node in _tree.get_children():
 		child.queue_free()
+	_fill_damage()
 	var buy := garage.purchases()
 	for socket: String in PartsCatalog.SOCKETS:
 		if not garage.working.has(socket):

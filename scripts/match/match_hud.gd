@@ -16,6 +16,8 @@ var strategy := {}:
 		_strategy_dirty = true
 ## Qué partido es y con quién vas (se ve antes de empezar).
 var match_title := ""
+## Banderín amarillo de las faltas.
+var foul_banner: FoulBanner
 var _red_score: Label
 var _blue_score: Label
 var _phase: Label
@@ -24,6 +26,8 @@ var _status: Label
 var _controls: Label
 var _flash: Label
 var _caption: Label
+var _damage: Label
+var _damage_tween: Tween
 var _caption_tween: Tween
 var _strategy_dirty := false
 var _strategy_panel: PanelContainer
@@ -92,6 +96,27 @@ func _ready() -> void:
 	_flash.offset_top = 150
 	_flash.modulate.a = 0.0
 
+	# Banderín amarillo cuando el árbitro marca una falta, arriba al centro.
+	foul_banner = FoulBanner.new()
+	foul_banner.anchor_left = 0.5
+	foul_banner.anchor_right = 0.5
+	foul_banner.offset_left = -280
+	foul_banner.offset_right = 280
+	foul_banner.offset_top = 210
+	foul_banner.offset_bottom = 306
+	root.add_child(foul_banner)
+
+	# Aviso de pieza rota en un choque.
+	_damage = _label(root, 24, Color(1.0, 0.5, 0.35))
+	_damage.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_damage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_damage.offset_left = -600
+	_damage.offset_right = 600
+	_damage.offset_top = 316
+	_damage.add_theme_constant_override("outline_size", 6)
+	_damage.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.12))
+	_damage.modulate.a = 0.0
+
 	# Subtítulos de los comentaristas, abajo al centro.
 	_caption = _label(root, 22, GameTheme.CREAM)
 	_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -153,6 +178,23 @@ func show_caption(speaker: String, text: String) -> void:
 	_caption_tween = create_tween()
 	_caption_tween.tween_interval(3.2 + text.length() * 0.03)
 	_caption_tween.tween_property(_caption, "modulate:a", 0.0, 0.6)
+
+
+func show_foul(foul: Dictionary) -> void:
+	foul_banner.show_foul(foul)
+
+
+## Un choque rompió una pieza: el nuestro lo dice claro (hay que ir al pit); de otros, breve.
+func show_damage(team: String, part_id: String, ours: bool) -> void:
+	var part_name := tr("PART_" + part_id.to_upper())
+	part_name = part_name.substr(0, 1).to_lower() + part_name.substr(1)
+	_damage.text = tr("DAMAGE_OURS") % part_name if ours else tr("DAMAGE_OTHER") % [team, part_name]
+	_damage.modulate.a = 1.0
+	if _damage_tween:
+		_damage_tween.kill()
+	_damage_tween = create_tween()
+	_damage_tween.tween_interval(3.5 if ours else 2.5)
+	_damage_tween.tween_property(_damage, "modulate:a", 0.0, 0.6)
 
 
 ## Aviso grande que aparece y se desvanece (cambios de ventaja en el marcador).

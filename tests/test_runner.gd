@@ -24,12 +24,14 @@ func _initialize() -> void:
 		"test_double_elimination", "test_alliance_selection", "test_team_tiers",
 		"test_garage_money_and_inventory", "test_parts_rules", "test_prize_money", "test_competitive_build_matches_robot",
 		"test_unlocks_and_numbers", "test_auto_routines_differ", "test_difficulty_changes_ai",
+		"test_ai_teams_build_real_robots", "test_damage_rules", "test_bumpers_protect", "test_repair_in_pit",
 	]
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)
 	var strategy: Object = load("res://tests/strategy_tests.gd").new(self)
 	var build: Object = load("res://tests/build_tests.gd").new(self)
-	var suites: Array[Object] = [self, extra, engineering, strategy, build]
+	var damage: Object = load("res://tests/damage_tests.gd").new(self)
+	var suites: Array[Object] = [self, extra, engineering, strategy, build, damage]
 	for test_name: String in pure_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
 		if target.call(test_name) != true:
@@ -52,7 +54,7 @@ func _initialize() -> void:
 		"test_mechanisms_hit_structure", "test_partner_agrees_on_auto", "test_crowd_after_match",
 		"test_partner_parking_blocks_clips", "test_commentary_and_crowd_during_match",
 		"test_strafe_needs_mecanum", "test_blocks_follow_parts", "test_practice_stops_at_30_seconds",
-		"test_workshop_moves_and_tips",
+		"test_workshop_moves_and_tips", "test_foul_flag_and_damage_in_match",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
@@ -437,7 +439,9 @@ func test_match_audio_cues() -> bool:
 		await physics_frame
 	# Los del público (murmullo, festejos, porras) suenan entre medio; aquí solo cuentan los del reloj.
 	var heard: Array[String] = []
-	heard.assign(audio.cues.filter(func(cue: String) -> bool: return not cue.begins_with("crowd_")))
+	# Público, silbatazos y choques dependen de lo que pase en el campo: no cuentan para el orden.
+	heard.assign(audio.cues.filter(func(cue: String) -> bool:
+		return not (cue.begins_with("crowd_") or cue.begins_with("ref_") or cue.begins_with("robot_"))))
 	var expected: Array[String] = [
 		"match_start_charge.ogg", "auto_end_buzzers.ogg", "announcer.ogg", "teleop_start_bells.ogg",
 		"endgame_whistle.ogg", "match_end_buzzer.ogg",
