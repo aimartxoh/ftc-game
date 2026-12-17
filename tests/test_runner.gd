@@ -53,6 +53,7 @@ func _initialize() -> void:
 		"test_arm_moves_sides", "test_engineering_screen", "test_old_save_opens_workshop",
 		"test_mechanisms_hit_structure", "test_partner_agrees_on_auto", "test_crowd_after_match",
 		"test_partner_parking_blocks_clips", "test_commentary_and_crowd_during_match",
+		"test_partner_respects_player_auto_on_field",
 		"test_strafe_needs_mecanum", "test_blocks_follow_parts", "test_practice_stops_at_30_seconds",
 		"test_workshop_moves_and_tips", "test_foul_flag_and_damage_in_match",
 	]

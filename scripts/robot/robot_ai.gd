@@ -23,6 +23,11 @@ const SUBMERSIBLE_STANDOFF := 0.25
 const WATCHDOG_SECONDS := 15.0
 ## Cuánto retrocede (s) cuando se atora contra otro robot o la pared, antes de reintentar.
 const BACKOFF_SECONDS := 0.9
+## Si el autónomo del jugador corre (acordado en la junta): distancia a la que el compañero no
+## se le acerca, radio alrededor de su recorrido y cuántos segundos hacia adelante se respeta.
+const YIELD_DISTANCE := 0.75
+const KEEP_OUT_RADIUS := 0.55
+const YIELD_LOOKAHEAD := 3.0
 
 ## Muestras que ya persigue algún robot, para que no vayan dos a la misma.
 static var claimed: Dictionary[GameSample, RobotAI] = {}
@@ -42,6 +47,10 @@ var auto_delay := 0.0
 var auto_cycles := -1
 var auto_park := false
 var auto_hold := false
+## Robot del jugador al que se le cede el paso en el autónomo (null = nadie) y su recorrido
+## previsto: (x, z, segundo) en coordenadas del campo.
+var yield_to: Robot = null
+var keep_out: Array[Vector3] = []
 ## Perfil del equipo (ver TeamProfile.ai_params). Vacío = robot fuerte por defecto.
 var profile := {}
 var endgame: AiEndgame
@@ -103,6 +112,63 @@ func apply_routine(routine: Dictionary) -> void:
 
 
 func update(delta: float, clock: MatchClock) -> void:
+	_think(delta, clock)
+	if _in_auto and yield_to != null:
+		_respect_player()
+
+
+## Acordado en la junta: corre el autónomo del jugador. El compañero no elige muestras que se
+## toman parado en el camino del jugador, no se le acerca y, si se queda en un lugar por el que el
+## jugador va a pasar pronto, se quita. (La predicción de la junta es aproximada; esto asegura
+## en el partido real lo que se prometió.)
+func _respect_player() -> void:
+	var here := Vector2(robot.global_position.x, robot.global_position.z)
+	var player := Vector2(yield_to.global_position.x, yield_to.global_position.z)
+	# 1) Lugar por el que el jugador pasa en los próximos segundos: quitarse de ahí.
+	var soon := _player_path_near(here, _auto_elapsed, _auto_elapsed + YIELD_LOOKAHEAD)
+	if soon != Vector2.INF:
+		var away := (here - soon).normalized() if here.distance_to(soon) > 0.01 else (here - player).normalized()
+		_drive_away(away)
+		return
+	# 2) No acercarse al robot del jugador.
+	var to_player := player - here
+	if to_player.length() < YIELD_DISTANCE:
+		var moving := Vector2(robot.linear_velocity.x, robot.linear_velocity.z)
+		var wish := _wish_direction()
+		if wish.dot(to_player) > 0.0 or moving.dot(to_player) > 0.05:
+			stop()
+			_timer = 0.0  # esperar al jugador es a propósito, no una traba
+
+
+## Hacia dónde quiere ir el robot según su entrada (en coordenadas del campo).
+func _wish_direction() -> Vector2:
+	var world := robot.driver_right * robot.drive_input.x + robot.driver_forward * robot.drive_input.y
+	return Vector2(world.x, world.z)
+
+
+func _drive_away(direction: Vector2) -> void:
+	var world := Vector3(direction.x, 0, direction.y)
+	robot.drive_input = Vector2(world.dot(robot.driver_right), world.dot(robot.driver_forward)) * 0.7
+	robot.turn_input = 0.0
+	if not robot.stats.can_strafe:
+		# Un chasis de tracción solo avanza o retrocede: lo que más lo aleje.
+		robot.drive_input = _to_driver_frame(forward() * signf(forward().dot(world) + 0.001) * 0.7)
+	_timer = 0.0
+
+
+## Punto del recorrido del jugador entre `from` y `to` segundos que queda cerca de `pos`
+## (o Vector2.INF si ninguno).
+func _player_path_near(pos: Vector2, from: float, to: float) -> Vector2:
+	for point: Vector3 in keep_out:
+		if point.z < from - 1.5 or point.z > to:
+			continue
+		var p := Vector2(point.x, point.y)
+		if p.distance_to(pos) < KEEP_OUT_RADIUS:
+			return p
+	return Vector2.INF
+
+
+func _think(delta: float, clock: MatchClock) -> void:
 	_timer += delta
 	_in_auto = clock.phase == MatchClock.Phase.AUTO
 	_auto_elapsed = MatchClock.AUTO_SECONDS - clock.time_left if _in_auto else 99.0
@@ -314,6 +380,10 @@ func _pick_sample() -> GameSample:
 		# el muro y el compañero que está anotando (y en la zona de red ya cuentan).
 		if absf(sample.global_position.x) > 1.38 and absf(sample.global_position.z) > 1.38:
 			continue
+		if _in_auto and not keep_out.is_empty():
+			var stand: Vector3 = _grab_plan(sample.global_position)[0]
+			if _player_path_near(Vector2(stand.x, stand.z), _auto_elapsed, 99.0) != Vector2.INF:
+				continue
 		var cost := robot.global_position.distance_to(sample.global_position) + _rng.randf() * 0.3
 		if cost < best_cost:
 			best_cost = cost

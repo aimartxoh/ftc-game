@@ -589,7 +589,26 @@ func choose_auto(choice: String) -> void:
 	strategy["choice"] = choice
 	strategy["partner_routine"] = option["routine"]
 	ais[0].apply_routine(option["routine"])
+	# Con el programa del jugador, el compañero le cede el paso también en el partido real.
+	ais[0].yield_to = robot if choice == "mine" else null
+	ais[0].keep_out = _player_path_world() if choice == "mine" else ([] as Array[Vector3])
 	_hud_note_program(choice == "mine")
+
+
+## Recorrido previsto del programa del jugador en coordenadas del campo, con un punto cada
+## ~8 cm (x, z, segundo): el compañero no se mete en él.
+func _player_path_world() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var track: Array = strategy.get("plan", {}).get("track", [])
+	for k in track.size():
+		var a: Vector3 = track[k]
+		var b: Vector3 = track[mini(k + 1, track.size() - 1)]
+		var steps := maxi(1, int(Vector2(a.x, a.y).distance_to(Vector2(b.x, b.y)) / 0.08))
+		for i in steps:
+			var p := a.lerp(b, float(i) / steps)
+			var world := FieldSpec.mirror(Vector3(p.x, 0, p.y), player_alliance)
+			out.append(Vector3(world.x, world.z, p.z))
+	return out
 
 
 ## Con programa y compañero, hay que confirmar qué autónomo corre antes de empezar.
