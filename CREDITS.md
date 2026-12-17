@@ -22,10 +22,9 @@ Referencias consultadas (no se incluyen en el juego): Competition Manuals de FIR
 
 | Archivo | Origen | Licencia | Uso |
 | --- | --- | --- | --- |
-| `assets/audio/*.ogg` (salvo `crowd_cheer.ogg`) | Cortados de una grabación de un timer de match de FIRST Tech Challenge DECODE que dio el usuario (sonidos oficiales de FIRST, publicados por el equipo Electric Quahogs) | © FIRST. Sin licencia para redistribuir: solo uso personal hasta tener permiso | Señales del match |
+| `assets/audio/*.ogg` de las señales del match (no los `crowd_*`, `ref_*` ni `robot_*`) | Cortados de una grabación de un timer de match de FIRST Tech Challenge DECODE que dio el usuario (sonidos oficiales de FIRST, publicados por el equipo Electric Quahogs) | © FIRST. Sin licencia para redistribuir: solo uso personal hasta tener permiso | Señales del match |
 | `assets/audio/match_stopped_foghorn.wav` | Sintetizado por código (`tools/make_match_sounds.py`) | Propio del proyecto | Match detenido |
-| `assets/audio/crowd_cheer.ogg` | Sintetizado por código (`tools/make_crowd_cheer.py`): voces por síntesis aditiva con formantes, aplausos, silbidos y reverberación; sin grabaciones | Propio del proyecto | Público festejando al anunciar al ganador |
-| `assets/audio/crowd_roar.ogg`, `crowd_chant.ogg`, `crowd_chatter.ogg`, `crowd_pop_1..3.ogg`, `crowd_chant_short.ogg` | Sintetizados por código (`tools/make_crowd_after.py`): voces con formantes, aplausos, silbidos, porra rítmica y plática; sin grabaciones | Propio del proyecto | Público al terminar cada partido |
+| `assets/audio/crowd_murmur.ogg`, `crowd_cheer_loop.ogg`, `crowd_swell.ogg`, `crowd_roar.ogg`, `crowd_cheer.ogg`, `crowd_pop_1..3.ogg` | Grabaciones que dio el usuario (2026-12-17), por sus nombres de Pixabay: "Crowd Noise" de jarasnat (284490), "Crowd Cheers" (314919) y "Crowd Cheers Sound" (493596) de storegraphic; originales en `art_source/audio/`, cortadas con `tools/cut_crowd_recordings.py` | Licencia de contenido de Pixabay (uso en el juego sin atribución obligatoria; no se pueden revender sueltas). Confirmar en la página de cada sonido | Público: murmullo fuera del partido, festejo a medio partido, anotaciones, final y ganador |
 | `assets/audio/ref_whistle.ogg`, `robot_crunch_1..3.ogg` | Sintetizados por código (`tools/make_field_sfx.py`): silbato de árbitro y choque que rompe una pieza; sin grabaciones | Propio del proyecto | Faltas y piezas rotas a medio partido |
 
 ## Fuentes

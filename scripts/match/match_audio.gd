@@ -12,20 +12,24 @@ const DIR := "res://assets/audio/"
 ## termina justo cuando empiezan las campanas (medido en la grabación).
 const ANNOUNCE_AT := 5.87
 const WHISTLE_AT := 20.0  ## Segundos que faltan del periodo manual.
-## Público al terminar: rugido con el zumbido final, porra y plática de fondo después del
-## anuncio del ganador (sintetizados: tools/make_crowd_after.py).
+## Público (grabaciones que dio el usuario, cortadas con tools/cut_crowd_recordings.py): antes y
+## después del partido, el murmullo del pabellón (autoload VenueAmbience); durante el partido,
+## gente festejando de fondo, un festejo cada vez que alguien anota (más fuerte cuantos más
+## puntos) y oleadas de vez en cuando en el periodo manual; al terminar, el rugido, y al anunciar
+## al ganador, el festejo y de vuelta el murmullo.
 const ROAR_DELAY := 0.7
-const CHANT_DELAY := 3.0
-const CHATTER_DB := -9.0
-## Ambiente durante el partido: murmullo de fondo, festejo cuando alguien anota (más fuerte
-## cuantos más puntos) y porras de vez en cuando en el periodo manual.
-const BED_AUTO_DB := -21.0
-const BED_TELEOP_DB := -16.0
+const MURMUR_BACK := 3.0
+const BED_AUTO_DB := -19.0
+const BED_TELEOP_DB := -14.0
+## Murmullo del pabellón en el campo antes y después del partido; durante el partido queda muy
+## abajo (lo cubre el festejo).
+const MURMUR_FIELD_DB := -11.0
+const MURMUR_LIVE_DB := -30.0
 const POP_MIN_DB := -17.0
 const POP_MAX_DB := -3.0
 const POP_GAP := 0.5
 const CHANT_EVERY := Vector2(26.0, 42.0)
-const CHANT_DB := -9.0
+const CHANT_DB := -10.0
 
 var clock: MatchClock
 var muted := false
@@ -36,7 +40,6 @@ var cues: Array[String] = []
 var _player: AudioStreamPlayer
 var _voice: AudioStreamPlayer
 var _crowd: AudioStreamPlayer
-var _chatter: AudioStreamPlayer
 var _bed: AudioStreamPlayer
 var _pops: Array[AudioStreamPlayer] = []
 var _sfx: AudioStreamPlayer
@@ -56,9 +59,6 @@ func _ready() -> void:
 	add_child(_voice)
 	_crowd = AudioStreamPlayer.new()
 	add_child(_crowd)
-	_chatter = AudioStreamPlayer.new()
-	_chatter.volume_db = CHATTER_DB
-	add_child(_chatter)
 	_bed = AudioStreamPlayer.new()
 	add_child(_bed)
 	for k in 2:
@@ -69,6 +69,7 @@ func _ready() -> void:
 	_sfx.max_polyphony = 3
 	add_child(_sfx)
 	clock.phase_changed.connect(_on_phase_changed)
+	_venue(MURMUR_FIELD_DB, 1.5)
 
 
 func _physics_process(delta: float) -> void:
@@ -93,7 +94,8 @@ func _on_phase_changed(phase: MatchClock.Phase) -> void:
 		MatchClock.Phase.AUTO:
 			_play(_player, "match_start_charge.ogg")
 			_bed.volume_db = BED_AUTO_DB
-			_play_loop(_bed, "crowd_chatter.ogg")
+			_play_loop(_bed, "crowd_cheer_loop.ogg")
+			_venue(MURMUR_LIVE_DB)
 		MatchClock.Phase.TRANSITION:
 			_play(_player, "auto_end_buzzers.ogg")
 		MatchClock.Phase.TELEOP:
@@ -110,6 +112,7 @@ func _on_phase_changed(phase: MatchClock.Phase) -> void:
 			_voice.stop()
 			_player.stop()
 			_play(_player, "match_stopped_foghorn.wav")
+			_venue(MURMUR_FIELD_DB)
 
 
 ## El público festeja una anotación: más fuerte cuantos más puntos (`value`).
@@ -137,7 +140,7 @@ func crunch() -> void:
 func _chant() -> void:
 	_next_chant = _rng.randf_range(CHANT_EVERY.x, CHANT_EVERY.y)
 	_crowd.volume_db = CHANT_DB
-	_play(_crowd, "crowd_chant_short.ogg")
+	_play(_crowd, "crowd_swell.ogg")
 
 
 func _play_loop(player: AudioStreamPlayer, file: String) -> void:
@@ -146,18 +149,21 @@ func _play_loop(player: AudioStreamPlayer, file: String) -> void:
 	_play(player, file, stream)
 
 
-## Público festejando al anunciar al ganador (sintetizado: tools/make_crowd_cheer.py); luego la
-## porra ("¡VA-MOS!" con aplausos) y la gente platicando hasta que se cierra el partido.
+## Público festejando al anunciar al ganador; luego vuelve el murmullo del pabellón hasta que se
+## sale del partido.
 func play_cheer() -> void:
 	_play(_voice, "crowd_cheer.ogg")
-	_later(CHANT_DELAY, func() -> void:
-		_play(_crowd, "crowd_chant.ogg")
-		_play_chatter())
+	_later(MURMUR_BACK, func() -> void:
+		_bed.stop()
+		_venue(MURMUR_FIELD_DB))
 
 
-func _play_chatter() -> void:
-	_bed.stop()
-	_play_loop(_chatter, "crowd_chatter.ogg")
+## El murmullo es un autoload (sigue entre pantallas); se busca por nombre porque las clases se
+## compilan antes de que existan los autoloads cuando el juego corre con --script (pruebas).
+func _venue(db: float, fade := 2.5) -> void:
+	var venue := get_node_or_null("/root/VenueAmbience")
+	if venue and not muted:
+		venue.call("set_level", db, fade)
 
 
 func _later(seconds: float, action: Callable) -> void:

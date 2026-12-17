@@ -117,6 +117,49 @@ func test_partner_agrees_on_auto() -> bool:
 	return true
 
 
+## Confirmado "mi autónomo", el compañero lo respeta en el partido real, no solo en la junta:
+## antes, uno que tomaba del sumergible llegaba por la cara del chamber justo cuando el jugador
+## colgaba el clip (la predicción decía que no se estorbaban).
+func test_partner_respects_player_auto_on_field() -> bool:
+	var state := r.root.get_node("GameState")
+	state.set("program", AutoProgram.EXAMPLE.duplicate(true))
+	var season: SeasonProgress = state.get("season")
+	var saved_garage := season.garage
+	season.garage = RobotGarage.with_build(PartsCatalog.COMPETITIVE_BUILD)
+	var routine := {"zone": "submersible", "alt": "", "cycles": 4, "delay": 0.0, "park": false}
+	var build: Dictionary = TeamProfile.ROBOTS[TeamProfile.Tier.ELITE][0]
+	var teams := {
+		FieldSpec.Alliance.RED: [{"number": "77777", "is_player": true},
+			{"number": "60003", "name": "Halcones", "tier": 3,
+				"ai": {"auto": routine, "tier": 3, "build": build, "driver": 1.2, "auto_skill": 1.2}}],
+		FieldSpec.Alliance.BLUE: [{"number": "61111", "name": "A"}, {"number": "62222", "name": "B"}],
+	}
+	state.set("current_match", {"kind": "qual", "label": 1, "id": 0, "player_alliance": RED, "teams": teams})
+	var match_node: Node3D = (load(MATCH_SCENE) as PackedScene).instantiate()
+	r.root.add_child(match_node)
+	await r._frames(3)
+	match_node._audio.muted = true
+	match_node.choose_auto("mine")
+	match_node.confirm_auto()
+	var partner: RobotAI = match_node.ais[0]
+	r.check(partner.yield_to == match_node.robot and not partner.keep_out.is_empty(),
+		"el compañero sabe por dónde va a pasar mi robot")
+	match_node.clock.start()
+	var closest := 99.0
+	while match_node.clock.phase == MatchClock.Phase.AUTO:
+		await r.physics_frame
+		var gap: Vector3 = match_node.robot.global_position - partner.robot.global_position
+		closest = minf(closest, Vector2(gap.x, gap.z).length())
+	var score: AllianceScore = match_node.scores[RED]
+	r.check(int(score.counts.get("high_chamber", 0)) >= 1, "mi autónomo cuelga su espécimen")
+	r.check(closest > 0.6, "el compañero nunca se me acerca (%.2f m)" % closest)
+	match_node.queue_free()
+	await r._frames(2)
+	state.set("current_match", {})
+	season.garage = saved_garage
+	return true
+
+
 ## La dificultad cambia la IA en el campo y en los partidos simulados.
 func test_difficulty_changes_ai() -> bool:
 	var rng := RandomNumberGenerator.new()
@@ -149,10 +192,15 @@ func test_crowd_after_match() -> bool:
 	await r._frames(int((MatchAudio.ROAR_DELAY + 0.4) * 60.0))
 	r.check(audio.cues.has("crowd_roar.ogg"), "el público ruge al terminar")
 	audio.play_cheer()
-	await r._frames(int((MatchAudio.CHANT_DELAY + 0.3) * 60.0))
-	r.check(audio.cues.has("crowd_chant.ogg"), "echa porra")
-	r.check(audio.cues.has("crowd_chatter.ogg"), "y se queda platicando")
-	for file: String in ["crowd_roar.ogg", "crowd_chant.ogg", "crowd_chatter.ogg"]:
+	r.check(audio.cues.has("crowd_cheer.ogg"), "festeja al anunciar al ganador")
+	audio.muted = false  # para que el pabellón reciba su volumen (en headless no suena nada)
+	audio.play_cheer()
+	await r._frames(int((MatchAudio.MURMUR_BACK + 0.3) * 60.0))
+	var venue := r.root.get_node("VenueAmbience")
+	r.check(float(venue.get("target_db")) >= float(venue.get("FIELD_DB")), "y vuelve el murmullo del pabellón")
+	audio.muted = true
+	for file: String in ["crowd_roar.ogg", "crowd_cheer.ogg", "crowd_murmur.ogg", "crowd_cheer_loop.ogg",
+			"crowd_swell.ogg"]:
 		r.check(ResourceLoader.exists("res://assets/audio/" + file), file + " existe")
 	match_node.queue_free()
 	await r._frames(2)
@@ -172,7 +220,7 @@ func test_commentary_and_crowd_during_match() -> bool:
 	cast.mode = MatchCommentary.Mode.SUBTITLES
 	match_node.clock.start()
 	await r._frames(2)
-	r.check(audio.cues.has("crowd_chatter.ogg"), "el murmullo del público empieza con el autónomo")
+	r.check(audio.cues.has("crowd_cheer_loop.ogg"), "el público festeja de fondo desde el autónomo")
 	r.check(cast.said.size() >= 1, "los comentaristas abren el partido")
 	var player: Robot = match_node.robot
 	var name := String(cast.team_names[player])
