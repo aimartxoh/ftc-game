@@ -19,6 +19,11 @@ const DEFAULT_TEAMS := {
 }
 ## Dónde se cuelga cada robot de una alianza en su barra (z), para no estorbarse.
 const HANG_SLOTS := [-0.27, 0.27]
+## Un espécimen colgado se cae si una garra vacía lo golpea subiendo o de lado (por ejemplo,
+## al subir el brazo sin haberse alejado de la barra). El que lo colgó tiene 1 s de gracia para
+## terminar de bajar el brazo.
+const KNOCK_RADIUS := 0.055
+const KNOCK_SPEED := 0.35
 
 var clock := MatchClock.new()
 var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
@@ -48,6 +53,10 @@ var strategy := {}
 ## Partido en línea: "host" (corre la física), "guest" (solo dibuja) o "" (un jugador).
 var online := ""
 var net: MatchNet
+## Especímenes colgados en el partido: {"sample", "alliance", "level", "in_auto", "by", "at"}.
+## Al final de cada periodo se revisa que sigan colgados (Competition Manual 10.5: se puntúa al
+## final del periodo, en reposo y "fully supported" por el chamber de su alianza).
+var hung_specimens: Array[Dictionary] = []
 var _pause: PauseMenu
 var _ovations := {}
 var _hud: MatchHud
@@ -359,6 +368,7 @@ func _physics_process(delta: float) -> void:
 	if clock.phase != MatchClock.Phase.PRE_MATCH:
 		_score_baskets()
 	if clock.is_running():
+		_check_hung_specimens(delta)
 		human_players.update(delta)
 		referee.update(delta, clock)
 		if not attract:
@@ -487,6 +497,9 @@ func _announce_lead() -> void:
 
 func _on_specimen_hung(level: String, alliance: FieldSpec.Alliance, by: Robot) -> void:
 	var in_auto := clock.phase == MatchClock.Phase.AUTO or clock.phase == MatchClock.Phase.TRANSITION
+	if by.last_hung:
+		hung_specimens.append({"sample": by.last_hung, "alliance": alliance, "level": level, "in_auto": in_auto,
+			"by": by, "at": Time.get_ticks_msec(), "last_claws": {}})
 	_add_points(alliance, level, in_auto, by)
 
 
@@ -547,7 +560,65 @@ func _on_winner_revealed(winner: int) -> void:
 
 ## Simplificación: las muestras en la zona de red y la posición del robot se
 ## evalúan al final del autónomo y al final del match.
+func _check_hung_specimens(delta: float) -> void:
+	for entry: Dictionary in hung_specimens:
+		var sample: GameSample = entry["sample"]
+		if not is_instance_valid(sample) or not sample.hung:
+			continue
+		var claws: Dictionary = entry["last_claws"]
+		for each: Robot in robots:
+			var claw := each.claw_position()
+			var previous: Vector3 = claws.get(each, claw)
+			claws[each] = claw
+			if each.held_sample != null or claw.distance_to(sample.global_position) > KNOCK_RADIUS:
+				continue
+			var velocity := (claw - previous) / maxf(delta, 0.001)
+			var grace: bool = each == entry["by"] and Time.get_ticks_msec() - int(entry["at"]) < 1000
+			var to_sample := sample.global_position - claw
+			var flat := Vector2(velocity.x, velocity.z)
+			# Subiendo por debajo de él, o empujándolo de lado (alejarse no lo tira).
+			var hits := (velocity.y > KNOCK_SPEED and claw.y < sample.global_position.y) \
+				or (flat.length() > KNOCK_SPEED * 1.5 and flat.dot(Vector2(to_sample.x, to_sample.z)) > 0.0)
+			if hits and not grace:
+				knock_off(sample)
+
+
+## El espécimen deja la barra y cae (física normal).
+func knock_off(sample: GameSample) -> void:
+	sample.hung = false
+	sample.scored = false
+	sample.freeze = false
+	sample.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	sample.set_carried(false)
+	sample.sleeping = false
+	sample.linear_velocity = Vector3(0, -0.2, 0)
+
+
+## Revisión del fin de periodo: los especímenes de este periodo que ya no están colgados, o que
+## una garra todavía toca (no están "fully supported" por la barra), no cuentan.
+func review_specimens(in_auto: bool) -> int:
+	var lost := 0
+	var lost_points := 0
+	for entry: Dictionary in hung_specimens:
+		if bool(entry["in_auto"]) != in_auto or entry.get("reviewed", false):
+			continue
+		entry["reviewed"] = true
+		var sample: GameSample = entry["sample"]
+		var supported := is_instance_valid(sample) and sample.hung
+		if supported:
+			for each: Robot in robots:
+				if each.claw_position().distance_to(sample.global_position) < 0.03:
+					supported = false
+		if not supported:
+			lost += 1
+			lost_points += (scores[entry["alliance"]] as AllianceScore).remove(String(entry["level"]), in_auto)
+	if lost > 0 and not attract:
+		_hud.flash(tr("REVIEW_SPECIMENS_LOST") % [lost, lost_points], GameTheme.GOLD, 4.0)
+	return lost
+
+
 func _score_period_end(in_auto: bool) -> void:
+	review_specimens(in_auto)
 	for alliance: FieldSpec.Alliance in [RED, BLUE]:
 		var score: AllianceScore = scores[alliance]
 		for zone: ScoringZone in zones["net_zones"]:
@@ -671,7 +742,16 @@ func _plan_autos() -> void:
 	var partner_pos := FieldSpec.mirror(partner.robot.global_position, player_alliance)
 	var partner_start := Vector2(partner_pos.x, partner_pos.z)
 	var tier := int(info["tier"])
-	var plan := AutoStrategy.player_plan(GameState.program, Vector2(start.x, start.z))
+	var plan := AutoStrategy.player_plan(GameState.program, Vector2(start.x, start.z), robot.stats.lift_max_height)
+	# Si el programa ya se probó en la práctica con este robot, vale lo que de verdad hizo.
+	var measured: Dictionary = GameState.season.measured_plan(GameState.program)
+	if not measured.is_empty():
+		for key: String in ["points", "specimens", "samples", "clips", "parks", "seconds", "measured"]:
+			plan[key] = measured[key]
+		var track: Array[Vector3] = []
+		track.assign(measured["track"])
+		plan["track"] = track
+		plan["area"] = AutoStrategy._track_area(track)
 	var routine: Dictionary = info["routine"]
 	strategy.merge(AutoStrategy.versus_player(routine, partner_start, tier, plan), true)
 	strategy["plan"] = plan

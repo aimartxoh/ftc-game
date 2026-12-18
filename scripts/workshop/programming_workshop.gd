@@ -78,6 +78,8 @@ var _score := AllianceScore.new()
 ## Ya pasaron los 30 s de la prueba (se evaluó el estacionamiento).
 var _auto_over := false
 var _test_time := 0.0
+## Recorrido del robot en la práctica (x, z, segundo), un punto cada 0.25 s.
+var _practice_track: Array[Vector3] = []
 ## El human player también trabaja en el campo de práctica: así se prueban los clips del autónomo.
 var _human_player := HumanPlayer.new()
 
@@ -110,6 +112,8 @@ func _physics_process(delta: float) -> void:
 	if _runner == null or _auto_over:
 		return
 	_test_time = minf(_test_time + delta, TEST_SECONDS)
+	if _practice_track.is_empty() or _test_time - _practice_track[-1].z >= 0.25:
+		_practice_track.append(Vector3(_robot.global_position.x, _robot.global_position.z, _test_time))
 	_runner.update(delta)
 	_human_player.update(delta)
 	for zone: ScoringZone in _zones["baskets"]:
@@ -146,8 +150,34 @@ func _end_test() -> void:
 	for body: Node in _preview_world.find_children("*", "RigidBody3D", true, false):
 		(body as RigidBody3D).freeze = true
 	current_block = -1
+	_save_practice()
 	_rebuild_list()
 	_status.text = tr("PROG_STATUS_END") % [TEST_SECONDS, _score.total()]
+
+
+## Guarda lo que de verdad hizo el programa (pedido del usuario, 2026-12-18: la práctica decía
+## 30 puntos y la junta de estrategia estimaba 0). La junta usa esto si no cambió nada.
+func _save_practice() -> void:
+	var counts := _score.counts
+	var finished_at := TEST_SECONDS
+	for i in range(_practice_track.size() - 1, 0, -1):
+		if _practice_track[i - 1].distance_to(Vector3(_practice_track[i].x, _practice_track[i].y,
+				_practice_track[i - 1].z)) > 0.01:
+			finished_at = _practice_track[i].z
+			break
+	GameState.season.practice_result = {
+		"key": SeasonProgress.program_key(program, GameState.season.garage.installed),
+		"points": _score.total(),
+		"specimens": int(counts.get("high_chamber", 0)) + int(counts.get("low_chamber", 0)),
+		"samples": int(counts.get("high_basket", 0)) + int(counts.get("low_basket", 0))
+			+ int(counts.get("net_zone", 0)),
+		"clips": 0,
+		"parks": int(counts.get("park", 0)) > 0,
+		"seconds": finished_at,
+		"track": _practice_track.duplicate(),
+		"measured": true,
+	}
+	GameState.save()
 
 
 # --- Edición del programa ---------------------------------------------------------------
@@ -288,6 +318,7 @@ func _run_test() -> void:
 func _reset_preview() -> void:
 	_runner = null
 	_test_time = 0.0
+	_practice_track.clear()
 	_score = AllianceScore.new()
 	_auto_over = false
 	current_block = -1

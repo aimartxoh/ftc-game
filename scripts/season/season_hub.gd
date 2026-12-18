@@ -423,7 +423,7 @@ func _alliance_sticker(t: Tournament, setup: Dictionary, alliance: FieldSpec.All
 
 
 ## Una línea con los datos de un equipo: número, nombre, lugar y promedios.
-func _team_line(t: Tournament, number: String, color: Color) -> Label:
+func _team_line(t: Tournament, number: String, color: Color) -> Control:
 	var idx := -1
 	for i in t.teams.size():
 		if t.teams[i].number == number:
@@ -441,7 +441,14 @@ func _team_line(t: Tournament, number: String, color: Color) -> Label:
 		text += "  ·  " + tr("TEAM_NO_STATS")
 	var label := _label(text, 17, color)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	return label
+	if team.country.is_empty():
+		return label
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(Flags.icon(team.country, 18.0))
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	return row
 
 
 # --- Selección de alianzas -----------------------------------------------------------------
@@ -555,14 +562,24 @@ func _alliance_grid(t: Tournament) -> GridContainer:
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_theme_stylebox_override("panel", GameTheme.box(Color(0.93, 0.96, 0.97) if not mine else GameTheme.GOLD,
 			GameTheme.CYAN, Vector4(0, 0, 0, 0), 0.0, 0, Vector4(10, 4, 10, 4), 0))
-		var line := Label.new()
-		var numbers := members.map(func(idx: int) -> String: return t.teams[idx].number)
-		line.text = "%d     %s" % [i + 1, "     ".join(numbers)]
-		line.add_theme_font_size_override("font_size", 18)
-		line.add_theme_color_override("font_color", Color(0.1, 0.1, 0.18))
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		line.add_child(_dark_label(str(i + 1) + "  "))
+		for idx: int in members:
+			if not t.teams[idx].country.is_empty():
+				line.add_child(Flags.icon(t.teams[idx].country, 16.0))
+			line.add_child(_dark_label(t.teams[idx].number + "   "))
 		row.add_child(line)
 		grid.add_child(row)
 	return grid
+
+
+func _dark_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", Color(0.1, 0.1, 0.18))
+	return label
 
 
 func _awards_panel(t: Tournament, parent: VBoxContainer) -> void:
@@ -617,7 +634,7 @@ func _rankings_panel(t: Tournament) -> Control:
 		]
 		var bg := Color(GOLD, 0.18) if mine else Color(1, 1, 1, 0.035 if rank % 2 == 0 else 0.0)
 		var accent := GOLD if mine else (Color(GameTheme.GOOD, 0.7) if rank <= t.alliance_count() else Color.TRANSPARENT)
-		rows.add_child(_rank_row(cells, WIDTHS, GOLD if mine else GameTheme.TEXT, bg, accent))
+		rows.add_child(_rank_row(cells, WIDTHS, GOLD if mine else GameTheme.TEXT, bg, accent, team.country))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	box.add_child(GameTheme.header(tr("RANKINGS_TITLE"), GameTheme.CYAN, 26))
@@ -629,7 +646,7 @@ func _rankings_panel(t: Tournament) -> Control:
 
 ## Una fila de la tabla: fondo (alterno o dorado para tu equipo) y barra a la izquierda (verde =
 ## lugares que eligen alianza).
-func _rank_row(cells: Array, widths: Array, color: Color, bg: Color, accent: Color) -> PanelContainer:
+func _rank_row(cells: Array, widths: Array, color: Color, bg: Color, accent: Color, flag := "") -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", GameTheme.box(bg, accent, Vector4(3, 0, 0, 0), 0.0, 2, Vector4(8, 2, 6, 2)))
 	var row := HBoxContainer.new()
@@ -639,6 +656,15 @@ func _rank_row(cells: Array, widths: Array, color: Color, bg: Color, accent: Col
 		var cell := _cell(String(cells[i]), color)
 		cell.custom_minimum_size = Vector2(widths[i], 0)
 		cell.clip_text = true
+		if i == 1 and not flag.is_empty():
+			# Mundial: la bandera del país que representa, antes del número.
+			var with_flag := HBoxContainer.new()
+			with_flag.add_theme_constant_override("separation", 6)
+			with_flag.add_child(Flags.icon(flag, 15.0))
+			cell.custom_minimum_size.x -= 26
+			with_flag.add_child(cell)
+			row.add_child(with_flag)
+			continue
 		row.add_child(cell)
 	return panel
 

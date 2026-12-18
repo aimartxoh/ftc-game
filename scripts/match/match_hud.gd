@@ -277,6 +277,7 @@ func _fill_strategy() -> void:
 		var routine: Dictionary = partner["routine"]
 		_data_labels["mine"].text = tr("STRATEGY_DATA_YOU") % [int(plan["points"]), _program_details(plan),
 			int(round(float(plan["seconds"])))]
+		_data_labels["mine"].text += "\n" + tr("STRATEGY_MEASURED" if plan.get("measured", false) else "STRATEGY_ESTIMATED")
 		_data_labels["theirs"].text = tr("STRATEGY_DATA_PARTNER") % [partner["number"], partner["name"],
 			tr(TeamProfile.TIER_KEYS[int(partner["tier"])]), AutoStrategy.expected_points(routine),
 			AutoStrategy.describe(routine)]

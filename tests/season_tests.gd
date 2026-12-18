@@ -137,3 +137,67 @@ func _all_text(node: Node) -> String:
 	for child: Node in node.get_children():
 		out += _all_text(child)
 	return out
+
+
+## La junta estima con la altura real de la garra: «Subir brazo 50 cm» deja la garra entre las
+## dos barras y al bajar cuelga en la baja; «Elevador a barra alta» y bajar cuelga en la alta.
+func test_auto_estimate_follows_claw_height() -> bool:
+	var low := AutoStrategy.player_plan([{"op": "raise_arm", "value": 50.0}, {"op": "lower_arm", "value": 50.0}],
+		Vector2(0.6, 1.55))
+	r.check_eq(int(low["points"]), 6, "subir 50 cm y bajar cuelga en la barra baja (6)")
+	var high := AutoStrategy.player_plan([{"op": "lift", "value": 3.0}, {"op": "lift", "value": 0.0}],
+		Vector2(0.6, 1.55))
+	r.check_eq(int(high["points"]), 10, "barra alta y bajar = 10")
+	var basket := AutoStrategy.player_plan([{"op": "lift", "value": 3.0}, {"op": "lift", "value": 0.0},
+		{"op": "intake"}, {"op": "lift", "value": 2.0}, {"op": "release"}], Vector2(0.6, 1.55), 1.2)
+	r.check_eq(int(basket["points"]), 18, "y luego una muestra en la canasta alta (8)")
+	return true
+
+
+## Si el programa ya se probó con este robot, la junta usa lo que pasó en la práctica.
+func test_practice_result_beats_estimate() -> bool:
+	var season := SeasonProgress.new()
+	var program := [{"op": "wait", "value": 1.0}]
+	r.check(season.measured_plan(program).is_empty(), "sin práctica no hay dato medido")
+	season.practice_result = {"key": SeasonProgress.program_key(program, season.garage.installed), "points": 30}
+	r.check_eq(int(season.measured_plan(program).get("points", 0)), 30, "con práctica, los puntos medidos")
+	r.check(season.measured_plan([{"op": "wait", "value": 2.0}]).is_empty(), "si cambia el programa ya no vale")
+	return true
+
+
+## En el Mundial cada equipo trae la bandera de su país.
+func test_worlds_flags() -> bool:
+	var me := TeamProfile.new()
+	me.number = "90417"
+	me.is_player = true
+	me.country = "mx"
+	var t := Tournament.create(Tournament.Level.WORLDS, 7, me)
+	var missing := t.teams.filter(func(team: TeamProfile) -> bool: return Flags.texture(team.country) == null)
+	r.check(missing.is_empty(), "todos los equipos del Mundial tienen bandera")
+	r.check_eq(t.me().country, "mx", "el nuestro representa a México")
+	var regional := Tournament.create(Tournament.Level.REGIONAL, 7, TeamProfile.new())
+	r.check(regional.teams.all(func(team: TeamProfile) -> bool: return team.country.is_empty()), "en el regional no")
+	return true
+
+
+## Revisión del fin de periodo: un espécimen que se cayó de la barra no cuenta.
+func test_fallen_specimen_does_not_count() -> bool:
+	var match_node: Node3D = (load(MATCH_SCENE) as PackedScene).instantiate()
+	r.root.add_child(match_node)
+	await r._frames(3)
+	match_node._audio.muted = true
+	match_node.clock.start()
+	var robot: Robot = match_node.robot
+	var sample: GameSample = robot.held_sample
+	r.check(sample != null and sample.is_specimen, "el robot trae su espécimen")
+	robot.held_sample = null
+	robot._hang(sample, "high_chamber")
+	var red: AllianceScore = match_node.scores[FieldSpec.Alliance.RED]
+	r.check_eq(red.auto_points, 10, "colgado en la barra alta: 10 en el autónomo")
+	match_node.knock_off(sample)
+	await r._frames(30)
+	r.check_eq(match_node.review_specimens(true), 1, "la revisión ve que se cayó")
+	r.check_eq(red.auto_points, 0, "y no cuenta")
+	match_node.queue_free()
+	await r._frames(2)
+	return true

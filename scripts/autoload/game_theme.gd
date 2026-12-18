@@ -37,6 +37,9 @@ const FONT_TEXT_BOLD := preload("res://assets/fonts/Barlow-SemiBold.ttf")
 const FONT_TITLE := preload("res://assets/fonts/BarlowCondensed-ExtraBoldItalic.ttf")
 const FONT_HEAD := preload("res://assets/fonts/BarlowCondensed-BoldItalic.ttf")
 const FONT_BUTTON := preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
+## Flechas y símbolos (▼ ↓ ✕ ✔ ⚠ …) que Barlow no trae: en el navegador no hay fuentes del
+## sistema y salían como cuadritos. Subconjunto de DejaVu Sans Bold (licencia libre de Bitstream Vera).
+const FONT_SYMBOLS := preload("res://assets/fonts/SymbolsFallback-DejaVuSansBold.ttf")
 
 const SOUNDS := {
 	"hover": preload("res://assets/audio/ui/hover.ogg"),
@@ -55,6 +58,8 @@ var _next_player := 0
 
 
 func _ready() -> void:
+	for font: FontFile in [FONT_TEXT, FONT_TEXT_BOLD, FONT_TITLE, FONT_HEAD, FONT_BUTTON]:
+		font.fallbacks = [FONT_SYMBOLS]
 	theme = build_theme()
 	# Mezclado con el tema por defecto: así lo usan también los nodos dentro de CanvasLayer.
 	ThemeDB.get_default_theme().merge_with(theme)

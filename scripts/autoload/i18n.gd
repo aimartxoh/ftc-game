@@ -230,6 +230,11 @@ const MESSAGES := {
 		"Rivales: %s y %s se cruzaban; acordaron que %s.", "Rivals: %s and %s overlapped; they agreed that %s.",
 	],
 	"STRATEGY_RUN_MINE": ["Corre mi programa [1]", "Run my program [1]"],
+	"REVIEW_SPECIMENS_LOST": ["Revisión de los árbitros: %d espécimen(es) ya no estaban colgados (−%d)",
+		"Referee review: %d specimen(s) were no longer hanging (−%d)"],
+	"STRATEGY_MEASURED": ["(medido en tu última práctica)", "(measured in your last practice)"],
+	"STRATEGY_ESTIMATED": ["(estimado: pruébalo en la práctica para el dato real)",
+		"(estimate: run it in practice for the real number)"],
 	"STRATEGY_DATA_YOU": [
 		"TU PROGRAMA\n~%d pts · %s\nDura ~%d s", "YOUR PROGRAM\n~%d pts · %s\nTakes ~%d s",
 	],

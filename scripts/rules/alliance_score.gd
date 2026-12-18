@@ -35,6 +35,19 @@ func add(event: String, in_auto: bool) -> int:
 	return value
 
 
+## Revisión del fin de periodo: lo que se había contado y ya no está (un espécimen que se cayó).
+func remove(event: String, in_auto: bool) -> int:
+	var value: int = POINTS.get(event, 0)
+	if counts.get(event, 0) <= 0:
+		return 0
+	counts[event] = counts[event] - 1
+	if in_auto:
+		auto_points -= value
+	else:
+		teleop_points -= value
+	return value
+
+
 func add_opponent_fouls(minor: int, major: int) -> void:
 	foul_points += minor * MINOR_FOUL + major * MAJOR_FOUL
 

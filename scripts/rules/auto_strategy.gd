@@ -163,16 +163,21 @@ static func cycle_seconds(tier: int) -> float:
 ## Lo que hace el programa de bloques del jugador, sin correrlo: su recorrido en el tiempo
 ## (`track`: Vector3(x, z, segundo) en la vista de su alianza), puntos que espera, muestras,
 ## especímenes y clips, si termina estacionado y cuánto dura más o menos.
-static func player_plan(program: Array, start: Vector2) -> Dictionary:
+static func player_plan(program: Array, start: Vector2, max_lift := 0.9) -> Dictionary:
 	var pos := start
 	var yaw := 0.0
 	var t := 0.0
-	var lift := 0
-	var info := {"points": 0, "samples": 0, "specimens": 0, "clips": 0, "parks": false}
+	# Altura de la garra (como el robot real: CLAW_BASE_HEIGHT + elevador). Se cuelga un espécimen
+	# cuando la garra baja cruzando el tope de una barra; se anota una muestra al soltarla arriba
+	# del borde de una canasta. Así cuentan también los bloques «Subir/Bajar brazo (cm)».
+	var lift := 0.0
+	var carrying := "specimen"  # empieza con el espécimen precargado
+	var info := {"points": 0, "samples": 0, "specimens": 0, "clips": 0, "parks": false, "measured": false}
 	var track: Array[Vector3] = [Vector3(pos.x, pos.y, 0.0)]
 	for block: Dictionary in program:
 		var value := float(block.get("value", 0.0))
 		var move := _block_move(block, yaw)
+		var before := Robot.CLAW_BASE_HEIGHT + lift
 		match String(block.get("op", "")):
 			"turn_left":
 				yaw += deg_to_rad(value)
@@ -181,28 +186,45 @@ static func player_plan(program: Array, start: Vector2) -> Dictionary:
 				yaw -= deg_to_rad(value)
 				t += 0.8
 			"lift":
-				lift = int(value)
+				lift = minf(AutoProgram.LIFT_TARGETS[clampi(int(value), 0, AutoProgram.LIFT_TARGETS.size() - 1)], max_lift)
 				t += 1.5
-			"lower_arm":
-				if lift in [3, 4]:
-					info["points"] += 10 if lift == 3 else 6
-					info["specimens"] += 1
+			"raise_arm":
+				lift = minf(lift + value / 100.0, max_lift)
 				t += 0.6
-			"intake":
-				if lift == 5:
-					info["clips"] += 1
+			"lower_arm":
+				lift = maxf(lift - value / 100.0, 0.0)
+				t += 0.6
+			"intake", "intake_color":
+				if carrying.is_empty():
+					var wall := absf(lift - AutoProgram.LIFT_TARGETS[5]) < 0.07
+					carrying = "specimen" if wall else "sample"
+					if wall:
+						info["clips"] += 1
 				t += 0.6
 			"release":
-				if lift in [1, 2]:
-					info["points"] += 4 if lift == 1 else 8
+				var claw := Robot.CLAW_BASE_HEIGHT + lift
+				if carrying == "sample" and claw > FieldSpec.LOW_BASKET_LIP:
+					var high := claw > FieldSpec.HIGH_BASKET_LIP
+					info["points"] += 8 if high else 4
 					info["samples"] += 1
+				carrying = ""
 				t += 0.5
 			"wait":
 				t += value
+			"ascend":
+				t += 3.0
 			"forward", "backward", "strafe_left", "strafe_right":
 				pass
 			_:
 				t += 0.5
+		var after := Robot.CLAW_BASE_HEIGHT + lift
+		if carrying == "specimen" and after < before:
+			for bar: Array in [[FieldSpec.HIGH_CHAMBER_TOP, 10], [FieldSpec.LOW_CHAMBER_TOP, 6]]:
+				if before > float(bar[0]) and after <= float(bar[0]):
+					info["points"] += int(bar[1])
+					info["specimens"] += 1
+					carrying = ""
+					break
 		if move != Vector2.ZERO:
 			var steps := maxi(1, ceili(move.length() / 0.15))
 			for k in steps:

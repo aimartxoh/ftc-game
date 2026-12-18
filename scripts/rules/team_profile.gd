@@ -127,6 +127,8 @@ var aggression := 0.0
 var build := {}
 var driver := 1.0
 var auto_skill := 1.0
+## País que representa en el Mundial (código ISO de 2 letras, bandera en assets/flags); "" fuera.
+var country := ""
 
 # Estadísticas de clasificación (sin los partidos de suplente).
 var plays := 0
@@ -328,7 +330,7 @@ func to_dict() -> Dictionary:
 	for key: String in [
 		"number", "name", "tier", "is_player", "contribution", "auto_mean", "endgame", "endgame_success",
 		"foul_rate", "judged", "aggression", "build", "driver", "auto_skill", "plays", "wins", "losses", "ties",
-		"ranking_points",
+		"ranking_points", "country",
 		"auto_sum", "ascent_sum", "points_sum", "high_score",
 	]:
 		data[key] = get(key)

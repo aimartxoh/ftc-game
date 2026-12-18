@@ -55,6 +55,8 @@ var driver_right := Vector3.RIGHT
 var team_number := "00000"
 ## Lugares (sockets) de piezas rotas en choques durante este partido (`RobotDamage`).
 var broken_parts: Array[String] = []
+## Último espécimen que colgó (para la revisión del fin de periodo).
+var last_hung: GameSample
 ## Copia de un robot que simula otra computadora (partido en línea, lado del invitado): no corre
 ## física ni mecanismos; solo dibuja lo que llega en las fotos del estado (`MatchNet`).
 var replica := false
@@ -542,5 +544,6 @@ func _hang(sample: GameSample, level: String) -> void:
 	sample.global_transform = Transform3D(
 		Basis.IDENTITY, Vector3(claw.x, top - FieldSpec.SAMPLE_SIZE.y * 0.5, FieldSpec.chamber_z(alliance))
 	)
+	last_hung = sample
 	specimen_hung.emit(level)
 

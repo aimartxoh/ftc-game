@@ -108,6 +108,11 @@ static func create(event_level: Level, event_seed: int, player_team: TeamProfile
 			number = str(t._rng.randi_range(TeamProfile.NUMBER_MIN, TeamProfile.NUMBER_MAX))
 		used[number] = true
 		t.teams.append(TeamProfile.generate(t._rng, number, TIER_WEIGHTS[event_level]))
+	if event_level == Level.WORLDS:
+		# En el Mundial cada equipo representa a su país; el del jugador, al suyo.
+		for team: TeamProfile in t.teams:
+			if team.country.is_empty():
+				team.country = Flags.pick(t._rng)
 	t._schedule_round()
 	return t
 
@@ -503,6 +508,7 @@ func _setup_world_finals() -> void:
 		for k in 2:
 			var number := str(_rng.randi_range(TeamProfile.NUMBER_MIN, TeamProfile.NUMBER_MAX))
 			var team := TeamProfile.generate(_rng, number, [0.0, 0.0, 0.3, 0.7])
+			team.country = Flags.pick(_rng)
 			teams.append(team)
 			alliance.append(teams.size() - 1)
 		finals.append(alliance)

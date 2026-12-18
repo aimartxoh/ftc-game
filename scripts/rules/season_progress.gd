@@ -48,9 +48,15 @@ var team_number := "90417"
 var team_name := "Engranes del Valle"
 ## El jugador ya registró su equipo (nombre y número) en la primera pantalla.
 var team_registered := false
+## País del equipo del jugador (bandera en el Mundial).
+var team_country := "mx"
 ## Dificultad que eligió el jugador (TeamProfile.DIFFICULTY): 0 fácil, 1 normal, 2 difícil.
 var difficulty := 1
 ## Sonido del juego (Configuración): encendido o apagado y volumen general (0 a 1).
+## Lo que hizo el programa en la última práctica de 30 s (taller de programación): puntos,
+## especímenes, muestras, si se estacionó y su recorrido. La junta de estrategia lo usa en vez de
+## la estimación cuando el programa y el robot son los mismos (ver `measured_plan`).
+var practice_result := {}
 var sound_on := true
 var volume := 0.8
 ## Dinero, piezas e inventario del robot (taller de ingeniería).
@@ -96,6 +102,7 @@ func current_tournament() -> Tournament:
 		me.name = team_name
 		me.is_player = true
 		me.judged = 0.55
+		me.country = team_country if LEVEL[stage] == Tournament.Level.WORLDS else ""
 		tournament = Tournament.create(LEVEL[stage], hash([season, stage, regional, practice]), me)
 	return tournament
 
@@ -177,12 +184,26 @@ func next_season() -> void:
 	garage.start_season()
 
 
+## Firma de un programa con un robot: si cambia cualquiera, la práctica guardada ya no vale.
+static func program_key(program_blocks: Array, build: Dictionary) -> int:
+	return hash([JSON.stringify(program_blocks), JSON.stringify(build)])
+
+
+## Plan medido en la práctica para este programa y este robot ({} si no se ha probado así).
+func measured_plan(program_blocks: Array) -> Dictionary:
+	if practice_result.is_empty():
+		return {}
+	if int(practice_result.get("key", 0)) != program_key(program_blocks, garage.installed):
+		return {}
+	return practice_result
+
+
 func save(path := SAVE_PATH) -> Error:
 	var config := ConfigFile.new()
 	for key: String in [
 		"season", "stage", "regional", "qualified", "practice", "choice_pending", "results",
-		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered",
-		"difficulty", "sound_on", "volume",
+		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered", "team_country",
+		"difficulty", "sound_on", "volume", "practice_result",
 	]:
 		config.set_value("season", key, get(key))
 	config.set_value("season", "tournament", tournament.to_dict() if tournament else {})
@@ -197,8 +218,8 @@ static func load_or_new(path := SAVE_PATH) -> SeasonProgress:
 		return progress
 	for key: String in [
 		"season", "stage", "regional", "qualified", "practice", "choice_pending", "results",
-		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered",
-		"difficulty", "sound_on", "volume",
+		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered", "team_country",
+		"difficulty", "sound_on", "volume", "practice_result",
 	]:
 		if config.has_section_key("season", key):
 			progress.set(key, config.get_value("season", key))

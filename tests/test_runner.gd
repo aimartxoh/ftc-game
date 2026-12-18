@@ -27,6 +27,7 @@ func _initialize() -> void:
 		"test_ai_teams_build_real_robots", "test_damage_rules", "test_bumpers_protect", "test_repair_in_pit",
 		"test_online_setup", "test_clock_follows_host", "test_scores_travel",
 		"test_player_profile_from_robot", "test_simulate_player_match", "test_backup_roundtrip", "test_sound_setting",
+		"test_auto_estimate_follows_claw_height", "test_practice_result_beats_estimate", "test_worlds_flags",
 	]
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)
@@ -60,7 +61,7 @@ func _initialize() -> void:
 		"test_partner_respects_player_auto_on_field",
 		"test_strafe_needs_mecanum", "test_blocks_follow_parts", "test_practice_stops_at_30_seconds",
 		"test_workshop_moves_and_tips", "test_foul_flag_and_damage_in_match",
-		"test_pause_menu", "test_damage_alert_in_hub",
+		"test_pause_menu", "test_damage_alert_in_hub", "test_fallen_specimen_does_not_count",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
