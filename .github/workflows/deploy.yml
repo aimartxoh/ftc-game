@@ -59,6 +59,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -o pipefail
           npm install --no-audit --no-fund
           npx wrangler deploy 2>&1 | tee deploy.log
           grep -Eo "https://[a-z0-9.-]+\.workers\.dev" deploy.log | head -1 > url.txt || true
