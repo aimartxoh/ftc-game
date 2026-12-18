@@ -68,6 +68,14 @@ func set_level(db: float, fade := FADE) -> void:
 		_tween.tween_callback(_player.stop)
 
 
+## Al cerrar el juego: soltar los audios (si no, Godot avisa "resources still in use at exit" y
+## la prueba de humo del CI falla).
+func _exit_tree() -> void:
+	for player: AudioStreamPlayer in [_player, _lobby, _celebrate]:
+		player.stop()
+		player.stream = null
+
+
 func is_playing() -> bool:
 	return _player.playing
 
