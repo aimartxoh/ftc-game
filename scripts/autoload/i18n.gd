@@ -322,10 +322,10 @@ const MESSAGES := {
 	"SEASON_1_TITLE": ["Temporada 1 · %s", "Season 1 · %s"],
 	"SEASON_2_TITLE": ["Temporada 2 · %s", "Season 2 · %s"],
 	"SEASON_RULES": [
-		"Hasta 3 regionales de 20 equipos: 4 partidos de clasificación, selección de alianzas y playoffs."
+		"Hasta 3 regionales de 28 equipos: 4 partidos de clasificación, 6 alianzas y playoffs."
 		+ " Pasan al nacional la alianza ganadora, la finalista y los premios Inspire, Think y Connect."
 		+ " Nacional (51 equipos): lo mismo. Mundial (256 equipos): solo gana la alianza campeona.",
-		"Up to 3 regionals of 20 teams: 4 qualification matches, alliance selection and playoffs."
+		"Up to 3 regionals of 28 teams: 4 qualification matches, 6 alliances and playoffs."
 		+ " The winning and finalist alliances and the Inspire, Think and Connect awards go to nationals."
 		+ " Nationals (51 teams): the same. Worlds (256 teams): only the champion alliance wins.",
 	],
@@ -417,6 +417,8 @@ const MESSAGES := {
 	"BACKUP_LOADED": ["Respaldo cargado: temporada, robot y programa listos.",
 		"Backup loaded: season, robot and program restored."],
 	"BACKUP_BAD": ["Ese archivo no es un respaldo del juego.", "That file is not a game backup."],
+	"BRACKET_MATCH": ["Partido %d", "Match %d"],
+	"BRACKET_ALLIANCE": ["Alianza %d", "Alliance %d"],
 	"CTRL_PAUSE": ["pausa y controles", "pause & controls"],
 	"PAUSE_TITLE": ["Pausa", "Paused"],
 	"PAUSE_TITLE_ONLINE": ["Menú (el partido sigue)", "Menu (match keeps going)"],

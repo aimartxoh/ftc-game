@@ -525,29 +525,44 @@ func _option_row(t: Tournament, idx: int) -> HBoxContainer:
 # --- Playoffs y premios --------------------------------------------------------------------
 
 func _playoff_panel(t: Tournament, parent: VBoxContainer) -> void:
-	var lines: Array[String] = []
-	lines.append(tr("ALLIANCES_TITLE"))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.add_child(GameTheme.title(tr("BRACKET_TITLE"), 30))
+	var bracket := PlayoffBracket.new()
+	bracket.tournament = t
+	bracket.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(bracket)
+	box.add_child(_alliance_grid(t))
+	for id: Variant in t.playoff_results:
+		var r: Dictionary = t.playoff_results[id]
+		if typeof(id) != TYPE_INT and r.has("won"):
+			var stage_name := tr("MATCH_FINAL_SEMI") if id == "semi" else tr("MATCH_FINAL")
+			box.add_child(_label(tr("FINALS_LINE") % [stage_name, int(r["red_score"]), int(r["blue_score"])], 16,
+				Color.WHITE))
+	parent.add_child(_card(box, Vector2.ZERO, DIM))
+
+
+## Alianzas como en la pantalla del torneo: número y sus dos equipos; la nuestra en dorado.
+func _alliance_grid(t: Tournament) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
 	for i in t.alliances.size():
 		var members: Array = t.alliances[i]
-		var mark := "  ◀ %s" % tr("YOU") if members.has(t.player) else ""
+		var mine := members.has(t.player)
+		var row := PanelContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_stylebox_override("panel", GameTheme.box(Color(0.93, 0.96, 0.97) if not mine else GameTheme.GOLD,
+			GameTheme.CYAN, Vector4(0, 0, 0, 0), 0.0, 0, Vector4(10, 4, 10, 4), 0))
+		var line := Label.new()
 		var numbers := members.map(func(idx: int) -> String: return t.teams[idx].number)
-		lines.append(tr("ALLIANCE_N") % [i + 1, ", ".join(numbers)] + mark)
-	lines.append("")
-	lines.append(tr("BRACKET_TITLE"))
-	var ids: Array = t.playoff_results.keys()
-	ids.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b) if typeof(a) != typeof(b) else a < b)
-	for id: Variant in ids:
-		var r: Dictionary = t.playoff_results[id]
-		if typeof(id) == TYPE_INT:
-			lines.append(tr("BRACKET_LINE") % [
-				int(id), int(r["red"]), int(r["red_score"]), int(r["blue_score"]), int(r["blue"]), int(r["winner"]),
-			])
-		elif r.has("won"):
-			var stage_name := tr("MATCH_FINAL_SEMI") if id == "semi" else tr("MATCH_FINAL")
-			lines.append(tr("FINALS_LINE") % [stage_name, int(r["red_score"]), int(r["blue_score"])])
-	var label := _label("\n".join(lines), 16, Color.WHITE)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	parent.add_child(_card(label, Vector2.ZERO, DIM))
+		line.text = "%d     %s" % [i + 1, "     ".join(numbers)]
+		line.add_theme_font_size_override("font_size", 18)
+		line.add_theme_color_override("font_color", Color(0.1, 0.1, 0.18))
+		row.add_child(line)
+		grid.add_child(row)
+	return grid
 
 
 func _awards_panel(t: Tournament, parent: VBoxContainer) -> void:

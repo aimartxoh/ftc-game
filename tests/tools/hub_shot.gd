@@ -1,7 +1,7 @@
 extends SceneTree
 ## Captura de la pantalla del evento en una fase. Uso:
 ##   xvfb-run godot --rendering-driver vulkan --resolution 1600x900 --path . \
-##     --script res://tests/tools/hub_shot.gd -- <salida.png> [quals|selection|done|damaged]
+##     --script res://tests/tools/hub_shot.gd -- <salida.png> [quals|selection|playoffs|done|damaged]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -19,7 +19,7 @@ func _initialize() -> void:
 	var rounds := 2 if phase in ["quals", "damaged"] else t.qual_count()
 	for i in rounds:
 		t.record_qual(t.simulate_match(t.player_match["red"], t.player_match["blue"]))
-	if phase == "done":
+	if phase in ["done", "playoffs"]:
 		var guard := 0
 		while t.phase == Tournament.Phase.SELECTION and guard < 30:
 			guard += 1
@@ -31,7 +31,7 @@ func _initialize() -> void:
 					if idx != t.player and t.can_be_invited(idx) and t.player_pick(idx):
 						break
 		guard = 0
-		while t.phase != Tournament.Phase.DONE and guard < 20:
+		while t.phase != Tournament.Phase.DONE and guard < (20 if phase == "done" else 3):
 			guard += 1
 			var next := t.next_playoff()
 			if next.is_empty():

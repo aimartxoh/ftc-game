@@ -60,9 +60,11 @@ func test_season_qualifies_on_rank() -> bool:
 	var season := SeasonProgress.new()
 	r.check(season.is_playable(), "la temporada 1 se puede jugar")
 	var t := season.current_tournament()
-	r.check_eq(t.teams.size(), 20, "el regional tiene 20 equipos")
+	r.check_eq(t.teams.size(), 28, "el regional tiene 28 equipos")
 	r.check_eq(t.qual_count(), 4, "4 partidos de clasificación en el regional")
-	r.check_eq(t.alliance_count(), 8, "con 20 equipos hay 8 alianzas (16 equipos a playoffs, pedido del usuario)")
+	r.check_eq(t.alliance_count(), 6, "el regional tiene 6 alianzas (12 equipos a playoffs, como el regional real)")
+	r.check_eq(t.bracket().size(), 10, "10 partidos de doble eliminación")
+	r.check_eq(t.bracket()[2][1], ["S", 1], "la alianza 1 descansa y espera al ganador del 1")
 	t = _play_event(season, true)
 	r.check_eq(t.rank_of(t.player), 1, "ganando todo queda primero en la tabla")
 	r.check_eq(t.player_finish(), "FINISH_WINNER", "y su alianza gana los playoffs")
@@ -99,7 +101,7 @@ func test_season_award_and_elimination() -> bool:
 	var out := SeasonProgress.new()
 	for i in SeasonProgress.REGIONALS:
 		var t := _play_event(out, false)
-		r.check_eq(t.rank_of(t.player), 20, "perdiendo todo queda último en el regional %d" % (i + 1))
+		r.check_eq(t.rank_of(t.player), t.teams.size(), "perdiendo todo queda último en el regional %d" % (i + 1))
 		var summary := out.finish_event()
 		# Un premio con pase podría salvarlo; perdiendo todo es muy improbable pero posible.
 		if summary["advanced"]:
@@ -121,7 +123,7 @@ func test_season_save_load() -> bool:
 	r.check(loaded.tournament != null, "se guarda el torneo en curso")
 	r.check_eq(loaded.tournament.player_match["red"], first_round["red"], "con el mismo calendario")
 	r.check_eq(loaded.program.size(), AutoProgram.EXAMPLE.size(), "y el programa del autónomo")
-	r.check_eq(loaded.tournament.teams.size(), 20, "y los 20 equipos")
+	r.check_eq(loaded.tournament.teams.size(), 28, "y los 28 equipos")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	return true
 
@@ -186,7 +188,7 @@ func test_alliance_selection() -> bool:
 	for alliance: Array in t.alliances:
 		r.check_eq(alliance.size(), 2, "cada alianza tiene 2 equipos")
 		teams_in += alliance.size()
-	r.check_eq(teams_in, 16, "16 equipos en playoffs")
+	r.check_eq(teams_in, 12, "12 equipos en playoffs")
 	return true
 
 

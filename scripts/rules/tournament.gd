@@ -17,7 +17,7 @@ enum Phase { QUALS, SELECTION, PLAYOFFS, FINALS, DONE }
 
 ## Equipos por evento (pedido del usuario: regional 20, nacional 51, mundial 256). En el
 ## Mundial jugamos en una división de 64 (256 en 4 divisiones, como en el FIRST Championship).
-const TEAMS := {Level.REGIONAL: 20, Level.NATIONAL: 51, Level.WORLDS: 64}
+const TEAMS := {Level.REGIONAL: 28, Level.NATIONAL: 51, Level.WORLDS: 64}
 const WORLD_TEAMS := 256
 const WORLD_DIVISIONS := 4
 ## Partidos de clasificación por equipo (regional: 4, pedido del usuario; el manual dice 5 o 6).
@@ -42,6 +42,15 @@ const BRACKET_4 := [
 	[1, ["S", 1], ["S", 4]], [2, ["S", 2], ["S", 3]],
 	[3, ["L", 1], ["L", 2]], [4, ["W", 1], ["W", 2]],
 	[5, ["L", 4], ["W", 3]], [6, ["W", 4], ["W", 5]],
+]
+## 6 alianzas (cuadro del regional de Toluca que mandó el usuario, 2026-12-18): la 1 y la 2
+## descansan la primera ronda; partidos 1-10 de doble eliminación.
+const BRACKET_6 := [
+	[1, ["S", 4], ["S", 5]], [2, ["S", 3], ["S", 6]],
+	[3, ["S", 1], ["W", 1]], [4, ["S", 2], ["W", 2]],
+	[5, ["L", 3], ["L", 2]], [6, ["L", 4], ["L", 1]],
+	[7, ["W", 3], ["W", 4]], [8, ["W", 6], ["W", 5]],
+	[9, ["L", 7], ["W", 8]], [10, ["W", 7], ["W", 9]],
 ]
 const BRACKET_8 := [
 	[1, ["S", 1], ["S", 8]], [2, ["S", 4], ["S", 5]], [3, ["S", 2], ["S", 7]], [4, ["S", 3], ["S", 6]],
@@ -235,11 +244,11 @@ func rank_of(idx: int) -> int:
 
 # --- Selección de alianzas ----------------------------------------------------------------
 
-## 8 alianzas de 2 (16 equipos) en todos los eventos (pedido del usuario, 2026-12-18): los 8
-## primeros de la tabla son capitanes y eligen en orden. El manual (tabla 13-2) da 4 alianzas
-## con 11-20 equipos; con menos de 16 equipos no alcanza para 8.
+## Regional: 6 alianzas de 2 (como el regional real que mandó el usuario; tabla 13-2 del
+## manual: 21-40 equipos = 6). Nacional y división del Mundial: 8. Los primeros de la tabla son
+## capitanes y eligen en orden.
 func alliance_count() -> int:
-	return clampi(teams.size() / 2, 1, 8)
+	return clampi(teams.size() / 2, 1, 6 if level == Level.REGIONAL else 8)
 
 
 func _start_selection() -> void:
@@ -378,7 +387,10 @@ func player_alliance() -> int:
 # --- Playoffs -------------------------------------------------------------------------------
 
 func bracket() -> Array:
-	return BRACKET_4 if alliance_count() <= 4 else BRACKET_8
+	var count := alliance_count()
+	if count <= 4:
+		return BRACKET_4
+	return BRACKET_6 if count == 6 else BRACKET_8
 
 
 func _source_alliance(source: Array) -> int:

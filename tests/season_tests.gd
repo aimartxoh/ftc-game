@@ -37,7 +37,7 @@ func test_simulate_player_match() -> bool:
 		r.check(not result.is_empty() and result.get("simulated", false), "partido %d simulado" % (i + 1))
 	r.check(t.phase != Tournament.Phase.QUALS, "después de los 4 sigue la selección")
 	r.check_eq(t.me().plays, t.qual_count(), "el equipo jugó sus partidos")
-	r.check_eq(t.alliance_count(), 8, "8 alianzas")
+	r.check_eq(t.alliance_count(), 6, "6 alianzas en el regional")
 	state.season = saved
 	state.last_match = {}
 	return true
