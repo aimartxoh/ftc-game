@@ -1,11 +1,11 @@
 class_name SeasonProgress
 extends RefCounted
 ## Avance de una temporada (pedido del usuario, 2026-12-13):
-## - Hasta 3 regionales de 20 equipos (4 partidos de clasificación, tabla, selección de alianzas,
-##   playoffs, premios). Pasan a nacional la alianza ganadora, la finalista y los premios con
-##   pase (Inspire, Think, Connect). Quien ya pasó puede jugar el regional siguiente de práctica
+## - Hasta 3 regionales de unos 24 equipos (5 partidos de clasificación, tabla, 6 alianzas,
+##   playoffs, premios). Pasan a nacional la alianza campeona y la subcampeona (los premios dan
+##   dinero, no pase; pedido del usuario, 2026-12-18). Quien ya pasó puede jugar el regional siguiente de práctica
 ##   (no cambia nada) o no presentarse e ir directo al nacional.
-## - Nacional de 51 equipos: lo mismo; pasan las 2 alianzas finalistas y los premios con pase.
+## - Nacional de unos 24 equipos: lo mismo; pasan las 2 alianzas finalistas.
 ## - Mundial de 256 equipos (jugamos una división de 64): solo gana la alianza campeona.
 ## - Al terminar (o al quedar fuera) empieza la temporada siguiente.
 ## El programa del autónomo se guarda con la temporada y se puede ajustar antes de cada partido.

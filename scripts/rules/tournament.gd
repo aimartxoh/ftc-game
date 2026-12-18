@@ -15,13 +15,14 @@ extends RefCounted
 enum Level { REGIONAL, NATIONAL, WORLDS }
 enum Phase { QUALS, SELECTION, PLAYOFFS, FINALS, DONE }
 
-## Equipos por evento (pedido del usuario: regional 20, nacional 51, mundial 256). En el
-## Mundial jugamos en una división de 64 (256 en 4 divisiones, como en el FIRST Championship).
-const TEAMS := {Level.REGIONAL: 28, Level.NATIONAL: 51, Level.WORLDS: 64}
+## Equipos por evento [mínimo, máximo] (pedido del usuario, 2026-12-18: regionales y nacional
+## de unos 24 equipos, como los de México; cada evento sale con su número). En el Mundial
+## jugamos en una división de 64 (256 en 4 divisiones, como en el FIRST Championship).
+const TEAMS := {Level.REGIONAL: [21, 27], Level.NATIONAL: [21, 27], Level.WORLDS: [64, 64]}
 const WORLD_TEAMS := 256
 const WORLD_DIVISIONS := 4
 ## Partidos de clasificación por equipo (regional: 4, pedido del usuario; el manual dice 5 o 6).
-const QUAL_MATCHES := {Level.REGIONAL: 4, Level.NATIONAL: 5, Level.WORLDS: 6}
+const QUAL_MATCHES := {Level.REGIONAL: 5, Level.NATIONAL: 5, Level.WORLDS: 6}
 ## Probabilidad de cada nivel de equipo (WEAK, MID, GOOD, ELITE) según el evento.
 const TIER_WEIGHTS := {
 	Level.REGIONAL: [0.3, 0.45, 0.2, 0.05],
@@ -34,7 +35,6 @@ const AWARDS := [
 	"inspire_1", "inspire_2", "inspire_3", "think", "connect", "innovate", "control", "design", "motivate",
 ]
 ## Premios que dan pase directo al siguiente nivel (además de ganadores y finalistas).
-const ADVANCING_AWARDS := ["inspire_1", "think", "connect"]
 ## Llaves de playoffs: [id, fuente roja, fuente azul]. Fuente = [tipo, n]: "S" = alianza n,
 ## "W"/"L" = ganador/perdedor del partido n. La final es el último; si gana quien venía de la
 ## llave de abajo, se juega uno más ("if required" en el manual).
@@ -96,7 +96,8 @@ static func create(event_level: Level, event_seed: int, player_team: TeamProfile
 	t.seed_value = event_seed
 	t._rng.seed = event_seed
 	var used := {player_team.number: true}
-	var count: int = TEAMS[event_level]
+	var span: Array = TEAMS[event_level]
+	var count: int = t._rng.randi_range(int(span[0]), int(span[1]))
 	t.player = t._rng.randi_range(0, count - 1)
 	for i in count:
 		if i == t.player:
@@ -244,11 +245,18 @@ func rank_of(idx: int) -> int:
 
 # --- Selección de alianzas ----------------------------------------------------------------
 
-## Regional: 6 alianzas de 2 (como el regional real que mandó el usuario; tabla 13-2 del
-## manual: 21-40 equipos = 6). Nacional y división del Mundial: 8. Los primeros de la tabla son
-## capitanes y eligen en orden.
+## Tabla 13-2 del manual (la que mandó el usuario): 4-10 equipos = 2 alianzas, 11-20 = 4,
+## 21-40 = 6, 41-64 = 8. Regionales y nacional de ~24 equipos: 6; la división del Mundial: 8.
+## Los primeros de la tabla son capitanes y eligen en orden.
 func alliance_count() -> int:
-	return clampi(teams.size() / 2, 1, 6 if level == Level.REGIONAL else 8)
+	var count := teams.size()
+	if count <= 10:
+		return 2
+	if count <= 20:
+		return 4
+	if count <= 40:
+		return 6
+	return 8
 
 
 func _start_selection() -> void:
@@ -580,9 +588,6 @@ func _compute_advancement() -> void:
 			for idx: int in alliances[alliance_number - 1]:
 				if not advanced.has(idx):
 					advanced.append(idx)
-	for award: String in ADVANCING_AWARDS:
-		if awards.has(award) and not advanced.has(awards[award]):
-			advanced.append(awards[award])
 
 
 func player_advanced() -> bool:

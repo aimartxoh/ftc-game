@@ -60,8 +60,8 @@ func test_season_qualifies_on_rank() -> bool:
 	var season := SeasonProgress.new()
 	r.check(season.is_playable(), "la temporada 1 se puede jugar")
 	var t := season.current_tournament()
-	r.check_eq(t.teams.size(), 28, "el regional tiene 28 equipos")
-	r.check_eq(t.qual_count(), 4, "4 partidos de clasificación en el regional")
+	r.check(t.teams.size() >= 21 and t.teams.size() <= 27, "el regional tiene unos 24 equipos (%d)" % t.teams.size())
+	r.check_eq(t.qual_count(), 5, "5 partidos de clasificación en el regional")
 	r.check_eq(t.alliance_count(), 6, "el regional tiene 6 alianzas (12 equipos a playoffs, como el regional real)")
 	r.check_eq(t.bracket().size(), 10, "10 partidos de doble eliminación")
 	r.check_eq(t.bracket()[2][1], ["S", 1], "la alianza 1 descansa y espera al ganador del 1")
@@ -80,8 +80,9 @@ func test_season_qualifies_on_rank() -> bool:
 	season.choose_nationals()
 	r.check_eq(season.stage, SeasonProgress.Stage.NATIONAL, "no presentarse al regional 3 e ir al nacional")
 	t = season.current_tournament()
-	r.check_eq(t.teams.size(), 51, "el nacional tiene 51 equipos")
-	r.check_eq(t.alliance_count(), 8, "con 51 equipos hay 8 alianzas")
+	r.check(t.teams.size() >= 21 and t.teams.size() <= 27, "el nacional tiene unos 24 equipos")
+	r.check_eq(t.alliance_count(), 6, "el nacional tiene 6 alianzas")
+	r.check_eq(t.qual_count(), 5, "y 5 partidos de clasificación")
 	_play_event(season, true)
 	season.finish_event()
 	r.check_eq(season.stage, SeasonProgress.Stage.WORLDS, "las alianzas finalistas del nacional van al mundial")
@@ -103,10 +104,7 @@ func test_season_award_and_elimination() -> bool:
 		var t := _play_event(out, false)
 		r.check_eq(t.rank_of(t.player), t.teams.size(), "perdiendo todo queda último en el regional %d" % (i + 1))
 		var summary := out.finish_event()
-		# Un premio con pase podría salvarlo; perdiendo todo es muy improbable pero posible.
-		if summary["advanced"]:
-			r.check(not summary["awards"].is_empty(), "si avanza sin jugar bien es por un premio con pase")
-			return true
+		r.check(not summary["advanced"], "solo pasan la alianza campeona y la finalista (los premios no dan pase)")
 	r.check_eq(out.stage, SeasonProgress.Stage.DONE, "sin clasificar en 3 regionales termina la temporada")
 	r.check(not out.finished_worlds, "no llegó al mundial")
 	return true
@@ -123,7 +121,7 @@ func test_season_save_load() -> bool:
 	r.check(loaded.tournament != null, "se guarda el torneo en curso")
 	r.check_eq(loaded.tournament.player_match["red"], first_round["red"], "con el mismo calendario")
 	r.check_eq(loaded.program.size(), AutoProgram.EXAMPLE.size(), "y el programa del autónomo")
-	r.check_eq(loaded.tournament.teams.size(), 28, "y los 28 equipos")
+	r.check_eq(loaded.tournament.teams.size(), season.tournament.teams.size(), "y todos los equipos")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	return true
 
@@ -431,7 +429,7 @@ func test_event_screen_phases() -> bool:
 	hub._build()
 	await r._frames(3)
 	var selection_state := t.selection_state()
-	r.check(t.phase != Tournament.Phase.QUALS, "tras 4 partidos termina la clasificación")
+	r.check(t.phase != Tournament.Phase.QUALS, "tras sus partidos termina la clasificación")
 	if selection_state == "pick" or selection_state == "invited":
 		r.check_eq(hub.next_button.text, "BTN_WAIT_SELECTION", "mientras elige, no se puede seguir")
 	var guard := 0

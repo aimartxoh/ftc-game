@@ -322,12 +322,12 @@ const MESSAGES := {
 	"SEASON_1_TITLE": ["Temporada 1 · %s", "Season 1 · %s"],
 	"SEASON_2_TITLE": ["Temporada 2 · %s", "Season 2 · %s"],
 	"SEASON_RULES": [
-		"Hasta 3 regionales de 28 equipos: 4 partidos de clasificación, 6 alianzas y playoffs."
-		+ " Pasan al nacional la alianza ganadora, la finalista y los premios Inspire, Think y Connect."
-		+ " Nacional (51 equipos): lo mismo. Mundial (256 equipos): solo gana la alianza campeona.",
-		"Up to 3 regionals of 28 teams: 4 qualification matches, 6 alliances and playoffs."
-		+ " The winning and finalist alliances and the Inspire, Think and Connect awards go to nationals."
-		+ " Nationals (51 teams): the same. Worlds (256 teams): only the champion alliance wins.",
+		"Hasta 3 regionales de unos 24 equipos: 5 partidos de clasificación, 6 alianzas y playoffs."
+		+ " Pasan al nacional la alianza campeona y la subcampeona."
+		+ " Nacional (unos 24 equipos): lo mismo. Mundial (256 equipos): solo gana la alianza campeona.",
+		"Up to 3 regionals of about 24 teams: 5 qualification matches, 6 alliances and playoffs."
+		+ " The winning and runner-up alliances go to nationals."
+		+ " Nationals (about 24 teams): the same. Worlds (256 teams): only the champion alliance wins.",
 	],
 	"EVENT_REGIONAL": ["Regional %d", "Regional %d"],
 	"EVENT_NATIONAL": ["Nacional", "Nationals"],
