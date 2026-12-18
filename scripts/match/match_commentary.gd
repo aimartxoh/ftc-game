@@ -90,10 +90,10 @@ const LINES := {
 		["¡Se acabó! Final del partido.", "That's it! End of the match."],
 	]],
 	"quiet": [1, [
-		["Partido trabado: {red} a {blue}.", "A grinding match: {red} to {blue}."],
+		["¡Partido muy reñido: {red} a {blue}!", "A hard-fought match: {red} to {blue}!"],
 		[
-			"Mucho movimiento en el sumergible, pero nadie anota.",
-			"Plenty of action at the submersible, but no one scores.",
+			"Mucho movimiento en el sumergible, ¡alguien está por anotar!",
+			"Plenty of action at the submersible, someone is about to score!",
 		],
 		["{leader} Falta ver la respuesta.", "{leader} Let's see the answer."],
 	]],

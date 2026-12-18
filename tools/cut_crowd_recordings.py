@@ -1,4 +1,4 @@
-"""Cut the crowd recordings the user supplied (art_source/audio/, Pixabay) into the game's sounds.
+"""Cut the crowd recordings the user supplied (art_source/audio/, Pixabay and Mixkit) into the game's sounds.
 
   crowd_murmur.ogg       seamless ~20 s loop: people talking, before the match and after it
   crowd_cheer_loop.ogg   seamless ~14 s loop: cheering crowd under the match (level flattened)
@@ -6,6 +6,9 @@
   crowd_roar.ogg         ~19 s roar that dies down, after the final buzzer
   crowd_cheer.ogg        ~8 s cheer when the winner is announced
   crowd_pop_1..3.ogg     ~3 s short cheers when someone scores
+  venue_lobby.ogg        seamless ~42 s loop: busy hall with dishes and chatter (pit and programming)
+  crowd_ovation.ogg      ~6 s ovation for big achievements (an ascent, an award, advancing)
+  crowd_clapping.ogg     ~16 s applause for everyone after each match (both alliances, win or lose)
 
     python3 tools/cut_crowd_recordings.py art_source/audio assets/audio
 
@@ -25,6 +28,9 @@ SR = 44100
 MURMUR = "jarasnat-crowd-noise-284490.mp3"
 CHEERS_LONG = "storegraphic-crowd-cheers-314919.mp3"
 CHEERS_SHORT = "storegraphic-crowd-cheers-sound-493596.mp3"
+LOBBY = "mixkit-hotel-lobby-with-dining-area-ambience-453.wav"
+OVATION = "mixkit-small-crowd-ovation-437.wav"
+CLAPPING = "mixkit-small-young-crowd-clapping-3036.wav"
 
 
 def load(path, speed=1.0):
@@ -126,6 +132,13 @@ def main(src, out_dir):
     ]
     for k, pop in enumerate(pops, 1):
         save(level(pop, -14.0), out_dir, "crowd_pop_%d.ogg" % k)
+
+    # Mixkit: the lobby (skip its quiet first 2 s), the ovation and the applause.
+    lobby = load(os.path.join(src, LOBBY))
+    save(level(seamless(cut(lobby, 2.0, 46.9), 2.0), -24.0), out_dir, "venue_lobby.ogg")
+    save(level(fades(load(os.path.join(src, OVATION)), 0.01, 1.2), -15.0), out_dir, "crowd_ovation.ogg")
+    save(level(fades(cut(load(os.path.join(src, CLAPPING)), 0.0, 15.0), 0.01, 3.0), -17.0), out_dir,
+         "crowd_clapping.ogg")
 
 
 if __name__ == "__main__":

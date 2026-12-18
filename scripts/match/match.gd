@@ -45,6 +45,8 @@ var setup := {}
 ## el acuerdo del jugador con su compañero.
 var strategy := {}
 
+## Robots cuyo ascenso de nivel 2 o 3 ya se celebró.
+var _ovations := {}
 var _hud: MatchHud
 var _post: PainterlyPost
 ## Autónomo con bloques que el jugador armó antes del match (null = estacionarse por defecto).
@@ -185,6 +187,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cameras.look((event as InputEventMouseMotion).relative)
 
 
+## Un robot (de cualquier alianza) se colgó en nivel 2 o 3: el público lo ovaciona.
+func _check_ascents() -> void:
+	for each: Robot in robots:
+		if each.hook and each.hook.hung_level >= 2 and not _ovations.has(each):
+			_ovations[each] = true
+			_audio.celebrate("ovation")
+
+
 ## Un árbitro marcó una falta: banderín amarillo en pantalla y silbatazo.
 func _on_foul_called(foul: Dictionary) -> void:
 	_hud.show_foul(foul)
@@ -242,6 +252,7 @@ func _physics_process(delta: float) -> void:
 		referee.update(delta, clock)
 		if not attract:
 			damage.update(delta, clock)
+			_check_ascents()
 	_call_controllers()
 	_cheer_on_points()
 

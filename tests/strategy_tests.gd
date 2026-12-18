@@ -198,9 +198,15 @@ func test_crowd_after_match() -> bool:
 	await r._frames(int((MatchAudio.MURMUR_BACK + 0.3) * 60.0))
 	var venue := r.root.get_node("VenueAmbience")
 	r.check(float(venue.get("target_db")) >= float(venue.get("FIELD_DB")), "y vuelve el murmullo del pabellón")
+	r.check(audio.cues.has("celebrate_clapping"), "con aplausos para las dos alianzas")
+	venue.call("celebrate", "ovation")
+	r.check(venue.get("last_celebration") == "ovation", "los logros se ovacionan")
+	venue.call("set_lobby", -14.0, 0.1)
+	r.check(float(venue.get("lobby_db")) == -14.0, "el ambiente del pit se puede subir")
+	venue.call("set_lobby", -60.0, 0.1)
 	audio.muted = true
 	for file: String in ["crowd_roar.ogg", "crowd_cheer.ogg", "crowd_murmur.ogg", "crowd_cheer_loop.ogg",
-			"crowd_swell.ogg"]:
+			"crowd_swell.ogg", "venue_lobby.ogg", "crowd_ovation.ogg", "crowd_clapping.ogg"]:
 		r.check(ResourceLoader.exists("res://assets/audio/" + file), file + " existe")
 	match_node.queue_free()
 	await r._frames(2)

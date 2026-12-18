@@ -155,7 +155,17 @@ func play_cheer() -> void:
 	_play(_voice, "crowd_cheer.ogg")
 	_later(MURMUR_BACK, func() -> void:
 		_bed.stop()
-		_venue(MURMUR_FIELD_DB))
+		_venue(MURMUR_FIELD_DB)
+		celebrate("clapping"))  # aplausos para las dos alianzas, ganen o pierdan
+
+
+## Ovación o aplausos del pabellón (autoload VenueAmbience: siguen al cambiar de pantalla).
+func celebrate(kind: String) -> void:
+	last_cue = "celebrate_" + kind
+	cues.append(last_cue)
+	var venue := get_node_or_null("/root/VenueAmbience")
+	if venue and not muted:
+		venue.call("celebrate", kind)
 
 
 ## El murmullo es un autoload (sigue entre pantallas); se busca por nombre porque las clases se

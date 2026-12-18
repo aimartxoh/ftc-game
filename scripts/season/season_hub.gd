@@ -192,7 +192,7 @@ func _ladder(season: SeasonProgress) -> HBoxContainer:
 		if played.has(event[0]):
 			var result: Dictionary = played[event[0]]
 			detail = "%s · $%d" % [tr(String(result.get("finish", "FINISH_NO_PLAYOFFS"))), int(result.get("prize", 0))]
-			color = GOOD if result.get("advanced", false) else (GOLD if result.get("practice", false) else BAD)
+			color = GOOD if result.get("advanced", false) else (GOLD if result.get("practice", false) else GOLD)
 		elif event[0] == current and season.is_playable():
 			detail = tr("EVENT_CURRENT")
 			color = GameTheme.CYAN
@@ -317,7 +317,7 @@ func _last_match(parent: VBoxContainer) -> void:
 	elif mine < theirs:
 		key = "LAST_MATCH_LOSS"
 	var text := tr(key) % [int(last["red_score"]), int(last["blue_score"])]
-	parent.add_child(_label(text, 18, GOOD if mine > theirs else (BAD if mine < theirs else DIM)))
+	parent.add_child(_label(text, 18, GOOD if mine > theirs else (GOLD if mine < theirs else DIM)))
 	if not GameState.season.garage.damaged.is_empty():
 		parent.add_child(_label(tr("HUB_ROBOT_DAMAGED") % GameState.season.garage.damaged.size(), 18, BAD))
 
@@ -431,7 +431,7 @@ func _selection_panel(t: Tournament, parent: VBoxContainer) -> void:
 			parent.add_child(row)
 		"done":
 			if t.player_alliance() == 0:
-				parent.add_child(_label(tr("SELECTION_LEFT_OUT"), 20, BAD))
+				parent.add_child(_label(tr("SELECTION_LEFT_OUT"), 20, GOLD))
 			_build.call_deferred()
 
 
@@ -506,6 +506,14 @@ func _awards_panel(t: Tournament, parent: VBoxContainer) -> void:
 	var prize := RobotGarage.prize_for({
 		"finish": t.player_finish(), "awards": t.player_awards(), "event": GameState.season.event_key(),
 	})
+	# Al terminar el evento, el pabellón celebra: ovación si ganaste un premio o pasaste, si no,
+	# aplausos (en FIRST se aplaude a todos los equipos). Una vez por evento.
+	var venue := get_node_or_null("/root/VenueAmbience")
+	var key := "awards:%s" % GameState.season.event_key()
+	if venue and not venue.get("celebrated").has(key):
+		venue.get("celebrated")[key] = true
+		var big := not t.player_awards().is_empty() or t.player_advanced()
+		venue.call("celebrate", "ovation" if big else "clapping")
 	var lines: Array[String] = [tr(t.player_finish()), tr("HUB_PRIZE") % prize, ""]
 	if t.champion > 0:
 		lines.append(tr("EVENT_WINNERS") % t.champion)
