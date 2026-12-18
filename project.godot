@@ -23,6 +23,7 @@ GameInput="*res://scripts/autoload/game_input.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 GameTheme="*res://scripts/autoload/game_theme.gd"
 VenueAmbience="*res://scripts/autoload/venue_ambience.gd"
+Online="*res://scripts/autoload/online.gd"
 
 [audio]
 

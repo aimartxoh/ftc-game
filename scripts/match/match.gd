@@ -9,6 +9,7 @@ const BLUE := FieldSpec.Alliance.BLUE
 ## Una muestra cuenta en la canasta cuando lleva este tiempo quieta dentro.
 const SETTLE_SECONDS := 0.5
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
+const ONLINE_SCENE := "res://scenes/menu/online_lobby.tscn"
 ## Segundos entre el zumbido final y el cierre del partido (el zumbido dura 3 s).
 const WINNER_DELAY := 3.2
 ## Equipos de un match suelto (menú, pruebas): el jugador en la roja y la IA por defecto.
@@ -46,6 +47,9 @@ var setup := {}
 var strategy := {}
 
 ## Robots cuyo ascenso de nivel 2 o 3 ya se celebró.
+## Partido en línea: "host" (corre la física), "guest" (solo dibuja) o "" (un jugador).
+var online := ""
+var net: MatchNet
 var _ovations := {}
 var _hud: MatchHud
 var _post: PainterlyPost
@@ -67,16 +71,23 @@ func _ready() -> void:
 	attract = GameState.attract_mode
 	setup = {} if attract else GameState.current_match
 	player_alliance = setup.get("player_alliance", RED)
+	online = String(setup.get("online", ""))
 	RobotAI.claimed.clear()
 	RobotAI.basket_users.clear()
 	_venue = VenueBuilder.new()
 	_venue.teams = {RED: _numbers(RED), BLUE: _numbers(BLUE)}
-	_venue.player_number = "" if attract else _numbers(player_alliance)[0]
+	_venue.player_number = "" if attract else _numbers(player_alliance)[1 if online == "guest" else 0]
 	_venue.build(self)
 	zones = FieldBuilder.new().build(self)
 	_spawn_samples()
 	_spawn_robots()
-	if not attract:
+	if not online.is_empty():
+		# Los dos robots de las personas traen su espécimen; mismo orden en las dos computadoras.
+		for each: Robot in [robots[0], robots[1]]:
+			samples.append(FieldBuilder.preload_specimen(self, each))
+		if online == "guest":
+			robot = robots[1]
+	elif not attract:
 		samples.append(FieldBuilder.preload_specimen(self, robot))
 	human_players.samples = samples
 	human_players.robots = robots
@@ -105,6 +116,8 @@ func _ready() -> void:
 			referee.call_foul("G421", FoulReferee.Kind.MAJOR, rammer.alliance, clock))
 	clock.phase_changed.connect(_on_phase_changed)
 	_plan_autos()
+	if not online.is_empty():
+		_setup_online()
 	commentary.team_names = _team_names()
 	commentary.setup(clock, scores, hash([setup.get("label", 0), "cast"]))
 	commentary.line_said.connect(_hud.show_caption)
@@ -112,10 +125,58 @@ func _ready() -> void:
 		_cameras.orbit = true
 		_cameras.set_view(MatchCameras.View.OVERVIEW)
 		clock.start()
-	else:
+	elif online.is_empty():
 		_hud.strategy = strategy
 		_hud.choice_made.connect(choose_auto)
 		_hud.choice_confirmed.connect(confirm_auto)
+
+
+## Partido en línea: el anfitrión corre su programa y el del invitado; el invitado solo dibuja.
+func _setup_online() -> void:
+	strategy = {}
+	if online == "host" and GameState.ready_to_compete():
+		_program = AutoProgram.new(robot, GameState.program)
+	net = MatchNet.new()
+	add_child(net)
+	net.setup(self, online == "host")
+	_hud.flash(tr("ONLINE_WAIT_PEER") if online == "host" else tr("ONLINE_GUEST_PRE"), GameTheme.CYAN)
+
+
+## Anfitrión: el invitado ya cargó el campo.
+func on_peer_ready() -> void:
+	_hud.flash(tr("ONLINE_PEER_READY"), GameTheme.CYAN)
+	if get_node("/root/Online").autotest() == "host":
+		clock.start()
+
+
+func on_peer_left() -> void:
+	_hud.flash(tr("ONLINE_PEER_LEFT"), GameTheme.GOLD)
+	if online == "host":
+		net.remote_program = null
+		MatchNet._stop(net.remote_robot)
+
+
+## Invitado: puntos que contó el anfitrión (mismo marcador, mismos festejos y comentarios).
+func apply_remote_points(alliance: FieldSpec.Alliance, event: String, in_auto: bool, robot_index: int) -> void:
+	var by: Robot = robots[robot_index] if robot_index >= 0 and robot_index < robots.size() else null
+	_add_points(alliance, event, in_auto, by)
+
+
+func apply_remote_foul(foul: Variant) -> void:
+	if foul is Dictionary:
+		referee.fouls.append(foul)
+		_on_foul_called(foul)
+
+
+func apply_remote_break(robot_index: int, part_id: String) -> void:
+	if robot_index >= 0 and robot_index < robots.size():
+		_on_part_broke(robots[robot_index], "", part_id)
+
+
+## Al terminar un amistoso en línea se vuelve a la sala (sigue la conexión para la revancha).
+func leave_online_match() -> void:
+	GameState.current_match = {}
+	get_tree().change_scene_to_file(ONLINE_SCENE)
 
 
 func _exit_tree() -> void:
@@ -143,6 +204,8 @@ func _title() -> String:
 			label = tr("MATCH_QUAL") % [int(setup["label"]), GameState.tournament().qual_count()]
 		"playoff":
 			label = tr("MATCH_PLAYOFF") % int(setup["label"])
+		"online":
+			label = tr("MATCH_ONLINE")
 		_:
 			label = tr("MATCH_FINAL_SEMI") if int(setup["label"]) == 1 else tr("MATCH_FINAL")
 	var color := tr("HUD_RED") if player_alliance == RED else tr("HUD_BLUE")
@@ -153,6 +216,8 @@ func _title() -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if attract:
 		return
+	if online == "guest" and _guest_input(event):
+		return
 	if event.is_action_pressed("toggle_paint"):
 		_post.toggle()
 	elif event is InputEventKey and event.pressed and clock.phase == MatchClock.Phase.PRE_MATCH \
@@ -162,12 +227,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Con un acuerdo pendiente, Enter primero lo confirma y el siguiente Enter empieza.
 		if needs_confirmation():
 			confirm_auto()
-		else:
+		elif net == null or net.can_start():
 			clock.start()
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.ENDED:
 		finish_event()
 	elif event.is_action_pressed("start_match") and clock.phase == MatchClock.Phase.STOPPED:
 		# Un match detenido no cuenta: se vuelve a jugar desde el principio.
+		if net:
+			net.send("restart", true)
 		get_tree().reload_current_scene()
 	elif event.is_action_pressed("stop_match"):
 		clock.stop()
@@ -187,6 +254,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cameras.look((event as InputEventMouseMotion).relative)
 
 
+## Invitado: solo maneja su robot (por la red), la cámara, la pintura y el idioma; el reloj y
+## los reinicios los decide el anfitrión. Devuelve true si ya atendió el evento.
+func _guest_input(event: InputEvent) -> bool:
+	if event.is_action_pressed("intake") and clock.driver_controls_enabled():
+		net.send("intake", true)
+	elif event.is_action_pressed("release") and clock.driver_controls_enabled():
+		net.send("release", true)
+	elif event.is_action_pressed("start_match") or event.is_action_pressed("stop_match") \
+			or event.is_action_pressed("intake") or event.is_action_pressed("release"):
+		pass
+	else:
+		return false
+	return true
+
+
 ## Un robot (de cualquier alianza) se colgó en nivel 2 o 3: el público lo ovaciona.
 func _check_ascents() -> void:
 	for each: Robot in robots:
@@ -197,18 +279,28 @@ func _check_ascents() -> void:
 
 ## Un árbitro marcó una falta: banderín amarillo en pantalla y silbatazo.
 func _on_foul_called(foul: Dictionary) -> void:
+	if online == "host":
+		net.send("foul", foul)
 	_hud.show_foul(foul)
 	_audio.whistle()
 
 
 ## Un choque rompió una pieza: aviso, crujido de metal y los comentaristas lo notan.
 func _on_part_broke(broken: Robot, _socket: String, part_id: String) -> void:
+	if online == "host":
+		net.send("broke", [robots.find(broken), part_id])
 	_hud.show_damage(broken.team_number, part_id, broken == robot)
 	_audio.crunch()
 
 
 ## El partido terminó: se registra en el torneo y se vuelve a la pantalla del evento.
 func finish_event() -> void:
+	if not online.is_empty():
+		# Amistoso: no cuenta para la temporada. El anfitrión lleva a los dos de vuelta a la sala.
+		if online == "host":
+			net.send("finish", true)
+			leave_online_match()
+		return
 	_apply_fouls()
 	GameState.finish_match(result())
 	get_tree().change_scene_to_file(SEASON_SCENE)
@@ -230,11 +322,16 @@ func result() -> Dictionary:
 
 
 func _physics_process(delta: float) -> void:
+	if online == "guest":
+		_guest_physics(delta)
+		return
 	clock.tick(delta)
 	if attract and clock.phase == MatchClock.Phase.ENDED:
 		get_tree().reload_current_scene()
 		return
 	_drive_robot()
+	if net:
+		net.host_step(delta)
 	var ai_active := clock.phase == MatchClock.Phase.AUTO or clock.phase == MatchClock.Phase.TELEOP
 	for ai: RobotAI in ais:
 		if ai_active and not ai.robot.hook.is_hanging():
@@ -257,6 +354,16 @@ func _physics_process(delta: float) -> void:
 	_cheer_on_points()
 
 
+## Invitado: el reloj corre aquí y se corrige con las fotos; la física la corre el anfitrión.
+func _guest_physics(delta: float) -> void:
+	clock.tick(delta)
+	if clock.phase == MatchClock.Phase.TELEOP:
+		_align_controls_to_camera()
+	net.guest_step()
+	_call_controllers()
+	_cheer_on_points()
+
+
 ## "Drivers, pick up your controllers": los drivers recogen el control del piso al oír la voz.
 func _call_controllers() -> void:
 	if _controllers_called or clock.phase != MatchClock.Phase.TRANSITION:
@@ -266,9 +373,11 @@ func _call_controllers() -> void:
 		_venue.pick_up_controllers()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if attract:
 		return
+	if online == "guest":
+		net.smooth(delta)
 	_hud.refresh(clock, scores[RED], scores[BLUE], robot)
 
 
@@ -371,6 +480,8 @@ func _on_specimen_hung(level: String, alliance: FieldSpec.Alliance, by: Robot) -
 ## Puntos durante el juego (canastas y especímenes): el público y los comentaristas reaccionan.
 func _add_points(alliance: FieldSpec.Alliance, event: String, in_auto: bool, by: Node) -> void:
 	var value := (scores[alliance] as AllianceScore).add(event, in_auto)
+	if online == "host":
+		net.send("points", [alliance, event, in_auto, robots.find(by)])
 	if attract:
 		return
 	_audio.crowd_react(value)
@@ -387,7 +498,7 @@ func _team_names() -> Dictionary:
 				if String(candidate.get("number", "")) == each.team_number:
 					team = candidate
 		var name := String(team.get("name", ""))
-		if team.get("is_player", false) or (each == robot and name.is_empty()):
+		if online.is_empty() and (team.get("is_player", false) or (each == robot and name.is_empty())):
 			name = GameState.team_name
 		names[each] = name if not name.is_empty() else each.team_number
 	return names
@@ -395,11 +506,18 @@ func _team_names() -> Dictionary:
 
 func _on_phase_changed(new_phase: MatchClock.Phase) -> void:
 	commentary.on_phase(new_phase)
-	if new_phase == MatchClock.Phase.TRANSITION:
+	if online == "host":
+		net.send("phase", [new_phase, clock.time_left])
+	if online == "guest":
+		pass  # el marcador de fin de periodo llega del anfitrión ("scores")
+	elif new_phase == MatchClock.Phase.TRANSITION:
 		_score_period_end(true)
 	elif new_phase == MatchClock.Phase.ENDED:
 		_score_period_end(false)
 		_apply_fouls()
+	if online == "host" and new_phase in [MatchClock.Phase.TRANSITION, MatchClock.Phase.ENDED]:
+		net.send("scores", MatchNet.scores_dict(scores))
+	if new_phase == MatchClock.Phase.ENDED:
 		if not attract:
 			# Como en el torneo: suena el zumbido final, se revisa el marcador y se anuncia.
 			get_tree().create_timer(WINNER_DELAY, false).timeout.connect(_announce_winner)
@@ -470,8 +588,12 @@ func _spawn_robots() -> void:
 			each.name = "%s%d" % ["Red" if alliance == RED else "Blue", slot + 1]
 			each.alliance = alliance
 			each.team_number = String(team["number"])
-			var player_slot := bool(team.get("is_player", false)) and not attract
-			if player_slot:
+			var player_slot := (bool(team.get("is_player", false)) or bool(team.get("is_remote", false))) \
+				and not attract
+			if player_slot and team.has("build"):
+				# Partido en línea: cada persona trae el robot que armó.
+				each.stats = PartsCatalog.stats_for(team["build"])
+			elif player_slot:
 				each.stats = GameState.robot_stats()
 			elif team.has("ai") and not (team["ai"] as Dictionary).get("build", {}).is_empty():
 				# El robot que armó ese equipo: compite con sus piezas (velocidad, elevador, garra, gancho).
@@ -495,7 +617,9 @@ func _spawn_robots() -> void:
 				robots.append(each)
 	robot = robots[0]
 	for each: Robot in robots:
-		if each == robot and not attract:
+		if online == "guest":
+			break  # el invitado no corre la IA: los bots los mueve el anfitrión
+		if (each == robot or spawned[each][2]) and not attract:
 			continue
 		var info: Array = spawned[each]
 		var ai := RobotAI.new(each, samples, _basket_for(each), FieldSpec.observation_zone_center(each.alliance))

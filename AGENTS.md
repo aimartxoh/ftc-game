@@ -38,6 +38,9 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a godot --render
 # head_include del preset "Web" los vuelve a unir en el navegador.
 GODOT=godot ./tools_build_web.sh   # salida en build/web/
 
+# Versión para Cloudflare (la publica la acción de GitHub; local: cd server && npx wrangler dev)
+GODOT=godot ./tools_build_web.sh cloudflare && rm -rf server/public && cp -r build/web server/public
+
 # Lint (configuración en gdlintrc, líneas de hasta 120 caracteres)
 pip install "gdtoolkit==4.*" && gdlint scripts tests
 ```
@@ -112,7 +115,12 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 - Configuración de controles (Menú → Configuración): cada acción tiene tecla y botón/eje del control; clic y presionar el nuevo; si otra acción lo usaba se intercambian; se guarda en `user://controls.cfg`. El HUD arma su ayuda con lo asignado (`GameInput.controls_summary`).
 - Cámaras del match: transmisión (por defecto), primera persona desde nuestro robot, driver y superior (tecla C).
 
+- Juego en línea, etapa 1 (pedido del usuario, 2026-12-18): amistoso de 2 personas en la misma alianza (roja) contra 2 equipos de bots (`OnlineSetup`, niveles al azar), cada una con su robot armado y su autónomo; no cuenta para la temporada. Menú → JUGAR EN LÍNEA (`scenes/menu/online_lobby.tscn`): uno crea la sala (código de 4 letras sin I ni O) y el otro se une. Arquitectura: el navegador del anfitrión corre toda la física y las reglas (autoridad); el invitado manda sus controles (60/s, no confiables) y Espacio/F (confiables), y recibe 20 fotos por segundo del reloj, los 4 robots y las muestras que se movieron (`MatchNet`); en el invitado todo está congelado (`Robot.replica`) y se acerca suavemente a la última foto. Puntos, faltas, piezas rotas, cambios de periodo y el marcador de cada fin de periodo llegan como eventos confiables, así los dos ven y oyen lo mismo. Red: autoload `Online`; en el navegador WebRTC directo (P2P, STUN de Cloudflare y Google, sin TURN) con un servidor de salas que solo presenta a los jugadores: `server/` (Cloudflare Worker + Durable Object con WebSockets que hibernan, plan gratis; también sirve los archivos del juego). En escritorio WebRTC necesita la extensión webrtc-native, así que ahí solo hay prueba local por WebSocket (dos ventanas en la misma computadora). Publicación: `.github/workflows/deploy.yml` (push a `main` o a la rama del PR) exporta con `./tools_build_web.sh cloudflare` (.wasm en 2 partes, .pck tal cual; límite de Cloudflare 25 MiB por archivo, el .pck mide ~22 MiB) y corre `wrangler deploy` con los secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. Pruebas: `tests/online_tests.gd`; `tests/tools/online_peer.gd` (dos procesos por WebSocket, en el CI); `tests/tools/web_online_test.py` (dos pestañas de Chromium por WebRTC contra `npx wrangler dev`; la dirección con `#autotest-host` / `#autotest-guest-ABCD` crea o se une sola).
+- Prueba de humo del CI: sin pantalla (`headless`) `VenueAmbience` no reproduce sus bucles; si sonaban al cerrar, la grabación quedaba "en uso" y el CI fallaba.
+
 ## Pendiente conocido
+
+- En línea: sin servidor TURN, dos redes muy cerradas (algunas escolares o de celular) pueden no conectarse directo; el juego lo avisa a los 25 s. La latencia del invitado es la ida y vuelta de la red (su robot responde un poco después). Falta probarlo entre dos casas reales. Etapas que siguen: regional completo en línea (2 personas + 18 bots) y reconexión.
 
 - La versión web usa el renderer Compatibility: sin SSAO, SSIL ni sombras suaves PCSS, y con menos rendimiento que en escritorio.
 - Los sonidos del match son de FIRST (grabación que dio el usuario): bien para uso personal; antes de publicar el juego hay que pedir permiso a FIRST o reemplazarlos.

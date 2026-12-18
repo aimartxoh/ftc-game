@@ -25,13 +25,15 @@ func _initialize() -> void:
 		"test_garage_money_and_inventory", "test_parts_rules", "test_prize_money", "test_competitive_build_matches_robot",
 		"test_unlocks_and_numbers", "test_auto_routines_differ", "test_difficulty_changes_ai",
 		"test_ai_teams_build_real_robots", "test_damage_rules", "test_bumpers_protect", "test_repair_in_pit",
+		"test_online_setup", "test_clock_follows_host", "test_scores_travel",
 	]
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)
 	var strategy: Object = load("res://tests/strategy_tests.gd").new(self)
 	var build: Object = load("res://tests/build_tests.gd").new(self)
 	var damage: Object = load("res://tests/damage_tests.gd").new(self)
-	var suites: Array[Object] = [self, extra, engineering, strategy, build, damage]
+	var online: Object = load("res://tests/online_tests.gd").new(self)
+	var suites: Array[Object] = [self, extra, engineering, strategy, build, damage, online]
 	for test_name: String in pure_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
 		if target.call(test_name) != true:

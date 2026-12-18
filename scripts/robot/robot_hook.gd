@@ -198,6 +198,12 @@ func hint_key() -> String:
 	return hint
 
 
+## Dibuja el gancho con `extension` y `hung_level` actuales (copias del partido en línea).
+func refresh_visual() -> void:
+	if side() != 0:
+		_update_visual()
+
+
 func _update_visual() -> void:
 	if _tube == null:
 		return

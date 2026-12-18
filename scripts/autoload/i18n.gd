@@ -6,6 +6,50 @@ extends Node
 const SUPPORTED: Array[String] = ["es", "en"]
 
 const MESSAGES := {
+	"MENU_ONLINE": ["JUGAR EN LÍNEA", "PLAY ONLINE"],
+	"ONLINE_KICKER": ["CON UN AMIGO", "WITH A FRIEND"],
+	"ONLINE_TITLE": ["Partido en línea", "Online match"],
+	"ONLINE_INTRO": [
+		"Tú y un amigo en la misma alianza contra 2 equipos de bots, cada uno con su robot y su autónomo."
+			+ " Uno crea la sala y le dicta el código al otro.",
+		"You and a friend on the same alliance against 2 bot teams, each with your own robot and autonomous."
+			+ " One creates the room and tells the other the code."],
+	"ONLINE_CREATE": ["Crear sala", "Create room"],
+	"ONLINE_JOIN": ["Unirse", "Join"],
+	"ONLINE_CODE_HINT": ["CÓDIGO", "CODE"],
+	"ONLINE_LOCAL_CREATE": ["Prueba local: crear", "Local test: create"],
+	"ONLINE_LOCAL_JOIN": ["Prueba local: unirse", "Local test: join"],
+	"ONLINE_WEB_ONLY": [
+		"El modo en línea funciona en la versión web publicada en Cloudflare."
+			+ " Aquí puedes probarlo con dos ventanas en esta computadora.",
+		"Online mode works in the web version hosted on Cloudflare."
+			+ " Here you can test it with two windows on this computer."],
+	"ONLINE_CONNECTING": ["Conectando con el servidor de salas…", "Connecting to the room server…"],
+	"ONLINE_ROOM": ["Sala %s · dile este código a tu amigo", "Room %s · tell your friend this code"],
+	"ONLINE_LINKING": ["Conectando directo con tu amigo…", "Connecting directly to your friend…"],
+	"ONLINE_CONNECTED": ["¡Conectados! Compañero: %s (%s)", "Connected! Partner: %s (%s)"],
+	"ONLINE_CONNECTED_WAIT": ["¡Conectados!", "Connected!"],
+	"ONLINE_START": ["Empezar partido", "Start match"],
+	"ONLINE_WAIT_HOST": ["Espera a que tu amigo empiece el partido", "Wait for your friend to start the match"],
+	"ONLINE_NEED_PROGRAM": ["Antes programa tu autónomo (taller de programación)",
+		"Program your autonomous first (programming workshop)"],
+	"ONLINE_ERR_no_server": ["No se encontró el servidor de salas", "Room server not found"],
+	"ONLINE_ERR_no_webrtc": ["Este navegador no puede jugar en línea", "This browser cannot play online"],
+	"ONLINE_ERR_no_room": ["No existe una sala con ese código", "No room with that code"],
+	"ONLINE_ERR_full": ["Esa sala ya está llena", "That room is already full"],
+	"ONLINE_ERR_busy": ["Intenta crear la sala otra vez", "Try creating the room again"],
+	"ONLINE_ERR_server_closed": ["Se cerró la conexión con el servidor de salas", "The room server closed the connection"],
+	"ONLINE_ERR_peer_left": ["Tu amigo salió de la sala", "Your friend left the room"],
+	"ONLINE_ERR_no_direct_link": ["No se pudo conectar directo con tu amigo (la red lo bloquea). Prueben otra red.",
+		"Could not connect directly to your friend (the network blocks it). Try another network."],
+	"ONLINE_ERR_local_port": ["No se pudo abrir el puerto local", "Could not open the local port"],
+	"ONLINE_ERR_local_connect": ["No se pudo conectar a la prueba local", "Could not connect to the local test"],
+	"ONLINE_PEER_READY": ["Tu compañero ya está en el campo: Enter para empezar",
+		"Your partner is on the field: Enter to start"],
+	"ONLINE_WAIT_PEER": ["Esperando a que tu compañero cargue el campo…", "Waiting for your partner to load the field…"],
+	"ONLINE_GUEST_PRE": ["Tu amigo empieza el partido", "Your friend starts the match"],
+	"ONLINE_PEER_LEFT": ["Tu compañero se desconectó", "Your partner disconnected"],
+	"MATCH_ONLINE": ["Amistoso en línea", "Online friendly"],
 	"HUD_RED": ["ROJO", "RED"],
 	"FOUL_MINOR": ["FALTA MENOR", "MINOR FOUL"],
 	"FOUL_MAJOR": ["FALTA MAYOR", "MAJOR FOUL"],

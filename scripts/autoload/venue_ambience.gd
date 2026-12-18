@@ -59,7 +59,7 @@ func set_level(db: float, fade := FADE) -> void:
 		stream.loop = true
 		_player.stream = stream
 		_player.volume_db = OFF_DB
-		_player.play(randf() * stream.get_length())
+		_play(_player, randf() * stream.get_length())
 	if _tween:
 		_tween.kill()
 	_tween = create_tween()
@@ -74,6 +74,14 @@ func _exit_tree() -> void:
 	for player: AudioStreamPlayer in [_player, _lobby, _celebrate]:
 		player.stop()
 		player.stream = null
+
+
+## Sin pantalla (pruebas, CI) no hay salida de audio: no se reproduce. Un bucle sonando al
+## cerrar dejaba su grabación "en uso" (el servidor de audio suelta la reproducción en el
+## siguiente ciclo, que ya no llega) y la prueba de humo del CI fallaba.
+static func _play(player: AudioStreamPlayer, from: float) -> void:
+	if DisplayServer.get_name() != "headless":
+		player.play(from)
 
 
 func is_playing() -> bool:
@@ -100,7 +108,7 @@ func set_lobby(db: float, fade := FADE) -> void:
 		stream.loop = true
 		_lobby.stream = stream
 		_lobby.volume_db = OFF_DB
-		_lobby.play(randf() * stream.get_length())
+		_play(_lobby, randf() * stream.get_length())
 	if _lobby_tween:
 		_lobby_tween.kill()
 	_lobby_tween = create_tween()
@@ -116,4 +124,4 @@ func celebrate(kind: String) -> void:
 	last_celebration = kind
 	_celebrate.stream = load("res://assets/audio/" + String(CELEBRATIONS[kind][0])) as AudioStream
 	_celebrate.volume_db = float(CELEBRATIONS[kind][1])
-	_celebrate.play()
+	_play(_celebrate, 0.0)

@@ -45,6 +45,19 @@ func tick(delta: float) -> void:
 			time_left -= overflow
 
 
+## Partido en línea (invitado): sigue al reloj del anfitrión. Si cambió de periodo, entra en él
+## (suenan los mismos avisos); si solo se desfasó más de 0.25 s, se corrige. Nunca regresa a un
+## periodo anterior (una foto vieja puede llegar después del aviso confiable del cambio).
+func sync(host_phase: Phase, host_time_left: float) -> void:
+	if host_phase < phase:
+		return
+	if host_phase != phase:
+		_enter(host_phase)
+		time_left = host_time_left
+	elif absf(time_left - host_time_left) > 0.25:
+		time_left = host_time_left
+
+
 func is_endgame() -> bool:
 	return phase == Phase.TELEOP and time_left <= ENDGAME_SECONDS
 

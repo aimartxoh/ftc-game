@@ -40,6 +40,16 @@ jobs:
           godot --headless --fixed-fps 60 --path . --quit-after 600 res://scenes/match/match.tscn > smoke.log 2>&1
           if grep -nE "SCRIPT ERROR|^ERROR:" smoke.log; then exit 1; fi
 
+      - name: Online match between two local processes
+        timeout-minutes: 4
+        run: |
+          timeout 180 godot --headless --path . --script res://tests/tools/online_peer.gd -- host > online_host.log 2>&1 &
+          sleep 2
+          timeout 180 godot --headless --path . --script res://tests/tools/online_peer.gd -- guest > online_guest.log 2>&1 || true
+          wait
+          grep -n "ONLINE" online_host.log
+          grep -q "ONLINE OK" online_host.log
+
       - name: Show test output
         if: always()
-        run: cat test.log test.err smoke.log 2>/dev/null || true
+        run: cat test.log test.err smoke.log online_host.log online_guest.log 2>/dev/null || true

@@ -55,6 +55,11 @@ var driver_right := Vector3.RIGHT
 var team_number := "00000"
 ## Lugares (sockets) de piezas rotas en choques durante este partido (`RobotDamage`).
 var broken_parts: Array[String] = []
+## Copia de un robot que simula otra computadora (partido en línea, lado del invitado): no corre
+## física ni mecanismos; solo dibuja lo que llega en las fotos del estado (`MatchNet`).
+var replica := false
+## Pista del HUD que calculó el anfitrión para este robot (solo en una copia).
+var hint_override := ""
 var visual: RobotVisual
 ## Gancho trasero para ascender (ver RobotHook).
 var hook := RobotHook.new(self)
@@ -119,6 +124,8 @@ func _build_body() -> void:
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if replica:
+		return
 	var dt := state.step
 	var input := drive_input.limit_length(1.0)
 	var target := (driver_right * input.x + driver_forward * input.y) * stats.max_speed
@@ -305,6 +312,10 @@ func _specimen_stops_at_bar(planar: Vector2, claw: Vector3) -> Vector2:
 
 
 func _physics_process(delta: float) -> void:
+	if replica:
+		_update_lift_nodes()
+		hook.refresh_visual()
+		return
 	hook.update(delta)
 	if hook.is_hanging():
 		return
@@ -438,6 +449,8 @@ func _wall_specimen_at_claw() -> GameSample:
 
 ## Ayuda para el HUD: qué falta para colgar o tomar un espécimen ("" si nada que decir).
 func hint_key() -> String:
+	if replica:
+		return hint_override
 	var hook_hint := hook.hint_key()
 	if not hook_hint.is_empty():
 		return hook_hint
