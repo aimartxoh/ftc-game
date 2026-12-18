@@ -70,7 +70,7 @@ var _detail_pivot: Node3D
 
 func _ready() -> void:
 	garage = GameState.season.garage
-	garage.discard()  # se empieza del robot confirmado
+	# Los cambios sin confirmar se guardan y siguen aquí al volver (pedido del usuario, 2026-12-18).
 	for id: String in PartsCatalog.PARTS:
 		var tier := PartsCatalog.tier_of(id)
 		if tier > garage.seen_tier and tier <= garage.unlocked_tier:
@@ -159,6 +159,7 @@ func install(socket: String, id: String) -> bool:
 	_status(msg, GOOD)
 	selected_part = ""
 	view.active_part = ""
+	GameState.save()
 	refresh()
 	return true
 
@@ -174,6 +175,7 @@ func remove(socket: String) -> bool:
 		_status(tr(reason), BAD)
 		return false
 	_status(tr("ENG_REMOVED_INVENTORY" if owned_before else "ENG_REMOVED_PENDING") % tr("PART_" + id.to_upper()), GOLD)
+	GameState.save()
 	refresh()
 	return true
 
@@ -189,6 +191,7 @@ func confirm() -> void:
 
 func discard() -> void:
 	garage.discard()
+	GameState.save()
 	_status(tr("ENG_DISCARDED"), DIM)
 	refresh()
 
@@ -263,6 +266,7 @@ func move_part(socket: String) -> bool:
 	var target := PartsCatalog.mirror_socket(socket)
 	_status(tr("ENG_MOVED") % [tr("PART_" + id.to_upper()), tr("SOCK_" + target.to_upper())], GOOD)
 	refresh()
+	GameState.save()
 	return true
 
 

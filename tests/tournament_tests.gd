@@ -62,7 +62,7 @@ func test_season_qualifies_on_rank() -> bool:
 	var t := season.current_tournament()
 	r.check_eq(t.teams.size(), 20, "el regional tiene 20 equipos")
 	r.check_eq(t.qual_count(), 4, "4 partidos de clasificación en el regional")
-	r.check_eq(t.alliance_count(), 4, "con 20 equipos hay 4 alianzas (8 equipos a playoffs)")
+	r.check_eq(t.alliance_count(), 8, "con 20 equipos hay 8 alianzas (16 equipos a playoffs, pedido del usuario)")
 	t = _play_event(season, true)
 	r.check_eq(t.rank_of(t.player), 1, "ganando todo queda primero en la tabla")
 	r.check_eq(t.player_finish(), "FINISH_WINNER", "y su alianza gana los playoffs")
@@ -186,7 +186,7 @@ func test_alliance_selection() -> bool:
 	for alliance: Array in t.alliances:
 		r.check_eq(alliance.size(), 2, "cada alianza tiene 2 equipos")
 		teams_in += alliance.size()
-	r.check_eq(teams_in, 8, "8 equipos en playoffs")
+	r.check_eq(teams_in, 16, "16 equipos en playoffs")
 	return true
 
 

@@ -20,8 +20,6 @@ const DEFAULT_TEAMS := {
 ## Dónde se cuelga cada robot de una alianza en su barra (z), para no estorbarse.
 const HANG_SLOTS := [-0.27, 0.27]
 
-## Comentaristas (subtítulos y voz del sistema); ver MatchCommentary.
-var commentary: MatchCommentary
 var clock := MatchClock.new()
 var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
 var zones: Dictionary
@@ -50,6 +48,7 @@ var strategy := {}
 ## Partido en línea: "host" (corre la física), "guest" (solo dibuja) o "" (un jugador).
 var online := ""
 var net: MatchNet
+var _pause: PauseMenu
 var _ovations := {}
 var _hud: MatchHud
 var _post: PainterlyPost
@@ -101,9 +100,6 @@ func _ready() -> void:
 	_audio.clock = clock
 	_audio.muted = attract
 	add_child(_audio)
-	commentary = MatchCommentary.new()
-	commentary.mode = MatchCommentary.Mode.OFF if attract else GameState.commentary as MatchCommentary.Mode
-	add_child(commentary)
 	_hud = MatchHud.new()
 	_hud.visible = not attract
 	_hud.match_title = _title()
@@ -118,9 +114,13 @@ func _ready() -> void:
 	_plan_autos()
 	if not online.is_empty():
 		_setup_online()
-	commentary.team_names = _team_names()
-	commentary.setup(clock, scores, hash([setup.get("label", 0), "cast"]))
-	commentary.line_said.connect(_hud.show_caption)
+	if not attract:
+		_pause = PauseMenu.new()
+		_pause.online = not online.is_empty()
+		_pause.view_chosen.connect(func(view: int) -> void: _cameras.set_view(view as MatchCameras.View))
+		_pause.restart_requested.connect(func() -> void: get_tree().reload_current_scene())
+		_pause.exit_requested.connect(func() -> void: get_tree().change_scene_to_file(SEASON_SCENE))
+		add_child(_pause)
 	if attract:
 		_cameras.orbit = true
 		_cameras.set_view(MatchCameras.View.OVERVIEW)
@@ -216,6 +216,10 @@ func _title() -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if attract:
 		return
+	if _wants_pause(event):
+		_pause.open(int(_cameras.view))
+		get_viewport().set_input_as_handled()
+		return
 	if online == "guest" and _guest_input(event):
 		return
 	if event.is_action_pressed("toggle_paint"):
@@ -252,6 +256,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_cameras.look((event as InputEventMouseMotion).relative)
+
+
+## Esc o P abren la pausa; con el partido corriendo, también Start del control (antes del
+## partido Start lo empieza).
+func _wants_pause(event: InputEvent) -> bool:
+	if _pause == null or _pause.visible:
+		return false
+	if event.is_action_pressed("pause_menu"):
+		return true
+	return event.is_action_pressed("start_match") and clock.is_running() and event is InputEventJoypadButton
 
 
 ## Invitado: solo maneja su robot (por la red), la cámara, la pintura y el idioma; el reloj y
@@ -465,7 +479,6 @@ func _announce_lead() -> void:
 	_leader = leader
 	if attract or not had_leader or not clock.is_running():
 		return
-	commentary.on_lead(leader)
 	_audio.crowd_react(20)
 	var mine := leader == player_alliance
 	_hud.flash(tr("LEAD_OURS" if mine else "LEAD_THEIRS") % (tr("HUD_RED") if leader == RED else tr("HUD_BLUE")),
@@ -485,27 +498,9 @@ func _add_points(alliance: FieldSpec.Alliance, event: String, in_auto: bool, by:
 	if attract:
 		return
 	_audio.crowd_react(value)
-	commentary.on_scored(event, alliance, by)
-
-
-## Nombre de equipo de cada robot ("Pumas Bots"; el nuestro con su nombre registrado).
-func _team_names() -> Dictionary:
-	var names := {}
-	for each: Robot in robots:
-		var team: Dictionary = {}
-		for alliance: FieldSpec.Alliance in [RED, BLUE]:
-			for candidate: Dictionary in _teams(alliance):
-				if String(candidate.get("number", "")) == each.team_number:
-					team = candidate
-		var name := String(team.get("name", ""))
-		if online.is_empty() and (team.get("is_player", false) or (each == robot and name.is_empty())):
-			name = GameState.team_name
-		names[each] = name if not name.is_empty() else each.team_number
-	return names
 
 
 func _on_phase_changed(new_phase: MatchClock.Phase) -> void:
-	commentary.on_phase(new_phase)
 	if online == "host":
 		net.send("phase", [new_phase, clock.time_left])
 	if online == "guest":
@@ -538,6 +533,10 @@ func _announce_winner() -> void:
 	if clock.phase != MatchClock.Phase.ENDED:
 		return
 	_hud.show_winner(scores[RED], scores[BLUE])
+	if online.is_empty() and not robot.broken_parts.is_empty():
+		# Se rompió algo: al terminar hay que pasar por el taller (pit) antes del siguiente partido.
+		get_tree().create_timer(4.5, false).timeout.connect(func() -> void:
+			_hud.flash(tr("MATCH_DAMAGE_AFTER"), GameTheme.GOLD, 8.0))
 
 
 func _on_winner_revealed(winner: int) -> void:

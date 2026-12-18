@@ -235,16 +235,11 @@ func rank_of(idx: int) -> int:
 
 # --- Selección de alianzas ----------------------------------------------------------------
 
-## Tabla 13-2 del manual.
+## 8 alianzas de 2 (16 equipos) en todos los eventos (pedido del usuario, 2026-12-18): los 8
+## primeros de la tabla son capitanes y eligen en orden. El manual (tabla 13-2) da 4 alianzas
+## con 11-20 equipos; con menos de 16 equipos no alcanza para 8.
 func alliance_count() -> int:
-	var count := teams.size()
-	if count <= 10:
-		return 2
-	if count <= 20:
-		return 4
-	if count <= 40:
-		return 6
-	return 8
+	return clampi(teams.size() / 2, 1, 8)
 
 
 func _start_selection() -> void:

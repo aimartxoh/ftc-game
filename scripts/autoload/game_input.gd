@@ -27,6 +27,7 @@ const BINDINGS := {
 	"toggle_camera": [["key", KEY_C], ["button", JOY_BUTTON_BACK]],
 	"toggle_language": [["key", KEY_L]],
 	"toggle_paint": [["key", KEY_V]],
+	"pause_menu": [["key", KEY_ESCAPE], ["key", KEY_P]],
 }
 ## Acciones que se pueden reasignar (en este orden aparecen en Configuración).
 const REBINDABLE := [
@@ -149,7 +150,10 @@ func controls_summary(kind: String) -> String:
 		var keys: Array = group[0].map(func(action: String) -> String: return binding_text(action, kind))
 		parts.append("%s %s" % [_join_keys(keys), tr(group[1])])
 	if kind == "key":
+		parts.insert(0, "Esc %s" % tr("CTRL_PAUSE"))
 		parts.append("V %s · L %s" % [tr("CTRL_PAINT"), tr("CTRL_LANGUAGE")])
+	else:
+		parts.insert(0, "Start %s" % tr("CTRL_PAUSE"))
 	return " · ".join(parts)
 
 

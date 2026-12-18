@@ -18,12 +18,21 @@ var season := SeasonProgress.load_or_new():
 	set(value):
 		season = value
 		TeamProfile.difficulty = season.difficulty
-## Comentaristas del partido (MatchCommentary.Mode); se guarda con la temporada.
-var commentary: int:
+## Sonido encendido o apagado (Configuración y pausa); se guarda con la temporada.
+var sound_on: bool:
 	get:
-		return season.commentary
+		return season.sound_on
 	set(value):
-		season.commentary = clampi(value, 0, 2)
+		season.sound_on = value
+		apply_sound()
+		save()
+## Volumen general de 0 a 1.
+var volume: float:
+	get:
+		return season.volume
+	set(value):
+		season.volume = clampf(value, 0.0, 1.0)
+		apply_sound()
 		save()
 ## Dificultad de los equipos de la IA (ver TeamProfile.DIFFICULTY); se guarda con la temporada.
 var difficulty: int:
@@ -53,6 +62,17 @@ var persist := true
 
 func _ready() -> void:
 	TeamProfile.difficulty = season.difficulty
+	apply_sound()
+	if OS.has_feature("web"):
+		# Pide al navegador que no borre el guardado del juego cuando le falte espacio.
+		JavaScriptBridge.eval("navigator.storage && navigator.storage.persist && navigator.storage.persist()", true)
+
+
+## Aplica el sonido guardado al bus principal (todo el audio del juego pasa por él).
+func apply_sound() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	AudioServer.set_bus_mute(bus, not season.sound_on or season.volume <= 0.001)
+	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(season.volume, 0.001)))
 
 
 ## Robot del equipo: el que se armó y confirmó en el taller de ingeniería.
@@ -96,16 +116,7 @@ func match_setup() -> Dictionary:
 	var t := tournament()
 	if t == null:
 		return {}
-	var raw := {}
-	match t.phase:
-		Tournament.Phase.QUALS:
-			raw = t.player_match.duplicate(true)
-			raw["red_teams"] = raw["red"]
-			raw["blue_teams"] = raw["blue"]
-		Tournament.Phase.PLAYOFFS:
-			raw = t.next_playoff()
-		Tournament.Phase.FINALS:
-			raw = t.next_final()
+	var raw := _raw_match(t)
 	if raw.is_empty():
 		return {}
 	var setup := {"kind": raw["kind"], "label": raw["label"], "id": raw.get("id", 0), "teams": {}}
@@ -121,6 +132,45 @@ func match_setup() -> Dictionary:
 		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["is_player"] and not b["is_player"])
 		setup["teams"][color[1]] = list
 	return setup
+
+
+## El siguiente partido del jugador en el torneo (índices de equipos en "red_teams"/"blue_teams").
+func _raw_match(t: Tournament) -> Dictionary:
+	var raw := {}
+	match t.phase:
+		Tournament.Phase.QUALS:
+			raw = t.player_match.duplicate(true)
+			raw["red_teams"] = raw["red"]
+			raw["blue_teams"] = raw["blue"]
+		Tournament.Phase.PLAYOFFS:
+			raw = t.next_playoff()
+		Tournament.Phase.FINALS:
+			raw = t.next_final()
+	return raw
+
+
+## «Simular partido» (pedido del usuario, 2026-12-18): el siguiente partido del jugador se
+## simula como los demás, con su robot (TeamProfile.fit_to_robot). En playoffs y finales no hay
+## empates (se repite). Cuenta igual que jugarlo; no rompe piezas.
+func simulate_match() -> Dictionary:
+	var t := tournament()
+	if t == null:
+		return {}
+	prepare_match()
+	var raw := _raw_match(t)
+	if raw.is_empty() or current_match.is_empty():
+		return {}
+	t.me().fit_to_robot(season.garage.installed)
+	var red: Array = raw["red_teams"]
+	var blue: Array = raw["blue_teams"]
+	var sim := t.simulate_match(red, blue)
+	while String(raw["kind"]) != "qual" and int(sim["red_score"]) == int(sim["blue_score"]):
+		sim = t.simulate_match(red, blue)
+	sim["player_alliance"] = current_match.get("player_alliance", FieldSpec.Alliance.RED)
+	sim["player_damage"] = []
+	sim["simulated"] = true
+	finish_match(sim)
+	return last_match
 
 
 ## Prepara el partido que sigue para que lo lea la escena del match.
@@ -172,7 +222,8 @@ func reset_season() -> void:
 	season.team_name = old.team_name
 	season.team_registered = old.team_registered
 	season.difficulty = old.difficulty
-	season.commentary = old.commentary
+	season.sound_on = old.sound_on
+	season.volume = old.volume
 	last_result = {}
 	last_match = {}
 	save()

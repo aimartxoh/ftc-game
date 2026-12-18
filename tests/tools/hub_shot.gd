@@ -1,7 +1,7 @@
 extends SceneTree
 ## Captura de la pantalla del evento en una fase. Uso:
 ##   xvfb-run godot --rendering-driver vulkan --resolution 1600x900 --path . \
-##     --script res://tests/tools/hub_shot.gd -- <salida.png> [quals|selection|done]
+##     --script res://tests/tools/hub_shot.gd -- <salida.png> [quals|selection|done|damaged]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -10,8 +10,13 @@ func _initialize() -> void:
 	state.set("persist", false)
 	var season := SeasonProgress.new()
 	state.set("season", season)
+	if phase == "damaged":
+		season.garage.installed = PartsCatalog.COMPETITIVE_BUILD.duplicate()
+		season.garage.engineered_event = season.event_id()
+		season.garage.damaged = ["front_claw", "drive"]
+		season.program = AutoProgram.EXAMPLE.duplicate(true)
 	var t := season.current_tournament()
-	var rounds := 2 if phase == "quals" else t.qual_count()
+	var rounds := 2 if phase in ["quals", "damaged"] else t.qual_count()
 	for i in rounds:
 		t.record_qual(t.simulate_match(t.player_match["red"], t.player_match["blue"]))
 	if phase == "done":

@@ -182,7 +182,15 @@ func go_to_match() -> void:
 	get_tree().change_scene_to_file(MATCH_SCENE)
 
 
+## El programa se guarda en cada cambio (pedido del usuario, 2026-12-18: que no se pierda si
+## se deja el juego a medias). Vacío no se guarda encima de uno que ya había.
+func _autosave() -> void:
+	if not program.is_empty() or GameState.program.is_empty():
+		GameState.program = program.duplicate(true)
+
+
 func _rebuild_list() -> void:
+	_autosave()
 	if go_button:
 		go_button.disabled = program.is_empty()
 		go_button.tooltip_text = tr("PROG_NEED_BLOCK") if program.is_empty() else ""
@@ -226,7 +234,9 @@ func _block_row(i: int) -> BlockRow:
 		for key: String in ["LIFT_DOWN", "LIFT_LOW", "LIFT_HIGH", "LIFT_CHAMBER_HIGH", "LIFT_CHAMBER_LOW", "LIFT_WALL"]:
 			options.add_item(tr(key))
 		options.selected = int(block["value"])
-		options.item_selected.connect(func(item: int) -> void: block["value"] = float(item))
+		options.item_selected.connect(func(item: int) -> void:
+			block["value"] = float(item)
+			_autosave())
 		line.add_child(options)
 	elif float(info[5]) > 0.0:
 		var spin := SpinBox.new()
@@ -235,7 +245,9 @@ func _block_row(i: int) -> BlockRow:
 		spin.step = info[5]
 		spin.value = block["value"]
 		spin.suffix = _unit(block["op"])
-		spin.value_changed.connect(func(value: float) -> void: block["value"] = value)
+		spin.value_changed.connect(func(value: float) -> void:
+			block["value"] = value
+			_autosave())
 		line.add_child(spin)
 	for action: Array in [["^", -1], ["v", 2], ["x", 0]]:
 		var button := Button.new()

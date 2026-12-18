@@ -26,6 +26,7 @@ func _initialize() -> void:
 		"test_unlocks_and_numbers", "test_auto_routines_differ", "test_difficulty_changes_ai",
 		"test_ai_teams_build_real_robots", "test_damage_rules", "test_bumpers_protect", "test_repair_in_pit",
 		"test_online_setup", "test_clock_follows_host", "test_scores_travel",
+		"test_player_profile_from_robot", "test_simulate_player_match", "test_backup_roundtrip", "test_sound_setting",
 	]
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)
@@ -33,7 +34,8 @@ func _initialize() -> void:
 	var build: Object = load("res://tests/build_tests.gd").new(self)
 	var damage: Object = load("res://tests/damage_tests.gd").new(self)
 	var online: Object = load("res://tests/online_tests.gd").new(self)
-	var suites: Array[Object] = [self, extra, engineering, strategy, build, damage, online]
+	var season_suite: Object = load("res://tests/season_tests.gd").new(self)
+	var suites: Array[Object] = [self, extra, engineering, strategy, build, damage, online, season_suite]
 	for test_name: String in pure_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
 		if target.call(test_name) != true:
@@ -54,10 +56,11 @@ func _initialize() -> void:
 		"test_base_robot_limits", "test_claw_on_back",
 		"test_arm_moves_sides", "test_engineering_screen", "test_old_save_opens_workshop",
 		"test_mechanisms_hit_structure", "test_partner_agrees_on_auto", "test_crowd_after_match",
-		"test_partner_parking_blocks_clips", "test_commentary_and_crowd_during_match",
+		"test_partner_parking_blocks_clips", "test_crowd_during_match",
 		"test_partner_respects_player_auto_on_field",
 		"test_strafe_needs_mecanum", "test_blocks_follow_parts", "test_practice_stops_at_30_seconds",
 		"test_workshop_moves_and_tips", "test_foul_flag_and_damage_in_match",
+		"test_pause_menu", "test_damage_alert_in_hub",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]

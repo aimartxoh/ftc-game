@@ -198,7 +198,8 @@ func show_damage(team: String, part_id: String, ours: bool) -> void:
 
 
 ## Aviso grande que aparece y se desvanece (cambios de ventaja en el marcador).
-func flash(text: String, color: Color) -> void:
+func flash(text: String, color: Color, hold := 1.6) -> void:
+	_flash.move_to_front()  # encima de la pantalla del ganador
 	_flash.text = text
 	_flash.add_theme_color_override("font_color", color)
 	_flash.modulate.a = 1.0
@@ -206,7 +207,7 @@ func flash(text: String, color: Color) -> void:
 	_flash.pivot_offset = _flash.size * 0.5
 	var tween := create_tween()
 	tween.tween_property(_flash, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
-	tween.tween_interval(1.6)
+	tween.tween_interval(hold)
 	tween.tween_property(_flash, "modulate:a", 0.0, 0.5)
 
 

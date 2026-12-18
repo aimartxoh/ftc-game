@@ -25,10 +25,6 @@ GameTheme="*res://scripts/autoload/game_theme.gd"
 VenueAmbience="*res://scripts/autoload/venue_ambience.gd"
 Online="*res://scripts/autoload/online.gd"
 
-[audio]
-
-general/text_to_speech=true
-
 [display]
 
 window/size/viewport_width=1600

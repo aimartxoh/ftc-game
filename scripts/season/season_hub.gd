@@ -19,6 +19,8 @@ const BLUE_TEXT := Color(0.55, 0.72, 1.0)
 
 ## Botón de la acción principal (jugar, continuar, siguiente temporada...).
 var next_button: Button
+var workshop_button: Button
+var simulate_button: Button
 var _column: VBoxContainer
 ## Último aviso de la selección (por ejemplo, un equipo que rechazó tu invitación).
 var _notice := ""
@@ -91,6 +93,7 @@ func _build() -> void:
 	left.add_theme_constant_override("separation", 10)
 	body.add_child(_scroll(left))
 	var t := GameState.tournament()
+	_damage_alert(left)
 	if t != null:
 		_event_panel(t, left)
 		body.add_child(_rankings_panel(t))
@@ -105,12 +108,20 @@ func _build() -> void:
 	bar.add_child(_button("BTN_RESET_SEASON", func() -> void:
 		GameState.reset_season()
 		_build()))
-	if season.is_playable() and not GameState.needs_engineering():
-		bar.add_child(_button("BTN_ENGINEERING", func() -> void: get_tree().change_scene_to_file(ENGINEERING_SCENE)))
+	if season.is_playable():
+		workshop_button = _button("BTN_ENGINEERING", func() -> void: get_tree().change_scene_to_file(ENGINEERING_SCENE))
+		bar.add_child(workshop_button)
+		if not season.garage.damaged.is_empty():
+			_glow(workshop_button)
 	var key := _next_key(season, t)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(spacer)
+	if key == "BTN_PLAY_MATCH":
+		simulate_button = _button("BTN_SIMULATE_MATCH", simulate_match)
+		simulate_button.custom_minimum_size = Vector2(240, 62)
+		simulate_button.tooltip_text = tr("SIMULATE_TIP")
+		bar.add_child(simulate_button)
 	next_button = _button(key, next_step)
 	next_button.custom_minimum_size = Vector2(420, 62)
 	next_button.theme_type_variation = "PrimaryButton"
@@ -119,6 +130,45 @@ func _build() -> void:
 	bar.add_child(next_button)
 	if not next_button.disabled:
 		next_button.call_deferred("grab_focus")
+
+
+## «Simular partido»: el siguiente partido del jugador se resuelve sin jugarlo.
+func simulate_match() -> void:
+	var result := GameState.simulate_match()
+	if not result.is_empty():
+		GameTheme.play("confirm")
+	_build()
+
+
+## Robot dañado en el último partido: aviso grande con las piezas rotas y botón al taller.
+func _damage_alert(parent: VBoxContainer) -> void:
+	var garage := GameState.season.garage
+	if garage.damaged.is_empty():
+		return
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	var names: Array[String] = []
+	for socket: String in garage.damaged:
+		var id := String(garage.installed.get(socket, ""))
+		if not id.is_empty():
+			names.append(tr("PART_" + id.to_upper()))
+	box.add_child(GameTheme.title(tr("DAMAGE_ALERT_TITLE"), 34, GameTheme.GOLD))
+	box.add_child(_label(tr("DAMAGE_ALERT_TEXT") % ", ".join(names), 19, Color.WHITE))
+	var go := _button("BTN_REPAIR_NOW", func() -> void: get_tree().change_scene_to_file(ENGINEERING_SCENE))
+	go.custom_minimum_size = Vector2(320, 54)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(go)
+	_glow(go)
+	parent.add_child(_card(box, Vector2(0, 0), BAD))
+
+
+## Hace latir un botón (brillo dorado) para que no se pase por alto.
+func _glow(button: Button) -> void:
+	if button.theme_type_variation != "PrimaryButton":
+		button.add_theme_color_override("font_color", GameTheme.GOLD)
+	var tween := button.create_tween().set_loops()
+	tween.tween_property(button, "modulate", Color(1.35, 1.2, 0.7), 0.55)
+	tween.tween_property(button, "modulate", Color.WHITE, 0.55)
 
 
 func _next_key(season: SeasonProgress, t: Tournament) -> String:
@@ -318,8 +368,6 @@ func _last_match(parent: VBoxContainer) -> void:
 		key = "LAST_MATCH_LOSS"
 	var text := tr(key) % [int(last["red_score"]), int(last["blue_score"])]
 	parent.add_child(_label(text, 18, GOOD if mine > theirs else (GOLD if mine < theirs else DIM)))
-	if not GameState.season.garage.damaged.is_empty():
-		parent.add_child(_label(tr("HUB_ROBOT_DAMAGED") % GameState.season.garage.damaged.size(), 18, BAD))
 
 
 ## Tu próximo partido: tu alianza, tu compañero y los rivales con sus estadísticas.

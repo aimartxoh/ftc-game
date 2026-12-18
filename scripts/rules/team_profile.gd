@@ -205,6 +205,27 @@ static func typical_power(level: int) -> float:
 	return total / float((ROBOTS[level] as Array).size())
 
 
+## Partido simulado del jugador (botón «Simular partido»): su equipo rinde como un equipo
+## con su robot y drivers promedio del nivel al que más se parece ese robot. El final es el
+## mejor que deja su gancho (o estacionarse).
+func fit_to_robot(robot_build: Dictionary) -> void:
+	build = robot_build.duplicate()
+	var power := robot_power(build)
+	var best := Tier.WEAK
+	for level: int in [Tier.MID, Tier.GOOD, Tier.ELITE]:
+		if absf(power - typical_power(level)) < absf(power - typical_power(best)):
+			best = level as Tier
+	tier = best
+	driver = float(DRIVER[tier][0])
+	auto_skill = float(AUTO_SKILL[tier][0])
+	var relative := power / typical_power(tier)
+	contribution = maxf(4.0, float(CONTRIBUTION[tier][0]) * relative)
+	auto_mean = clampf(float(AUTO[tier][0]) * relative, 0.0, contribution * 0.6)
+	endgame = _cap_plan("ascent_3", build)
+	endgame_success = ENDGAME_SUCCESS[tier]
+	foul_rate = FOULS_PER_MATCH[tier]
+
+
 ## Su plan del final no puede pasar de lo que deja su gancho.
 static func _cap_plan(plan: String, robot_build: Dictionary) -> String:
 	if not plan.begins_with("ascent"):

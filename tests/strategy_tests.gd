@@ -213,42 +213,20 @@ func test_crowd_after_match() -> bool:
 	return true
 
 
-## A medio partido: murmullo de fondo desde el autónomo, festejo del público al anotar y
-## comentaristas que narran canastas, especímenes, rachas y cambios de líder (subtítulos; la voz
-## del sistema no existe en headless).
-func test_commentary_and_crowd_during_match() -> bool:
+## A medio partido: festejo de fondo desde el autónomo y el público reacciona al anotar.
+## (Los comentaristas se quitaron el 2026-12-18, pedido del usuario.)
+func test_crowd_during_match() -> bool:
 	var match_node: Node3D = (load(MATCH_SCENE) as PackedScene).instantiate()
 	r.root.add_child(match_node)
 	await r._frames(3)
 	var audio: MatchAudio = match_node._audio
 	audio.muted = true
-	var cast: MatchCommentary = match_node.commentary
-	cast.mode = MatchCommentary.Mode.SUBTITLES
 	match_node.clock.start()
 	await r._frames(2)
 	r.check(audio.cues.has("crowd_cheer_loop.ogg"), "el público festeja de fondo desde el autónomo")
-	r.check(cast.said.size() >= 1, "los comentaristas abren el partido")
-	var player: Robot = match_node.robot
-	var name := String(cast.team_names[player])
-	cast._since_line = 99.0
-	match_node._add_points(RED, "high_basket", false, player)
-	r.check(String(cast.said[-1][1]).contains(name), "narra la canasta con el nombre del equipo (%s)" % name)
-	r.check(audio.cues.any(func(cue: String) -> bool: return cue.begins_with("crowd_pop_")), "y el público festeja")
-	cast._since_line = 99.0
-	match_node._add_points(RED, "high_chamber", false, player)
-	var said: String = cast.said[-1][1]
-	r.check(said.contains("barra") or said.contains("chamber") or said.contains("Clip") or said.contains("clip"),
-		"narra el espécimen colgado")
-	cast._since_line = 99.0
-	match_node._add_points(RED, "high_basket", false, player)
-	r.check(String(cast.said[-1][1]).contains("3"), "a la tercera seguida habla de la racha")
-	var lines := cast.said.size()
-	cast._since_line = 99.0
-	cast.on_lead(FieldSpec.Alliance.BLUE)
-	r.check(cast.said.size() == lines + 1, "comenta el cambio de líder")
-	cast.mode = MatchCommentary.Mode.OFF
-	cast.say("end", {}, MatchCommentary.PRIORITY_HIGH)
-	r.check(cast.said.size() == lines + 1, "apagados no dicen nada")
+	match_node._add_points(RED, "high_basket", false, match_node.robot)
+	r.check(audio.cues.any(func(cue: String) -> bool: return cue.begins_with("crowd_pop_")), "y festeja al anotar")
+	r.check(match_node.get("commentary") == null, "ya no hay comentaristas")
 	match_node.queue_free()
 	await r._frames(2)
 	return true
