@@ -1,0 +1,66 @@
+name: Deploy (Cloudflare)
+
+# Publica el juego web y el servidor de salas en Cloudflare Workers (plan gratis).
+# Necesita los secretos del repositorio CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID.
+# Mientras el trabajo vive en la rama del PR también se publica desde ahí.
+on:
+  push:
+    branches: [main, feat/visual-mockup]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+
+      - name: Cache web export template
+        id: templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates
+          key: godot-web-template-${{ env.GODOT_VERSION }}
+
+      - name: Install web export template
+        if: steps.templates.outputs.cache-hit != 'true'
+        run: |
+          dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dir"
+          curl -sSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -j -o templates.tpz "templates/web_nothreads_release.zip" "templates/version.txt" -d "$dir"
+          rm templates.tpz
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Export web build
+        run: |
+          GODOT=godot ./tools_build_web.sh cloudflare
+          rm -rf server/public && cp -r build/web server/public
+          find server/public -size +25M -print -exec false {} + || (echo "Archivo de más de 25 MiB" && exit 1)
+
+      - name: Deploy to Cloudflare
+        working-directory: server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npm install --no-audit --no-fund
+          npx wrangler deploy 2>&1 | tee deploy.log
+          grep -Eo "https://[a-z0-9.-]+\.workers\.dev" deploy.log | head -1 > url.txt || true
+          echo "URL: $(cat url.txt)" >> "$GITHUB_STEP_SUMMARY"

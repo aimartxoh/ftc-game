@@ -1,0 +1,46 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Robots de Temporada"
+config/description="Juego de robótica juvenil inspirado en FIRST Tech Challenge."
+run/main_scene="res://scenes/menu/main_menu.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+config/icon="res://icon.svg"
+
+[autoload]
+
+I18n="*res://scripts/autoload/i18n.gd"
+GameInput="*res://scripts/autoload/game_input.gd"
+GameState="*res://scripts/autoload/game_state.gd"
+GameTheme="*res://scripts/autoload/game_theme.gd"
+VenueAmbience="*res://scripts/autoload/venue_ambience.gd"
+Online="*res://scripts/autoload/online.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[layer_names]
+
+3d_physics/layer_1="field"
+3d_physics/layer_2="robots"
+3d_physics/layer_3="samples"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=2
