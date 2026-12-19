@@ -477,6 +477,29 @@ func record_playoff(id: int, red_score: int, blue_score: int) -> void:
 		"red_score": red_score, "blue_score": blue_score}
 
 
+## A dónde pasa el ganador y el perdedor del partido de playoffs `id` (pantalla de resultados,
+## como "Advances to: Playoff Match 5 / Will be Red Alliance"). {"W": [partido, "red"/"blue"] o
+## [] si es campeón, "L": ... o [] si queda eliminado}. La final que gana el de abajo lleva a una más.
+func advance_info(id: int) -> Dictionary:
+	var info := {"W": [], "L": []}
+	for entry: Array in bracket():
+		for i: int in [1, 2]:
+			var source: Array = entry[i]
+			if source[0] in ["W", "L"] and int(source[1]) == id:
+				info[source[0]] = [int(entry[0]), "red" if i == 1 else "blue"]
+	return info
+
+
+## Puntaje más alto del evento hasta ahora (clasificación y playoffs), para "Event High Score".
+func high_score() -> int:
+	var best := 0
+	for match_data: Dictionary in history:
+		best = maxi(best, maxi(int(match_data["red_score"]), int(match_data["blue_score"])))
+	for result: Dictionary in playoff_results.values():
+		best = maxi(best, maxi(int(result.get("red_score", 0)), int(result.get("blue_score", 0))))
+	return best
+
+
 func _playoff_sources(id: int) -> Dictionary:
 	for entry: Array in bracket():
 		if entry[0] == id:

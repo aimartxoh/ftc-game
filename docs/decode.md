@@ -138,3 +138,25 @@ Las garras, las correderas y el gancho de la temporada 1 no sirven. Cada tempora
    - Faltas G408 (más de 3), G416 (lanzar fuera de zona), G417 (compuerta rival), G418, G427 (base en los últimos 20 s) y G425/G426 (túnel y zona de carga).
    - Daños por choque.
 7. **Cerrar:** `SEASONS[1].playable = true`, menú de fondo con el campo de la temporada 2, pruebas de partido completo, build web.
+
+## Programación (para las dos temporadas)
+
+Pedido del usuario (2026-12-18): acercar la programación por bloques a lo que se encuentra en un equipo real de FTC (Blocks del SDK, Road Runner), sin hacerla tan difícil.
+
+Hecho:
+- «A la vez»: un bloque corre junto con el de abajo (como `ParallelAction`). Ejemplos:
+  - Avanzar + desplazar = diagonal.
+  - Moverse y girar a la vez.
+  - Moverse mientras sube o baja el brazo.
+
+Propuestas, en orden, en el mismo estilo de bloques:
+1. **Potencia por movimiento** (0.2 a 1.0), como `setPower` en Blocks: más lento es más preciso.
+2. **Telemetría en la práctica**: un panel con lo que el robot "sabe" (posición de odometría, giro, altura del elevador, qué ve la cámara). Es como `Telemetry.addData` y sirve para depurar.
+3. **Si / si no con sensores**: «si la cámara ve…», «si el sensor de color es…», «si el obelisco dice…». Introduce condicionales sin texto.
+4. **Ir a (x, y, giro)** con odometría: la idea de las trayectorias de Road Runner o Pedro Pathing, sin matemáticas para el alumno.
+5. **Mis bloques**: guardar una secuencia con nombre y reusarla (funciones).
+
+Bloques de CIFRA (temporada 2), cuando exista su robot:
+- Sistema de pelotas: «Encender intake / apagar intake», «Lanzar (n) pelotas», «Lanzar la verde / la morada» (con indexador y sensor de color) y «Lanzar en el orden del MOTIF».
+- Lanzador y portería: «Velocidad del lanzador», «Apuntar a la portería» (AprilTag 20/24, gira sobre su eje) y «Abrir compuerta».
+- Obelisco y final: «Leer obelisco» (guarda el MOTIF para los «si») e «Ir a la base».

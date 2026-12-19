@@ -174,64 +174,78 @@ static func player_plan(program: Array, start: Vector2, max_lift := 0.9) -> Dict
 	var carrying := "specimen"  # empieza con el espécimen precargado
 	var info := {"points": 0, "samples": 0, "specimens": 0, "clips": 0, "parks": false, "measured": false}
 	var track: Array[Vector3] = [Vector3(pos.x, pos.y, 0.0)]
-	for block: Dictionary in program:
-		var value := float(block.get("value", 0.0))
-		var move := _block_move(block, yaw)
-		var before := Robot.CLAW_BASE_HEIGHT + lift
-		match String(block.get("op", "")):
-			"turn_left":
-				yaw += deg_to_rad(value)
-				t += 0.8
-			"turn_right":
-				yaw -= deg_to_rad(value)
-				t += 0.8
-			"lift":
-				lift = minf(AutoProgram.LIFT_TARGETS[clampi(int(value), 0, AutoProgram.LIFT_TARGETS.size() - 1)], max_lift)
-				t += 1.5
-			"raise_arm":
-				lift = minf(lift + value / 100.0, max_lift)
-				t += 0.6
-			"lower_arm":
-				lift = maxf(lift - value / 100.0, 0.0)
-				t += 0.6
-			"intake", "intake_color":
-				if carrying.is_empty():
-					var wall := absf(lift - AutoProgram.LIFT_TARGETS[5]) < 0.07
-					carrying = "specimen" if wall else "sample"
-					if wall:
-						info["clips"] += 1
-				t += 0.6
-			"release":
-				var claw := Robot.CLAW_BASE_HEIGHT + lift
-				if carrying == "sample" and claw > FieldSpec.LOW_BASKET_LIP:
-					var high := claw > FieldSpec.HIGH_BASKET_LIP
-					info["points"] += 8 if high else 4
-					info["samples"] += 1
-				carrying = ""
-				t += 0.5
-			"wait":
-				t += value
-			"ascend":
-				t += 3.0
-			"forward", "backward", "strafe_left", "strafe_right":
-				pass
-			_:
-				t += 0.5
-		var after := Robot.CLAW_BASE_HEIGHT + lift
-		if carrying == "specimen" and after < before:
-			for bar: Array in [[FieldSpec.HIGH_CHAMBER_TOP, 10], [FieldSpec.LOW_CHAMBER_TOP, 6]]:
-				if before > float(bar[0]) and after <= float(bar[0]):
-					info["points"] += int(bar[1])
-					info["specimens"] += 1
+	# Bloques unidos con «a la vez» (AutoProgram.groups): el paso dura lo que el más largo y los
+	# movimientos se suman (avanzar + desplazar = diagonal).
+	for group: Array in AutoProgram.groups(program):
+		var step_time := 0.0
+		var step_move := Vector2.ZERO
+		var step_yaw := yaw
+		for index: int in group:
+			var block: Dictionary = program[index]
+			var value := float(block.get("value", 0.0))
+			var move := _block_move(block, step_yaw)
+			var block_time := 0.0
+			var before := Robot.CLAW_BASE_HEIGHT + lift
+			match String(block.get("op", "")):
+				"turn_left":
+					yaw += deg_to_rad(value)
+					block_time = 0.8
+				"turn_right":
+					yaw -= deg_to_rad(value)
+					block_time = 0.8
+				"lift":
+					lift = minf(AutoProgram.LIFT_TARGETS[clampi(int(value), 0, AutoProgram.LIFT_TARGETS.size() - 1)], max_lift)
+					block_time = 1.5
+				"raise_arm":
+					lift = minf(lift + value / 100.0, max_lift)
+					block_time = 0.6
+				"lower_arm":
+					lift = maxf(lift - value / 100.0, 0.0)
+					block_time = 0.6
+				"intake", "intake_color":
+					if carrying.is_empty():
+						var wall := absf(lift - AutoProgram.LIFT_TARGETS[5]) < 0.07
+						carrying = "specimen" if wall else "sample"
+						if wall:
+							info["clips"] += 1
+					block_time = 0.6
+				"release":
+					var claw := Robot.CLAW_BASE_HEIGHT + lift
+					if carrying == "sample" and claw > FieldSpec.LOW_BASKET_LIP:
+						var high := claw > FieldSpec.HIGH_BASKET_LIP
+						info["points"] += 8 if high else 4
+						info["samples"] += 1
 					carrying = ""
-					break
-		if move != Vector2.ZERO:
-			var steps := maxi(1, ceili(move.length() / 0.15))
+					block_time = 0.5
+				"wait":
+					block_time = value
+				"ascend":
+					block_time = 3.0
+				"forward", "backward", "strafe_left", "strafe_right":
+					block_time = move.length() / PLAYER_SPEED
+				_:
+					block_time = 0.5
+			var after := Robot.CLAW_BASE_HEIGHT + lift
+			if carrying == "specimen" and after < before:
+				for bar: Array in [[FieldSpec.HIGH_CHAMBER_TOP, 10], [FieldSpec.LOW_CHAMBER_TOP, 6]]:
+					if before > float(bar[0]) and after <= float(bar[0]):
+						info["points"] += int(bar[1])
+						info["specimens"] += 1
+						carrying = ""
+						break
+			step_move += move
+			step_time = maxf(step_time, block_time)
+		var moving_time := step_move.length() / PLAYER_SPEED
+		var still_time := maxf(step_time - moving_time, 0.0)
+		if step_move != Vector2.ZERO:
+			var steps := maxi(1, ceili(step_move.length() / 0.15))
 			for k in steps:
-				pos += move / steps
-				t += move.length() / steps / PLAYER_SPEED
+				pos += step_move / steps
+				t += moving_time / steps
 				track.append(Vector3(pos.x, pos.y, t))
+			t += still_time
 		else:
+			t += step_time
 			track.append(Vector3(pos.x, pos.y, t))
 	var observation := FieldSpec.observation_zone_center(FieldSpec.Alliance.RED)
 	if pos.distance_to(Vector2(observation.x, observation.z)) < 0.5:

@@ -18,6 +18,9 @@ var strategy := {}:
 var match_title := ""
 ## Banderín amarillo de las faltas.
 var foul_banner: FoulBanner
+## Marcador de transmisión de abajo y quién le da los datos (Match.broadcast_info).
+var score_bar: ScoreBar
+var bar_source: Callable
 var _red_score: Label
 var _blue_score: Label
 var _phase: Label
@@ -131,6 +134,12 @@ func _ready() -> void:
 	_caption.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.12))
 	_caption.modulate.a = 0.0
 
+	# Marcador de transmisión abajo (reemplaza los puntajes de arriba).
+	score_bar = ScoreBar.new()
+	root.add_child(score_bar)
+	_red_score.visible = false
+	_blue_score.visible = false
+
 	# Anuncio del ganador a pantalla completa, encima de todo lo demás.
 	winner = WinnerScreen.new()
 	root.add_child(winner)
@@ -140,7 +149,15 @@ func refresh(clock: MatchClock, red: AllianceScore, blue: AllianceScore, robot: 
 	# Durante el partido solo se ven los puntos del campo: las faltas se suman al final.
 	_red_score.text = "%s  %d" % [tr("HUD_RED"), red.match_points()]
 	_blue_score.text = "%d  %s" % [blue.match_points(), tr("HUD_BLUE")]
-	_phase.text = "%s  %s" % [_phase_name(clock), _format_time(clock.time_left)]
+	_phase.text = _phase_name(clock)
+	if bar_source.is_valid():
+		score_bar.update_bar(bar_source.call())
+	# Lo de abajo (estado, controles) va arriba del marcador.
+	var bar_h := get_viewport().get_visible_rect().size.y * ScoreBar.HEIGHT
+	_controls.offset_bottom = -bar_h - 8
+	_controls.offset_top = -bar_h - 92
+	_status.offset_bottom = -bar_h - 96
+	_status.offset_top = -bar_h - 172
 	match clock.phase:
 		MatchClock.Phase.PRE_MATCH:
 			var pending: bool = strategy.get("conflict", false) and not strategy.get("confirmed", false)
@@ -333,7 +350,8 @@ func _program_details(plan: Dictionary) -> String:
 
 
 ## Cierre del partido: puntos del campo, ganador y marcador final con faltas.
-func show_winner(red: AllianceScore, blue: AllianceScore) -> void:
+func show_winner(red: AllianceScore, blue: AllianceScore, results := {}) -> void:
+	winner.results_info = results
 	winner.show_sequence(red, blue, tr("RESTART"))
 
 

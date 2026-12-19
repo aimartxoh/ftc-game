@@ -22,6 +22,9 @@ const WINS_SECONDS := 3.5
 var headline := ""
 ## Paso actual: "", "points", "wins", "final".
 var step := ""
+## Datos de la pantalla de resultados (Match.results_info); vacío = el paso 3 de siempre.
+var results_info := {}
+var results: MatchResults
 var _bg: ColorRect
 var _halves: Array[ColorRect] = []
 var _band: Polygon2D
@@ -59,6 +62,9 @@ func _ready() -> void:
 		var rows := _label(FONT_BOLD)
 		rows.modulate = Color(1, 1, 1, 0.9)
 		_side_rows.append(rows)
+	results = MatchResults.new()
+	results.visible = false
+	add_child(results)
 	resized.connect(_layout)
 
 
@@ -74,11 +80,22 @@ func show_sequence(red: AllianceScore, blue: AllianceScore, hint: String) -> voi
 	_sequence.tween_callback(func() -> void: show_result(red.total(), blue.total()))
 	_sequence.tween_interval(WINS_SECONDS)
 	_sequence.tween_callback(func() -> void: _show_points("FINAL SCORE", red, blue, true))
+	_sequence.tween_callback(_show_results)
+
+
+## Paso 3 como en la transmisión: "Match Results" (si el partido mandó sus datos).
+func _show_results() -> void:
+	if results_info.is_empty():
+		return
+	results.show_results(results_info)
+	results.modulate = Color(1, 1, 1, 0)
+	create_tween().tween_property(results, "modulate", Color.WHITE, 0.25)
 
 
 ## Paso 2: el ganador (con las faltas ya contadas).
 func show_result(red_points: int, blue_points: int) -> void:
 	step = "wins"
+	results.visible = false
 	var color := TIE_BG
 	var winner := -1
 	if red_points > blue_points:

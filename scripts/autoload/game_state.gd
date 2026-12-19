@@ -120,6 +120,8 @@ func match_setup() -> Dictionary:
 	if raw.is_empty():
 		return {}
 	var setup := {"kind": raw["kind"], "label": raw["label"], "id": raw.get("id", 0), "teams": {}}
+	if raw["kind"] == "playoff":
+		setup["alliance_numbers"] = {FieldSpec.Alliance.RED: int(raw["red"]), FieldSpec.Alliance.BLUE: int(raw["blue"])}
 	for color: Array in [["red_teams", FieldSpec.Alliance.RED], ["blue_teams", FieldSpec.Alliance.BLUE]]:
 		var list := []
 		for idx: int in raw[color[0]]:

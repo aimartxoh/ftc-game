@@ -117,6 +117,7 @@ func _ready() -> void:
 	_hud = MatchHud.new()
 	_hud.visible = not attract
 	_hud.match_title = _title()
+	_hud.bar_source = broadcast_info
 	add_child(_hud)
 	_hud.winner.winner_revealed.connect(_on_winner_revealed)
 	if not attract:
@@ -206,6 +207,94 @@ func _teams(alliance: FieldSpec.Alliance) -> Array:
 
 func _numbers(alliance: FieldSpec.Alliance) -> Array:
 	return _teams(alliance).map(func(team: Dictionary) -> String: return String(team["number"]))
+
+
+## Marcador de transmisión (pedido del usuario, 2026-12-18): evento, partido y por alianza su
+## puntaje del campo, sus equipos y sus indicadores (ascenso; canasta alta/baja; barra alta/baja).
+func broadcast_info() -> Dictionary:
+	var whole := ceili(maxf(clock.time_left, 0.0))
+	var info := {
+		"event": _event_name(), "match": _match_name(), "game": _game_name(),
+		"time": "%d:%02d" % [whole / 60, whole % 60], "motif": "",
+	}
+	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		var score: AllianceScore = scores[alliance]
+		var counts := score.counts
+		info["red" if alliance == RED else "blue"] = {
+			"score": score.match_points(), "teams": _numbers(alliance), "name": _alliance_name(alliance),
+			"stats": [
+				["ascent", str(score.endgame_points())],
+				["sample", "%d\n%d" % [counts.get("high_basket", 0), counts.get("low_basket", 0)]],
+				["specimen", "%d\n%d" % [counts.get("high_chamber", 0), counts.get("low_chamber", 0)]],
+			],
+		}
+	return info
+
+
+## Pantalla de resultados del partido, como la de los torneos (con faltas ya sumadas).
+func results_info() -> Dictionary:
+	var info := {
+		"title": _match_name(), "game": _game_name(), "event": _event_name(), "hint": tr("RESTART"),
+		"endgame_label": "TELEOP ASCENT", "record": false,
+	}
+	var t := GameState.tournament() if not setup.is_empty() else null
+	var totals := {}
+	for alliance: FieldSpec.Alliance in [RED, BLUE]:
+		var score: AllianceScore = scores[alliance]
+		totals[alliance] = score.total()
+		info["red" if alliance == RED else "blue"] = {
+			"label": _alliance_name(alliance), "total": score.total(), "auto": score.auto_points,
+			"endgame": score.endgame_points(), "teleop": score.teleop_points - score.endgame_points(),
+			"foul": score.foul_points, "teams": _numbers(alliance), "advance": "",
+		}
+	if t != null:
+		var best := maxi(int(totals[RED]), int(totals[BLUE]))
+		info["record"] = best > t.high_score() and int(totals[RED]) != int(totals[BLUE])
+		if String(setup.get("kind", "")) == "playoff" and int(totals[RED]) != int(totals[BLUE]):
+			var advance := t.advance_info(int(setup.get("id", 0)))
+			var winner := RED if int(totals[RED]) > int(totals[BLUE]) else BLUE
+			for alliance: FieldSpec.Alliance in [RED, BLUE]:
+				var key := "W" if alliance == winner else "L"
+				var next: Array = advance[key]
+				var text := "Event Champions" if key == "W" else "Eliminated"
+				if not next.is_empty():
+					text = "Advances to:\nPlayoff Match %d\nWill be %s Alliance" % [next[0], String(next[1]).capitalize()]
+				info["red" if alliance == RED else "blue"]["advance"] = text
+	return info
+
+
+func _game_name() -> String:
+	return String(GameState.season.season_info()["game"])
+
+
+## Nombre del evento en la franja del marcador ("Regional 1 · Liga Engranaje").
+func _event_name() -> String:
+	if setup.is_empty():
+		return "Liga Engranaje · Exhibition"
+	return "%s · Liga Engranaje" % GameState.season.event_label(tr)
+
+
+## Nombre del partido como en los torneos ("Qualification 3 of 5", "Playoff Match 4").
+func _match_name() -> String:
+	if setup.is_empty():
+		return "Practice Match"
+	match String(setup["kind"]):
+		"qual":
+			return "Qualification %d of %d" % [int(setup["label"]), GameState.tournament().qual_count()]
+		"playoff":
+			return "Playoff Match %d" % int(setup["label"])
+		"online":
+			return "Friendly Match"
+		_:
+			return "Semifinal" if int(setup["label"]) == 1 else "Final"
+
+
+## "Red"/"Blue" o, en playoffs, "Alliance 3".
+func _alliance_name(alliance: FieldSpec.Alliance) -> String:
+	var numbers: Dictionary = setup.get("alliance_numbers", {})
+	if numbers.has(alliance):
+		return "Alliance %d" % int(numbers[alliance])
+	return "Red" if alliance == RED else "Blue"
 
 
 func _title() -> String:
@@ -552,7 +641,7 @@ func _apply_fouls() -> void:
 func _announce_winner() -> void:
 	if clock.phase != MatchClock.Phase.ENDED:
 		return
-	_hud.show_winner(scores[RED], scores[BLUE])
+	_hud.show_winner(scores[RED], scores[BLUE], results_info())
 	if online.is_empty() and not robot.broken_parts.is_empty():
 		# Se rompió algo: al terminar hay que pasar por el taller (pit) antes del siguiente partido.
 		get_tree().create_timer(4.5, false).timeout.connect(func() -> void:

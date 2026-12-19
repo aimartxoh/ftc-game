@@ -39,6 +39,13 @@ const BLOCK_ORDER: Array[String] = [
 	"lift", "raise_arm", "lower_arm", "extend_arm", "intake", "release", "hook_to", "ascend",
 	"forward_until", "align_sample", "intake_color", "wait",
 ]
+## Mecanismo de cada bloque (para «al mismo tiempo»; ver can_join).
+const SUBSYSTEMS := {
+	"forward": "drive", "backward": "drive", "strafe_left": "drive", "strafe_right": "drive",
+	"forward_until": "drive", "turn_left": "turn", "turn_right": "turn", "align_sample": "turn",
+	"lift": "lift", "raise_arm": "lift", "lower_arm": "lift", "extend_arm": "slide",
+	"intake": "claw", "release": "claw", "intake_color": "claw", "hook_to": "hook", "ascend": "hook",
+}
 const CATEGORY_COLORS := {
 	"move": Color(0.22, 0.45, 0.85), "mech": Color(0.92, 0.5, 0.15), "control": Color(0.85, 0.7, 0.15),
 	"sense": Color(0.18, 0.75, 0.62),
@@ -88,16 +95,16 @@ const EXAMPLE_BASKET := [
 
 var robot: Robot
 var blocks: Array = []
+## Primer bloque del paso que corre (un paso son los bloques unidos con «al mismo tiempo»).
 var index := -1
+## Índices de todos los bloques que corren ahora mismo.
+var active: Array[int] = []
 var done := false
 var skipped: Array[int] = []
 
-var _timer := 0.0
-var _start_pos := Vector3.ZERO
-var _start_yaw := 0.0
-var _target := 0.0
+var _tasks: Array[Dictionary] = []
+var _next_index := 0
 var _rng := RandomNumberGenerator.new()
-var _ascend_phase := 0
 
 
 func _init(program_robot: Robot, program: Array) -> void:
@@ -124,155 +131,236 @@ static func make_block(op: String) -> Dictionary:
 	return {"op": op, "value": float(BLOCKS[op][2])}
 
 
+## Mecanismo que usa cada bloque. Dos bloques al mismo tiempo no pueden usar el mismo, salvo dos
+## de movimiento (avanzar + desplazar = diagonal) o moverse y girar (gira mientras avanza).
+static func subsystem(op: String) -> String:
+	return String(SUBSYSTEMS.get(op, op))
+
+
+## Si el bloque `i` se puede unir con el siguiente («al mismo tiempo»): no comparten mecanismo
+## con ninguno del grupo, salvo varios de movimiento (se suman: diagonal).
+static func can_join(program: Array, i: int) -> bool:
+	if i + 1 >= program.size():
+		return false
+	var start := i
+	while start > 0 and bool(program[start - 1].get("with_next", false)):
+		start -= 1
+	var next_sub := subsystem(String(program[i + 1]["op"]))
+	if next_sub == "wait":
+		return false
+	for k in range(start, i + 1):
+		var sub := subsystem(String(program[k]["op"]))
+		if sub == "wait":
+			return false
+		if sub == next_sub and sub != "drive":
+			return false
+	return true
+
+
+## Grupos de índices que corren a la vez (bloques unidos con «with_next»).
+static func groups(program: Array) -> Array:
+	var result := []
+	var current := []
+	for i in program.size():
+		current.append(i)
+		if not bool(program[i].get("with_next", false)) or i == program.size() - 1:
+			result.append(current)
+			current = []
+	return result
+
+
 func update(delta: float) -> void:
 	if done:
 		return
-	if index < 0:
+	if _tasks.is_empty():
 		_next()
 		return
-	_timer += delta
-	var block: Dictionary = blocks[index]
-	var finished_block := _run(block, delta) or _timer > BLOCK_TIMEOUT
-	if finished_block:
+	var drive := Vector2.ZERO
+	var turning := false
+	var all_done := true
+	for task: Dictionary in _tasks:
+		if task["done"]:
+			continue
+		task["timer"] = float(task["timer"]) + delta
+		var finished_block := _run(task) or float(task["timer"]) > BLOCK_TIMEOUT
+		drive += task.get("drive", Vector2.ZERO)
+		turning = turning or task.has("turn")
+		if task.has("turn"):
+			robot.turn_input = float(task["turn"])
+		if finished_block:
+			task["done"] = true
+			_stop_part(subsystem(String(task["block"]["op"])))
+		else:
+			all_done = false
+	# Los movimientos del paso se suman (avanzar + desplazar = diagonal) sin pasar de la potencia máxima.
+	robot.drive_input = drive.limit_length(1.0)
+	if not turning:
+		robot.turn_input = 0.0
+	if all_done:
 		_stop()
 		_next()
 
 
 func _next() -> void:
-	index += 1
-	_timer = 0.0
-	if index >= blocks.size():
+	_tasks.clear()
+	active.clear()
+	if _next_index >= blocks.size():
 		done = true
 		_stop()
 		finished.emit()
 		return
-	# Cada bloque empieza con los mecanismos quietos (si no, el anterior seguiría moviéndolos).
+	index = _next_index
+	# Cada paso empieza con los mecanismos quietos (si no, el anterior seguiría moviéndolos).
 	robot.lift_input = 0.0
 	robot.extension_input = 0.0
-	_start_pos = robot.global_position
-	_start_yaw = robot.global_rotation.y
-	var block: Dictionary = blocks[index]
+	var i := _next_index
+	while i < blocks.size():
+		_tasks.append(_start_task(i))
+		active.append(i)
+		var linked := bool(blocks[i].get("with_next", false))
+		i += 1
+		if not linked:
+			break
+	_next_index = i
+	for each: int in active:
+		block_started.emit(each)
+
+
+func _start_task(i: int) -> Dictionary:
+	var block: Dictionary = blocks[i]
 	var op: String = block["op"]
+	var task := {
+		"block": block, "index": i, "timer": 0.0, "done": false, "target": 0.0, "ascend_phase": 0,
+		"start_pos": robot.global_position, "start_yaw": robot.global_rotation.y,
+	}
 	var error := _rng.randf_range(-1.0, 1.0) * (1.0 - robot.stats.auto_precision)
 	match op:
 		"forward", "backward", "strafe_left", "strafe_right":
-			_target = float(block["value"]) / 100.0 * (1.0 + error)
+			task["target"] = float(block["value"]) / 100.0 * (1.0 + error)
 		"turn_left", "turn_right":
-			_target = deg_to_rad(float(block["value"])) * (1.0 + error * 0.5)
+			task["target"] = deg_to_rad(float(block["value"])) * (1.0 + error * 0.5)
 		"lift":
-			_target = minf(LIFT_TARGETS[int(block["value"])], robot.stats.lift_max_height)
+			task["target"] = minf(LIFT_TARGETS[int(block["value"])], robot.stats.lift_max_height)
 		"raise_arm":
-			_target = minf(robot.lift_height + float(block["value"]) / 100.0, robot.stats.lift_max_height)
+			task["target"] = minf(robot.lift_height + float(block["value"]) / 100.0, robot.stats.lift_max_height)
 		"lower_arm":
-			_target = maxf(robot.lift_height - float(block["value"]) / 100.0, 0.0)
+			task["target"] = maxf(robot.lift_height - float(block["value"]) / 100.0, 0.0)
 		"extend_arm":
-			_target = clampf(float(block["value"]) / 100.0, 0.0, robot.stats.extension_max)
+			task["target"] = clampf(float(block["value"]) / 100.0, 0.0, robot.stats.extension_max)
 		"hook_to":
-			_target = clampf(float(block["value"]) / 100.0, 0.0, robot.hook.max_extension())
+			task["target"] = clampf(float(block["value"]) / 100.0, 0.0, robot.hook.max_extension())
 		"ascend":
-			_ascend_phase = 0
-			_target = minf(FieldSpec.LOW_RUNG_TOP - RobotHook.BASE_HEIGHT + 0.06, robot.hook.max_extension())
+			task["target"] = minf(FieldSpec.LOW_RUNG_TOP - RobotHook.BASE_HEIGHT + 0.06, robot.hook.max_extension())
 		"forward_until":
-			_target = float(block["value"]) / 100.0
+			task["target"] = float(block["value"]) / 100.0
 		"align_sample":
-			_target = _sample_heading()
-	if not missing_part(op, robot.stats).is_empty() and not skipped.has(index):
-		skipped.append(index)
-	block_started.emit(index)
+			task["target"] = _sample_heading(task)
+	if not missing_part(op, robot.stats).is_empty() and not skipped.has(i):
+		skipped.append(i)
+	return task
 
 
-## Ejecuta un paso del bloque. Devuelve true cuando el bloque terminó.
-func _run(block: Dictionary, _delta: float) -> bool:
+## Ejecuta un paso de un bloque. Devuelve true cuando el bloque terminó. Lo que pide al chasis lo
+## deja en task["drive"] / task["turn"] (se suma con los demás bloques del paso).
+func _run(task: Dictionary) -> bool:
+	var block: Dictionary = task["block"]
 	var op: String = block["op"]
-	var heading := Vector3(-sin(_start_yaw), 0, -cos(_start_yaw))
-	var side := Vector3(cos(_start_yaw), 0, -sin(_start_yaw))
+	var yaw := float(task["start_yaw"])
+	var heading := Vector3(-sin(yaw), 0, -cos(yaw))
+	var side := Vector3(cos(yaw), 0, -sin(yaw))
+	var timer := float(task["timer"])
+	var target := float(task["target"])
+	task.erase("drive")
+	task.erase("turn")
 	var finished_block := true
+	if skipped.has(int(task["index"])):
+		return true
 	match op:
 		"forward":
-			finished_block = _move(heading)
+			finished_block = _move(task, heading)
 		"backward":
-			finished_block = _move(-heading)
+			finished_block = _move(task, -heading)
 		"strafe_left", "strafe_right":
 			if robot.stats.can_strafe:
-				finished_block = _move(-side if op == "strafe_left" else side)
+				finished_block = _move(task, -side if op == "strafe_left" else side)
 		"turn_left", "turn_right":
-			finished_block = _turn(_start_yaw + (_target if op == "turn_left" else -_target))
+			finished_block = _turn(task, yaw + (target if op == "turn_left" else -target))
 		"lift", "raise_arm", "lower_arm":
-			var difference := _target - robot.lift_height
+			var difference := target - robot.lift_height
 			robot.lift_input = clampf(difference * 8.0, -1.0, 1.0)
 			finished_block = absf(difference) < 0.015
 		"extend_arm":
-			var gap := _target - robot.extension
+			var gap := target - robot.extension
 			robot.extension_input = clampf(gap * 8.0, -1.0, 1.0)
-			finished_block = absf(gap) < 0.01 or _timer > 1.5
+			finished_block = absf(gap) < 0.01 or timer > 1.5
 		"intake":
 			robot.try_intake()
-			finished_block = _timer > 0.3
+			finished_block = timer > 0.3
 		"release":
 			robot.release()
-			finished_block = _timer > 0.5
+			finished_block = timer > 0.5
 		"wait":
-			finished_block = _timer >= float(block["value"])
+			finished_block = timer >= float(block["value"])
 		"hook_to":
-			finished_block = robot.hook.side() == 0 or _hook_toward(_target)
+			finished_block = robot.hook.side() == 0 or _hook_toward(target, timer)
 		"ascend":
-			finished_block = robot.hook.side() == 0 or _run_ascend()
+			finished_block = robot.hook.side() == 0 or _run_ascend(task)
 		"forward_until":
-			finished_block = _forward_until(heading)
+			finished_block = _forward_until(task, heading)
 		"align_sample":
-			finished_block = is_nan(_target) or _turn(_target)
+			finished_block = is_nan(target) or _turn(task, target)
 		"intake_color":
 			# El sensor de color rechaza lo que no es de su alianza (ni amarillo): ni lo toma.
 			if robot.try_intake() and not robot.held_sample.can_score_for(robot.alliance):
 				robot.release()
-			finished_block = _timer > 0.3
-	if skipped.has(index):
-		return true
+			finished_block = timer > 0.3
 	return finished_block
 
 
-func _hook_toward(goal: float) -> bool:
+func _hook_toward(goal: float, timer: float) -> bool:
 	var gap := goal - robot.hook.extension
 	robot.hook.input = clampf(gap * 8.0, -1.0, 1.0)
-	return absf(gap) < 0.01 or _timer > 3.0
+	return absf(gap) < 0.01 or timer > 3.0
 
 
 ## Sube el gancho sobre la barra baja y lo baja hasta tocarla (el robot tiene que estar de
 ## espaldas a la barra, como en el periodo manual).
-func _run_ascend() -> bool:
-	if _ascend_phase == 0:
-		if _hook_toward(_target):
-			_ascend_phase = 1
-			_timer = 0.0
+func _run_ascend(task: Dictionary) -> bool:
+	var target := float(task["target"])
+	if int(task["ascend_phase"]) == 0:
+		if _hook_toward(target, float(task["timer"])):
+			task["ascend_phase"] = 1
+			task["timer"] = 0.0
 		return false
 	if robot.hook.touches_low_rung():
 		robot.hook.input = 0.0
 		return true
-	return _hook_toward(_target - 0.12)
+	return _hook_toward(target - 0.12, float(task["timer"]))
 
 
-## Avanza (lento, como con el sensor) hasta tener algo a `_target` m enfrente o 3 m recorridos.
-func _forward_until(heading: Vector3) -> bool:
+## Avanza (lento, como con el sensor) hasta tener algo a `target` m enfrente o 3 m recorridos.
+func _forward_until(task: Dictionary, heading: Vector3) -> bool:
 	var space := robot.get_world_3d().direct_space_state
 	var front := robot.global_position + heading * (PartsCatalog.BASE_LENGTH * 0.5) + Vector3(0, 0.1, 0)
 	var query := PhysicsRayQueryParameters3D.create(front, front + heading * 2.0)
 	query.exclude = [robot.get_rid()]
 	var hit := space.intersect_ray(query)
 	var gap: float = front.distance_to(hit["position"]) if not hit.is_empty() else 2.0
-	var travelled := (robot.global_position - _start_pos).dot(heading)
-	if gap <= _target or travelled > 3.0:
-		robot.drive_input = Vector2.ZERO
+	var target := float(task["target"])
+	var travelled := (robot.global_position - (task["start_pos"] as Vector3)).dot(heading)
+	if gap <= target or travelled > 3.0:
 		return true
-	var speed := clampf((gap - _target) * 2.0, 0.15, 0.5)
-	robot.drive_input = Vector2(heading.dot(robot.driver_right), heading.dot(robot.driver_forward)) * speed
+	var speed := clampf((gap - target) * 2.0, 0.15, 0.5)
+	task["drive"] = Vector2(heading.dot(robot.driver_right), heading.dot(robot.driver_forward)) * speed
 	return false
 
 
 ## Rumbo (yaw) para que la garra quede de frente a la muestra propia o amarilla más cercana que
 ## ve la cámara; NAN si no ve ninguna.
-func _sample_heading() -> float:
+func _sample_heading(task: Dictionary) -> float:
 	var claw_back := robot.stats.claw_side > 0
-	var looking := Vector3(-sin(_start_yaw), 0, -cos(_start_yaw)) * (-1.0 if claw_back else 1.0)
+	var yaw := float(task["start_yaw"])
+	var looking := Vector3(-sin(yaw), 0, -cos(yaw)) * (-1.0 if claw_back else 1.0)
 	var best := NAN
 	var best_distance := CAMERA_RANGE
 	for node: Node in robot.get_tree().get_nodes_in_group("samples"):
@@ -289,21 +377,38 @@ func _sample_heading() -> float:
 	return best
 
 
-func _turn(goal: float) -> bool:
+func _turn(task: Dictionary, goal: float) -> bool:
 	var error := wrapf(goal - robot.global_rotation.y, -PI, PI)
-	robot.turn_input = clampf(-error * 2.5, -1.0, 1.0)
-	if absf(robot.turn_input) < 0.12:
-		robot.turn_input = -signf(error) * 0.12
-	return absf(error) < 0.025
+	var turn := clampf(-error * 2.5, -1.0, 1.0)
+	if absf(turn) < 0.12:
+		turn = -signf(error) * 0.12
+	var reached := absf(error) < 0.025
+	task["turn"] = 0.0 if reached else turn
+	return reached
 
 
-func _move(direction: Vector3) -> bool:
-	var travelled := (robot.global_position - _start_pos).dot(direction)
-	var remaining := _target - travelled
+## La dirección queda fija en el campo desde que empezó el bloque: si al mismo tiempo gira, sigue
+## yendo hacia el mismo lado (como el manejo "field centric" de los equipos reales).
+func _move(task: Dictionary, direction: Vector3) -> bool:
+	var travelled := (robot.global_position - (task["start_pos"] as Vector3)).dot(direction)
+	var remaining := float(task["target"]) - travelled
+	if remaining <= 0.01:
+		return true
 	var speed := clampf(remaining * 3.0, 0.2, 0.8)
-	robot.drive_input = Vector2(direction.dot(robot.driver_right), direction.dot(robot.driver_forward)) * speed
-	robot.turn_input = 0.0
-	return remaining <= 0.01
+	task["drive"] = Vector2(direction.dot(robot.driver_right), direction.dot(robot.driver_forward)) * speed
+	return false
+
+
+## Detiene solo el mecanismo de un bloque que terminó (los demás del paso siguen).
+func _stop_part(part: String) -> void:
+	match part:
+		"lift":
+			robot.lift_input = 0.0
+		"slide":
+			robot.extension_input = 0.0
+		"hook":
+			if robot.hook.side() != 0:
+				robot.hook.input = 0.0
 
 
 func _stop() -> void:

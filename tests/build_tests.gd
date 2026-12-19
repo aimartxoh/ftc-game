@@ -152,3 +152,36 @@ func test_ai_teams_build_real_robots() -> bool:
 	r.check(drivers.max() - drivers.min() > 0.4, "la habilidad de los drivers varía")
 	r.check(autos.max() - autos.min() > 0.8, "y la de programar el autónomo también")
 	return true
+
+
+## «A la vez» (pedido del usuario, 2026-12-18): avanzar + desplazar a la vez hace una diagonal y
+## tarda menos que uno tras otro; avanzar mientras baja el brazo; no se juntan dos del mismo mecanismo.
+func test_blocks_run_together() -> bool:
+	var diagonal := [
+		{"op": "backward", "value": 50.0, "with_next": true}, {"op": "strafe_right", "value": 50.0},
+		{"op": "wait", "value": 5.0},
+	]
+	var robot := await _run_program(PartsCatalog.COMPETITIVE_BUILD, diagonal, 2.0)
+	var moved := robot.global_position - Vector3(0.0, 0, 0.9)
+	r.check(moved.x > 0.4 and moved.z > 0.4, "llega en diagonal (%.2f, %.2f)" % [moved.x, moved.z])
+	var runner: AutoProgram = robot.get_meta("runner")
+	r.check_eq(runner.index, 2, "a los 2 s ya va en el tercer bloque (los dos primeros corrieron juntos)")
+	_free(robot)
+	# Sube el brazo mientras se aleja del sumergible (así la garra no topa con la estructura).
+	var arm := [{"op": "raise_arm", "value": 30.0, "with_next": true}, {"op": "backward", "value": 40.0}]
+	robot = await _run_program(PartsCatalog.COMPETITIVE_BUILD, arm, 2.5)
+	r.check(robot.global_position.z > 0.9 + 0.3, "retrocedió (z=%.2f)" % robot.global_position.z)
+	r.check(robot.lift_height > 0.25, "mientras subía el brazo (%.2f m)" % robot.lift_height)
+	_free(robot)
+	var program := [{"op": "lift", "value": 1.0}, {"op": "raise_arm", "value": 5.0}, {"op": "forward", "value": 10.0}]
+	r.check(not AutoProgram.can_join(program, 0), "dos del elevador no van a la vez")
+	r.check(AutoProgram.can_join(program, 1), "elevador y avanzar sí")
+	var with_wait := [{"op": "wait", "value": 1.0}, {"op": "forward", "value": 1.0}]
+	r.check(not AutoProgram.can_join(with_wait, 0), "Esperar no se junta")
+	r.check_eq(AutoProgram.groups([{"op": "forward", "with_next": true}, {"op": "lift"}, {"op": "wait"}]), [[0, 1], [2]],
+		"grupos")
+	var plan := AutoStrategy.player_plan(diagonal.slice(0, 2), Vector2.ZERO)
+	var one_by_one := [{"op": "backward", "value": 50.0}, {"op": "strafe_right", "value": 50.0}]
+	var line := AutoStrategy.player_plan(one_by_one, Vector2.ZERO)
+	r.check(float(plan["seconds"]) < float(line["seconds"]), "la junta también cuenta el tiempo ahorrado")
+	return true

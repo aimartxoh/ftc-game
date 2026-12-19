@@ -234,6 +234,11 @@ func _rebuild_list() -> void:
 	_list.add_child(hat)
 	for i in program.size():
 		_list.add_child(_block_row(i))
+		if bool(program[i].get("with_next", false)) and i + 1 < program.size():
+			# Conector: este bloque y el de abajo corren al mismo tiempo.
+			var link := _text("PROG_TOGETHER_LINK", 14, GameTheme.GOLD)
+			link.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_list.add_child(link)
 	var hint := _text("PROG_DROP_HINT", 14, Color(1, 1, 1, 0.5))
 	_list.add_child(hint)
 
@@ -245,7 +250,7 @@ func _block_row(i: int) -> BlockRow:
 	row.index = i
 	row.set_meta("block_index", i)
 	var color: Color = AutoProgram.CATEGORY_COLORS[info[1]]
-	if i == current_block:
+	if i == current_block or (_runner != null and not _runner.done and _runner.active.has(i)):
 		color = color.lightened(0.35)
 	row.add_theme_stylebox_override("panel", _style(color, 8))
 	var line := HBoxContainer.new()
@@ -282,6 +287,22 @@ func _block_row(i: int) -> BlockRow:
 			block["value"] = value
 			_autosave())
 		line.add_child(spin)
+	# «A la vez»: une este bloque con el de abajo (corren al mismo tiempo, como un ParallelAction de
+	# los equipos reales). No se puede si comparten mecanismo (salvo dos movimientos = diagonal).
+	if i + 1 < program.size():
+		var together := Button.new()
+		together.toggle_mode = true
+		together.button_pressed = bool(block.get("with_next", false))
+		together.text = ("✔ " if together.button_pressed else "") + tr("PROG_TOGETHER")
+		if not together.button_pressed:
+			together.modulate = Color(1, 1, 1, 0.55)
+		var allowed := AutoProgram.can_join(program, i)
+		together.disabled = not allowed and not together.button_pressed
+		together.tooltip_text = tr("PROG_TOGETHER_TIP") if allowed or together.button_pressed else tr("PROG_TOGETHER_NO")
+		together.toggled.connect(func(on: bool) -> void:
+			block["with_next"] = on
+			_rebuild_list())
+		line.add_child(together)
 	for action: Array in [["^", -1], ["v", 2], ["x", 0]]:
 		var button := Button.new()
 		button.text = action[0]

@@ -368,6 +368,18 @@ const MESSAGES := {
 	"ZONE_SUBMERSIBLE": ["el sumergible", "the submersible"],
 	"MENU_CONTINUE": ["Continuar temporada", "Continue season"],
 	"MENU_SEASON": ["TEMPORADA", "SEASON"],
+	"PROG_TOGETHER": ["a la vez", "together"],
+	"PROG_TOGETHER_LINK": ["▼ AL MISMO TIEMPO QUE EL DE ABAJO ▼", "▼ AT THE SAME TIME AS THE ONE BELOW ▼"],
+	"PROG_TOGETHER_TIP": [
+		"Corre este bloque al mismo tiempo que el de abajo (como un ParallelAction en un equipo real)."
+		+ " Avanzar + desplazar = diagonal; moverse + girar = gira mientras avanza.",
+		"Runs this block at the same time as the one below (like a ParallelAction on a real team)."
+		+ " Forward + strafe = diagonal; move + turn = turns while driving.",
+	],
+	"PROG_TOGETHER_NO": [
+		"No se puede: los dos usan el mismo mecanismo (o uno es Esperar).",
+		"Not possible: both use the same mechanism (or one is Wait).",
+	],
 	"MENU_SEASON_PICK": ["%d · %s", "%d · %s"],
 	"MENU_SEASON_BUILDING": ["en construcción", "under construction"],
 	"CONFIRM_SWITCH_SEASON": [
