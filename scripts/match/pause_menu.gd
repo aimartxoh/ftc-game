@@ -47,11 +47,13 @@ func _ready() -> void:
 	actions.add_child(_resume)
 	if not online:
 		actions.add_child(_button(tr("PAUSE_RESTART"), func() -> void:
-			close()
-			restart_requested.emit()))
+			Confirm.ask(self, tr("CONFIRM_RESTART_MATCH"), tr("PAUSE_RESTART"), func() -> void:
+				close()
+				restart_requested.emit())))
 		actions.add_child(_button(tr("PAUSE_EXIT"), func() -> void:
-			close()
-			exit_requested.emit()))
+			Confirm.ask(self, tr("CONFIRM_EXIT_MATCH"), tr("PAUSE_EXIT"), func() -> void:
+				close()
+				exit_requested.emit())))
 	box.add_child(_heading(tr("PAUSE_CAMERA")))
 	_views = HBoxContainer.new()
 	_views.add_theme_constant_override("separation", 10)

@@ -106,8 +106,9 @@ func _build() -> void:
 	_column.add_child(bar)
 	bar.add_child(_button("BTN_MENU", func() -> void: get_tree().change_scene_to_file(MENU_SCENE)))
 	bar.add_child(_button("BTN_RESET_SEASON", func() -> void:
-		GameState.reset_season()
-		_build()))
+		Confirm.ask(self, tr("CONFIRM_RESET_SEASON"), tr("CONFIRM_YES_RESET"), func() -> void:
+			GameState.reset_season()
+			_build())))
 	if season.is_playable():
 		workshop_button = _button("BTN_ENGINEERING", func() -> void: get_tree().change_scene_to_file(ENGINEERING_SCENE))
 		bar.add_child(workshop_button)

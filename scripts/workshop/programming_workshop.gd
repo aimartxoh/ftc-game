@@ -66,6 +66,7 @@ class BlockRow:
 var program: Array = []
 var current_block := -1
 var go_button: Button
+var stop_button: Button
 
 var _list: ProgramList
 var _status: Label
@@ -134,8 +135,9 @@ func _physics_process(delta: float) -> void:
 
 ## A los 30 s el autónomo termina como en un partido: todo se congela donde quedó (robot,
 ## mecanismos y muestras) y se cuentan estacionarse o el ascenso de nivel 1.
-func _end_test() -> void:
+func _end_test(complete := true) -> void:
 	_auto_over = true
+	stop_button.visible = false
 	_runner.done = true
 	_robot.drive_input = Vector2.ZERO
 	_robot.turn_input = 0.0
@@ -150,7 +152,8 @@ func _end_test() -> void:
 	for body: Node in _preview_world.find_children("*", "RigidBody3D", true, false):
 		(body as RigidBody3D).freeze = true
 	current_block = -1
-	_save_practice()
+	if complete:
+		_save_practice()
 	_rebuild_list()
 	_status.text = tr("PROG_STATUS_END") % [TEST_SECONDS, _score.total()]
 
@@ -307,6 +310,7 @@ func _unit(op: String) -> String:
 func _run_test() -> void:
 	_reset_preview()
 	_runner = AutoProgram.new(_robot, program)
+	stop_button.visible = true
 	_runner.block_started.connect(func(index: int) -> void:
 		current_block = index
 		_rebuild_list())
@@ -315,7 +319,26 @@ func _run_test() -> void:
 		_rebuild_list())
 
 
+## Con un programa vacío no hay nada que perder; si no, se pregunta antes.
+func _confirm_replace(message: String, yes_text: String, action: Callable) -> void:
+	if program.is_empty():
+		action.call()
+	else:
+		Confirm.ask(self, tr(message) % program.size(), tr(yes_text), action)
+
+
+## Detener la práctica antes de los 30 s (pedido del usuario, 2026-12-18). Una práctica detenida
+## no se guarda como "medida" para la junta de estrategia: solo las completas.
+func stop_test() -> void:
+	if _runner == null or _auto_over:
+		return
+	_end_test(false)
+	_status.text = tr("PROG_STATUS_STOPPED") % [_test_time, _score.total()]
+
+
 func _reset_preview() -> void:
+	if stop_button:
+		stop_button.visible = false
 	_runner = null
 	_test_time = 0.0
 	_practice_track.clear()
@@ -374,12 +397,17 @@ func _top_bar() -> HBoxContainer:
 	bar.add_child(_button("BTN_BACK_SEASON", func() -> void: get_tree().change_scene_to_file(SEASON_SCENE)))
 	bar.add_child(title)
 	bar.add_child(_button("BTN_EXAMPLE", func() -> void:
-		program = AutoProgram.EXAMPLE.duplicate(true)
-		_rebuild_list()))
+		_confirm_replace("CONFIRM_EXAMPLE", "CONFIRM_YES_EXAMPLE", func() -> void:
+			program = AutoProgram.EXAMPLE.duplicate(true)
+			_rebuild_list())))
 	bar.add_child(_button("BTN_CLEAR", func() -> void:
-		program.clear()
-		_rebuild_list()))
+		_confirm_replace("CONFIRM_CLEAR", "CONFIRM_YES_CLEAR", func() -> void:
+			program.clear()
+			_rebuild_list())))
 	bar.add_child(_button("BTN_TEST", _run_test))
+	stop_button = _button("BTN_STOP_TEST", stop_test)
+	stop_button.visible = false
+	bar.add_child(stop_button)
 	bar.add_child(_button("BTN_RESET", _reset_preview))
 	go_button = _button("BTN_TO_MATCH", go_to_match)
 	go_button.theme_type_variation = "PrimaryButton"

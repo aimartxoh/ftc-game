@@ -53,6 +53,10 @@ var yield_to: Robot = null
 var keep_out: Array[Vector3] = []
 ## Perfil del equipo (ver TeamProfile.ai_params). Vacío = robot fuerte por defecto.
 var profile := {}
+## En el autónomo, después de un choque el robot ya no sabe dónde está y deja su rutina (pedido
+## del usuario, 2026-12-18: en FTC un autónomo chocado pierde su camino), salvo que se guíe por lo
+## que ve: cámara (AprilTags y colores) o garra con sensor de color.
+var auto_lost := false
 var endgame: AiEndgame
 
 ## Robots rivales del match (para defender); lo llena el match.
@@ -112,9 +116,35 @@ func apply_routine(routine: Dictionary) -> void:
 
 
 func update(delta: float, clock: MatchClock) -> void:
+	if auto_lost and clock.phase == MatchClock.Phase.AUTO:
+		stop()
+		robot.lift_input = -1.0 if robot.held_sample == null else 0.0
+		return
 	_think(delta, clock)
 	if _in_auto and yield_to != null:
 		_respect_player()
+	elif _in_auto:
+		_give_way_to_partners()
+
+
+## Lo chocaron (o chocó) en el autónomo. Devuelve true si perdió su rutina.
+func on_bumped() -> bool:
+	if auto_lost or not _in_auto or guided_by_vision():
+		return false
+	auto_lost = true
+	_release_claim()
+	_release_basket()
+	_set_state(State.AUTO_DONE)
+	return true
+
+
+## Con cámara o garra con sensor de color se ubica por lo que ve y sigue.
+func guided_by_vision() -> bool:
+	var build: Dictionary = profile.get("build", {})
+	for id: Variant in build.values():
+		if String(id) in ["camera", "camera_apriltag", "claw_sensor"]:
+			return true
+	return false
 
 
 ## Acordado en la junta: corre el autónomo del jugador. El compañero no elige muestras que se
@@ -138,6 +168,24 @@ func _respect_player() -> void:
 		if wish.dot(to_player) > 0.0 or moving.dot(to_player) > 0.05:
 			stop()
 			_timer = 0.0  # esperar al jugador es a propósito, no una traba
+
+
+## En el autónomo los compañeros no se chocan entre sí (como los equipos reales, que acuerdan sus
+## caminos): si el compañero está cerca y vamos hacia él, cede el de número de equipo mayor.
+## (Desde el 2026-12-18 un choque en el autónomo hace perder la rutina.)
+func _give_way_to_partners() -> void:
+	var here := Vector2(robot.global_position.x, robot.global_position.z)
+	var wish := _wish_direction()
+	for other: Robot in partners:
+		var to_other := Vector2(other.global_position.x, other.global_position.z) - here
+		if to_other.length() > YIELD_DISTANCE:
+			continue
+		var other_moving := Vector2(other.linear_velocity.x, other.linear_velocity.z).length() > 0.05
+		var i_yield := robot.team_number > other.team_number or not other_moving
+		if i_yield and wish.dot(to_other.normalized()) > 0.2:
+			stop()
+			_timer = 0.0
+			return
 
 
 ## Hacia dónde quiere ir el robot según su entrada (en coordenadas del campo).
@@ -290,6 +338,7 @@ func _think(delta: float, clock: MatchClock) -> void:
 			else:
 				stop()
 			if not _in_auto:
+				auto_lost = false
 				_set_state(State.SEEK)
 		State.BACKOFF:
 			robot.lift_input = -1.0

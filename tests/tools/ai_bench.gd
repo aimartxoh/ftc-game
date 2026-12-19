@@ -35,6 +35,9 @@ func _initialize() -> void:
 	var ai := RobotAI.new(first, match_node.samples, match_node._high_basket(first.alliance),
 		FieldSpec.observation_zone_center(first.alliance))
 	ai.configure(teams[first.alliance][0]["ai"], -0.27, seed_value)
+	for other: Robot in match_node.robots:
+		if other != first:
+			(ai.partners if other.alliance == first.alliance else ai.opponents).append(other)
 	match_node.ais.append(ai)
 	match_node.set("attract", true)  # sin controles del jugador
 	var clock: MatchClock = match_node.clock
@@ -45,11 +48,17 @@ func _initialize() -> void:
 	var damage: RobotDamage = match_node.damage
 	var breaks := []
 	var rams := [0]
+	var lost := []
 	damage.broke.connect(func(r: Robot, socket: String, _id: String) -> void: breaks.append("%s:%s" % [r.name, socket]))
 	damage.rammed.connect(func(_a: Robot, _b: Robot) -> void: rams[0] += 1)
 	while clock.phase != MatchClock.Phase.ENDED:
 		await physics_frame
 		damage.update(1.0 / 60.0, clock)
+		if clock.phase == MatchClock.Phase.AUTO:
+			match_node._check_auto_bumps()
+			for each: RobotAI in match_node.ais:
+				if each.auto_lost and not lost.has(each.robot.name):
+					lost.append(each.robot.name)
 		if OS.has_environment("BENCH_STATES"):
 			for each: RobotAI in match_node.ais:
 				var key := "%s:%s%s" % [each.robot.name, RobotAI.State.keys()[each.state],
@@ -70,6 +79,7 @@ func _initialize() -> void:
 		var s: AllianceScore = match_node.scores[a]
 		print("BENCH tier=%d seed=%d alliance=%d auto=%d total=%d endgame=%d" % [
 			tier, seed_value, a, auto_scores.get(a, 0), s.match_points(), s.endgame_points()])
+	print("LOST tier=%d seed=%d autos_lost=%s" % [tier, seed_value, lost])
 	print("DAMAGE tier=%d seed=%d breaks=%d rams=%d %s" % [tier, seed_value, breaks.size(), rams[0], breaks])
 	var keys := state_time.keys()
 	keys.sort()

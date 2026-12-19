@@ -24,7 +24,8 @@ func _ready() -> void:
 	caption.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
 	add_child(caption)
 	add_child(_button(tr("BACKUP_DOWNLOAD"), download))
-	add_child(_button(tr("BACKUP_LOAD"), pick_file))
+	add_child(_button(tr("BACKUP_LOAD"), func() -> void:
+		Confirm.ask(self, tr("CONFIRM_LOAD_BACKUP"), tr("CONFIRM_YES_LOAD"), pick_file)))
 
 
 ## Texto del archivo de respaldo (el mismo formato que user://season.cfg).

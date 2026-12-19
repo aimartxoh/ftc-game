@@ -40,6 +40,8 @@ const HALL_HEIGHT := 7.0
 var people: Array[Person] = []
 ## El driver que maneja nuestro robot: la cámara del driver va en sus ojos y él se oculta.
 var player_driver: Person
+## El human player de cada alianza (alianza -> Person), para que se le vea trabajar los clips.
+var human_players := {}
 ## Equipos de cada alianza: {Alliance: [número, número]} y el número del jugador.
 var teams := {
 	FieldSpec.Alliance.RED: ["90417", "93105"], FieldSpec.Alliance.BLUE: ["95522", "97048"],
@@ -185,6 +187,7 @@ func _build_people() -> void:
 			if slot == 0:
 				var hp_pos := Vector3(1.75 * side, 0, (near + 0.1) * side)
 				_add(look["models"][3], Person.Role.HUMAN_PLAYER, look["clothes"], hp_pos, yaw + 0.4 * side, 40 + slot)
+				human_players[alliance] = people[-1]
 	# Árbitros: dos en el lado del fondo, uno en el lado del público y el árbitro principal
 	# en la esquina de la mesa de puntuación.
 	var ref_x := FieldSpec.HALF + 0.45

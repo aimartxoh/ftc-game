@@ -62,9 +62,10 @@ func _ready() -> void:
 	column.add_child(bar)
 	bar.add_child(_button(tr("BTN_MENU"), func() -> void: get_tree().change_scene_to_file(MENU_SCENE)))
 	bar.add_child(_button(tr("BTN_RESET_CONTROLS"), func() -> void:
-		GameInput.reset_defaults()
-		_status.text = tr("SETTINGS_RESET")
-		_refresh()))
+		Confirm.ask(self, tr("CONFIRM_RESET_CONTROLS"), tr("CONFIRM_YES_RESET_CONTROLS"), func() -> void:
+			GameInput.reset_defaults()
+			_status.text = tr("SETTINGS_RESET")
+			_refresh())))
 	_refresh()
 
 

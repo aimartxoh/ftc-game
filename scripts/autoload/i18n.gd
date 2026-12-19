@@ -38,7 +38,8 @@ const MESSAGES := {
 	"ONLINE_ERR_no_room": ["No existe una sala con ese código", "No room with that code"],
 	"ONLINE_ERR_full": ["Esa sala ya está llena", "That room is already full"],
 	"ONLINE_ERR_busy": ["Intenta crear la sala otra vez", "Try creating the room again"],
-	"ONLINE_ERR_server_closed": ["Se cerró la conexión con el servidor de salas", "The room server closed the connection"],
+	"ONLINE_ERR_server_closed": ["Se cerró la conexión con el servidor de"
+			+ " salas", "The room server closed the connection"],
 	"ONLINE_ERR_peer_left": ["Tu amigo salió de la sala", "Your friend left the room"],
 	"ONLINE_ERR_no_direct_link": ["No se pudo conectar directo con tu amigo (la red lo bloquea). Prueben otra red.",
 		"Could not connect directly to your friend (the network blocks it). Try another network."],
@@ -46,7 +47,8 @@ const MESSAGES := {
 	"ONLINE_ERR_local_connect": ["No se pudo conectar a la prueba local", "Could not connect to the local test"],
 	"ONLINE_PEER_READY": ["Tu compañero ya está en el campo: Enter para empezar",
 		"Your partner is on the field: Enter to start"],
-	"ONLINE_WAIT_PEER": ["Esperando a que tu compañero cargue el campo…", "Waiting for your partner to load the field…"],
+	"ONLINE_WAIT_PEER": ["Esperando a que tu compañero cargue el"
+			+ " campo…", "Waiting for your partner to load the field…"],
 	"ONLINE_GUEST_PRE": ["Tu amigo empieza el partido", "Your friend starts the match"],
 	"ONLINE_PEER_LEFT": ["Tu compañero se desconectó", "Your partner disconnected"],
 	"MATCH_ONLINE": ["Amistoso en línea", "Online friendly"],
@@ -95,7 +97,8 @@ const MESSAGES := {
 		"WASD mover · flechas izq./der. girar · Espacio recoger · F soltar · flechas arriba/abajo elevador"
 		+ " · E/Q estirar/recoger brazo (bajarlo sobre la barra cuelga el espécimen)"
 		+ " · Retroceso detener · C cámara · V pintura · L idioma · clic: mirar",
-		"WASD move · left/right arrows turn · Space intake · F release · lower onto the bar to hang · up/down arrows lift"
+		"WASD move · left/right arrows turn · Space intake · F release · lower onto"
+			+ " the bar to hang · up/down arrows lift"
 		+ " · E/Q extend/retract arm"
 		+ " · Backspace stop · C camera · V paint · L language · click: look",
 	],
@@ -230,6 +233,37 @@ const MESSAGES := {
 		"Rivales: %s y %s se cruzaban; acordaron que %s.", "Rivals: %s and %s overlapped; they agreed that %s.",
 	],
 	"STRATEGY_RUN_MINE": ["Corre mi programa [1]", "Run my program [1]"],
+	"CONFIRM_TITLE": ["¿Seguro?", "Are you sure?"],
+	"CONFIRM_CANCEL": ["Cancelar", "Cancel"],
+	"CONFIRM_CLEAR": ["Se borran los %d bloques de tu programa. No se puede deshacer.",
+		"The %d blocks of your program will be deleted. This can't be undone."],
+	"CONFIRM_YES_CLEAR": ["Sí, borrar el programa", "Yes, delete the program"],
+	"CONFIRM_EXAMPLE": ["Tu programa (%d bloques) se reemplaza por el de ejemplo. No se puede deshacer.",
+		"Your program (%d blocks) will be replaced by the example. This can't be undone."],
+	"CONFIRM_YES_EXAMPLE": ["Sí, usar el ejemplo", "Yes, use the example"],
+	"CONFIRM_RESET_SEASON": ["Se borra todo el avance de la temporada: eventos, resultados, dinero, piezas y programa. Tu"
+			+ " equipo (nombre y número) se queda. No se puede deshacer.",
+		"All season progress is deleted: events, results, money, parts and program. Your team"
+			+ " (name and number) stays. This can't be undone."],
+	"CONFIRM_YES_RESET": ["Sí, empezar de cero", "Yes, start over"],
+	"CONFIRM_DISCARD": ["Se pierden los cambios del robot que no has confirmado.",
+		"The robot changes you haven't confirmed will be lost."],
+	"CONFIRM_YES_DISCARD": ["Sí, descartar", "Yes, discard"],
+	"CONFIRM_LOAD_BACKUP": ["Cargar un respaldo reemplaza todo tu avance actual por el del archivo. Si"
+			+ " quieres conservarlo, descarga antes un respaldo.",
+		"Loading a backup replaces all your current progress with the file's. To keep it, download a backup first."],
+	"CONFIRM_YES_LOAD": ["Sí, elegir el archivo", "Yes, choose the file"],
+	"CONFIRM_RESET_CONTROLS": ["Todas las teclas y botones vuelven a los de fábrica.",
+		"All keys and buttons go back to the defaults."],
+	"CONFIRM_YES_RESET_CONTROLS": ["Sí, restablecer", "Yes, reset"],
+	"CONFIRM_RESTART_MATCH": ["El partido vuelve a empezar desde cero.", "The match starts over from zero."],
+	"CONFIRM_EXIT_MATCH": ["Sales del partido y no cuenta: lo vuelves a jugar después.",
+		"You leave the match and it doesn't count: you'll play it again later."],
+	"BTN_STOP_TEST": ["Detener", "Stop"],
+	"PROG_STATUS_STOPPED": ["Práctica detenida a los %.1f s · %d pts (no se guarda para la junta:"
+			+ " solo las prácticas completas)",
+		"Practice stopped at %.1f s · %d pts (not saved for the strategy meeting: only full practices)"],
+	"AUTO_PARTNER_LOST": ["Chocaron a %s: su autónomo perdió el camino", "%s got bumped: its auto lost its path"],
 	"REVIEW_SPECIMENS_LOST": ["Revisión de los árbitros: %d espécimen(es) ya no estaban colgados (−%d)",
 		"Referee review: %d specimen(s) were no longer hanging (−%d)"],
 	"STRATEGY_MEASURED": ["(medido en tu última práctica)", "(measured in your last practice)"],
@@ -270,7 +304,8 @@ const MESSAGES := {
 		"corre su rutina pero no se estaciona (te deja libre la zona de observación)",
 		"runs its routine but doesn't park (keeps the observation zone clear for you)",
 	],
-	"AUTO_SWITCH_NO_PARK": ["cambia a su otra rutina y no se estaciona", "switches to its other routine and doesn't park"],
+	"AUTO_SWITCH_NO_PARK": ["cambia a su otra rutina y no se"
+			+ " estaciona", "switches to its other routine and doesn't park"],
 	"AUTO_WAIT_NO_PARK": [
 		"espera a que termines, mete menos muestras y no se estaciona",
 		"waits for you to finish, scores fewer samples and doesn't park",
@@ -411,7 +446,8 @@ const MESSAGES := {
 	"SIMULATE_TIP": ["Se resuelve sin jugarlo, con tu robot y drivers promedio. Cuenta igual.",
 		"Resolved without playing it, with your robot and average drivers. It counts the same."],
 	"DAMAGE_ALERT_TITLE": ["¡Tu robot se dañó!", "Your robot got damaged!"],
-	"DAMAGE_ALERT_TEXT": ["Se rompió: %s. Entra al taller de ingeniería (pit) para repararlo antes del siguiente partido.",
+	"DAMAGE_ALERT_TEXT": ["Se rompió: %s. Entra al taller de ingeniería (pit) para repararlo"
+			+ " antes del siguiente partido.",
 		"Broken: %s. Go to the engineering workshop (pit) to fix it before the next match."],
 	"BTN_REPAIR_NOW": ["Ir al taller a reparar", "Go repair in the workshop"],
 	"MATCH_DAMAGE_AFTER": ["Tu robot quedó dañado: al salir, repáralo en el taller de ingeniería",
@@ -569,7 +605,8 @@ const MESSAGES := {
 	"MATCH_FINAL": ["Finales del Mundial · final", "World finals · final"],
 	"MATCH_TITLE": ["%s · Juegas en la alianza %s con %s %s", "%s · You play on the %s alliance with %s %s"],
 	"HINT_HOOK_TURN": [
-		"Dale la espalda a tu barra de ascenso: el gancho va atrás", "Back up to your ascent rung: the hook is at the rear",
+		"Dale la espalda a tu barra de ascenso: el"
+			+ " gancho va atrás", "Back up to your ascent rung: the hook is at the rear",
 	],
 	"HINT_HOOK_RAISE": ["T: sube el gancho por encima de la barra", "T: raise the hook above the rung"],
 	"HINT_HOOK_BACK": ["Retrocede hasta que el gancho quede sobre la barra", "Back up until the hook is over the rung"],

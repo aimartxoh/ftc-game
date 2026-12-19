@@ -327,7 +327,8 @@ func _action_buttons() -> VBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	box.add_child(row)
-	discard_button = _button("BTN_DISCARD", discard)
+	discard_button = _button("BTN_DISCARD", func() -> void:
+		Confirm.ask(self, tr("CONFIRM_DISCARD"), tr("CONFIRM_YES_DISCARD"), discard))
 	row.add_child(discard_button)
 	confirm_button = _button("BTN_CONFIRM_CHANGES", confirm)
 	confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL

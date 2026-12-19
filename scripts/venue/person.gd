@@ -40,6 +40,8 @@ const PALM_FROM_WRIST := 0.035
 var role := Role.AUDIENCE_STANDING
 var player: AnimationPlayer
 var controller_state := Controller.NONE
+## Human player trabajando un clip (recoger, poner el clip y colgarlo): no cambia de clip solo.
+var busy := false
 var _rng := RandomNumberGenerator.new()
 var _next_change := 0.0
 var _skeleton: Skeleton3D
@@ -75,6 +77,8 @@ func _ready() -> void:
 	_change_clip(0.0)
 	player.seek(_rng.randf_range(0.0, player.current_animation_length), true)
 	player.get_animation("pickup").loop_mode = Animation.LOOP_NONE
+	_hand_l = _skeleton.find_bone("hand.L") if _skeleton else -1
+	_hand_r = _skeleton.find_bone("hand.R") if _skeleton else -1
 	if role in [Role.DRIVER, Role.DRIVER_WAITING]:
 		_add_controller()
 		if role == Role.DRIVER_WAITING:
@@ -90,6 +94,8 @@ func _process(delta: float) -> void:
 			_start_pickup()
 	if controller_state == Controller.PICKING:
 		_update_pickup()
+	elif busy:
+		pass  # lo dirige HumanPlayer (work_step)
 	else:
 		_next_change -= delta
 		if _next_change <= 0.0:
@@ -128,11 +134,33 @@ func _update_pickup() -> void:
 		_next_change = _rng.randf_range(4.0, 9.0)
 
 
+## Human player: se agacha a recoger (clip "pickup", 1.5 veces más rápido).
+func start_work() -> void:
+	busy = true
+	player.speed_scale = 1.5
+	player.play("pickup", 0.15)
+
+
+## Termina el trabajo del clip y vuelve a su pose de espera.
+func end_work() -> void:
+	busy = false
+	player.speed_scale = _rng.randf_range(0.88, 1.12)
+	player.play("ready", 0.3)
+	_next_change = _rng.randf_range(3.0, 6.0)
+
+
+## Centro de las dos palmas en el mundo (donde lleva lo que tiene en las manos).
+func hands_world() -> Vector3:
+	if _hand_l < 0 or _hand_r < 0:
+		return global_position + Vector3(0, 1.0, 0)
+	return to_global(_hands_local())
+
+
 ## Todos a festejar un momento (por ejemplo, cuando su alianza mete puntos).
 func celebrate() -> void:
 	if role == Role.AUDIENCE_SEATED:
 		player.play("sit_cheer", BLEND)
-	elif role in [Role.AUDIENCE_STANDING, Role.COACH, Role.HUMAN_PLAYER]:
+	elif role in [Role.AUDIENCE_STANDING, Role.COACH, Role.HUMAN_PLAYER] and not busy:
 		player.play("cheer" if _rng.randf() < 0.6 else "clap", BLEND)
 	else:
 		return

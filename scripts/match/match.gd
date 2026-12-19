@@ -24,6 +24,8 @@ const HANG_SLOTS := [-0.27, 0.27]
 ## terminar de bajar el brazo.
 const KNOCK_RADIUS := 0.055
 const KNOCK_SPEED := 0.35
+## Choque del autónomo que hace perder el camino: acercándose a más de esto (m/s).
+const AUTO_BUMP_SPEED := 0.5
 
 var clock := MatchClock.new()
 var scores := {RED: AllianceScore.new(), BLUE: AllianceScore.new()}
@@ -58,6 +60,8 @@ var net: MatchNet
 ## final del periodo, en reposo y "fully supported" por el chamber de su alianza).
 var hung_specimens: Array[Dictionary] = []
 var _pause: PauseMenu
+## Pares de robots que ya se estaban tocando (para avisar solo cuando empieza el choque).
+var _auto_contacts := {}
 var _ovations := {}
 var _hud: MatchHud
 var _post: PainterlyPost
@@ -98,6 +102,7 @@ func _ready() -> void:
 	elif not attract:
 		samples.append(FieldBuilder.preload_specimen(self, robot))
 	human_players.samples = samples
+	human_players.people = _venue.human_players
 	human_players.robots = robots
 	referee.robots = robots
 	damage.robots = robots
@@ -367,6 +372,8 @@ func _physics_process(delta: float) -> void:
 			ai.robot.hook.input = 0.0
 	if clock.phase != MatchClock.Phase.PRE_MATCH:
 		_score_baskets()
+	if clock.phase == MatchClock.Phase.AUTO and not attract:
+		_check_auto_bumps()
 	if clock.is_running():
 		_check_hung_specimens(delta)
 		human_players.update(delta)
@@ -581,6 +588,31 @@ func _check_hung_specimens(delta: float) -> void:
 				or (flat.length() > KNOCK_SPEED * 1.5 and flat.dot(Vector2(to_sample.x, to_sample.z)) > 0.0)
 			if hits and not grace:
 				knock_off(sample)
+
+
+## Choques en el autónomo: cuando dos robots empiezan a tocarse acercándose a más de
+## AUTO_BUMP_SPEED, los de la IA sin cámara ni sensor de color pierden su rutina (RobotAI.on_bumped).
+func _check_auto_bumps() -> void:
+	for i in robots.size():
+		for j in range(i + 1, robots.size()):
+			var a := robots[i]
+			var b := robots[j]
+			var key := "%d_%d" % [i, j]
+			var offset := Vector2(b.global_position.x - a.global_position.x, b.global_position.z - a.global_position.z)
+			var touching := offset.length() < FoulReferee.CONTACT
+			var was: bool = _auto_contacts.get(key, false)
+			_auto_contacts[key] = touching
+			if not touching or was:
+				continue
+			var relative := Vector2(a.linear_velocity.x - b.linear_velocity.x, a.linear_velocity.z - b.linear_velocity.z)
+			if relative.dot(offset.normalized()) < AUTO_BUMP_SPEED:
+				continue
+			if OS.has_environment("BENCH_BUMPS"):
+				print("  choque t=%.1f %s-%s v=%.2f" % [MatchClock.AUTO_SECONDS - clock.time_left, a.name, b.name,
+					relative.dot(offset.normalized())])
+			for ai: RobotAI in ais:
+				if (ai.robot == a or ai.robot == b) and ai.on_bumped() and ai.robot.alliance == player_alliance:
+					_hud.flash(tr("AUTO_PARTNER_LOST") % ai.robot.team_number, GameTheme.GOLD, 2.5)
 
 
 ## El espécimen deja la barra y cae (física normal).

@@ -201,3 +201,108 @@ func test_fallen_specimen_does_not_count() -> bool:
 	match_node.queue_free()
 	await r._frames(2)
 	return true
+
+
+## La garra solo toma una muestra que queda entre sus mandíbulas, no a 15-20 cm.
+func test_claw_needs_sample_between_jaws() -> bool:
+	var match_node: Node3D = (load(MATCH_SCENE) as PackedScene).instantiate()
+	r.root.add_child(match_node)
+	await r._frames(3)
+	match_node._audio.muted = true
+	var robot: Robot = match_node.robot
+	var claw := robot.claw_position()
+	r.check(robot.between_jaws(Vector3(claw.x, 0.02, claw.z)), "justo en la garra: sí")
+	var side := robot.global_basis.x * 0.16
+	r.check(not robot.between_jaws(Vector3(claw.x, 0.02, claw.z) + side), "a 16 cm de lado: no")
+	r.check(not robot.between_jaws(Vector3(claw.x, 0.02, claw.z) - robot.global_basis.z * 0.15),
+		"15 cm adelante de la garra: no")
+	match_node.queue_free()
+	await r._frames(2)
+	return true
+
+
+## En el autónomo, un robot de la IA chocado pierde su rutina, salvo que tenga cámara o sensor de color.
+func test_ai_loses_auto_when_bumped() -> bool:
+	var match_node: Node3D = (load(MATCH_SCENE) as PackedScene).instantiate()
+	r.root.add_child(match_node)
+	await r._frames(3)
+	match_node._audio.muted = true
+	match_node.clock.start()
+	await r._frames(2)
+	var ai: RobotAI = match_node.ais[0]
+	ai.profile["build"] = {"drive": "drive_mecanum", "front_claw": "claw_wrist"}
+	r.check(ai.on_bumped() and ai.auto_lost, "sin cámara pierde el camino")
+	var other: RobotAI = match_node.ais[1]
+	other.profile["build"] = {"drive": "drive_mecanum", "top": "camera"}
+	r.check(not other.on_bumped() and not other.auto_lost, "con cámara se ubica y sigue")
+	var start := ai.robot.global_position
+	await r._frames(60)
+	r.check(ai.robot.global_position.distance_to(start) < 0.1, "el perdido se queda quieto el resto del autónomo")
+	match_node.queue_free()
+	await r._frames(2)
+	return true
+
+
+## El espécimen en la garra choca con las barras: subiendo por debajo de la barra alta se detiene;
+## solo pasa por una barra al bajar justo encima de ella (y ahí se cuelga).
+func test_specimen_cannot_pass_through_bar() -> bool:
+	var match_node: Node3D = (load(MATCH_SCENE) as PackedScene).instantiate()
+	r.root.add_child(match_node)
+	await r._frames(3)
+	match_node._audio.muted = true
+	var robot: Robot = match_node.robot
+	r.check(robot.held_sample != null and robot.held_sample.is_specimen, "trae su espécimen")
+	robot.lift_height = 0.42  # garra a 0.52 m: entre la barra baja y la alta
+	robot._update_lift_nodes()
+	var claw := robot.claw_position()
+	var target := Vector3(0.0, claw.y, FieldSpec.chamber_z(robot.alliance))
+	robot.global_position += target - claw
+	robot.freeze = true
+	match_node.clock.start()
+	match_node.clock._enter(MatchClock.Phase.TELEOP)
+	await r._frames(2)
+	Input.action_press("lift_up")
+	await r._frames(60)
+	Input.action_release("lift_up")
+	print("    garra al subir: %.3f" % robot.claw_position().y)
+	r.check(robot.claw_position().y < FieldSpec.HIGH_CHAMBER_TOP, "subiendo bajo la barra alta, el espécimen la topa")
+	r.check(robot.held_sample != null, "y no se cuelga al revés")
+	Input.action_press("lift_down")
+	await r._frames(90)
+	Input.action_release("lift_down")
+	print("    garra al bajar: %.3f" % robot.claw_position().y)
+	var specimen := robot.last_hung
+	r.check(specimen != null and specimen.hung, "al bajar sobre la barra baja se cuelga")
+	var low_y := FieldSpec.LOW_CHAMBER_TOP - FieldSpec.SAMPLE_SIZE.y * 0.5
+	r.check(specimen != null and absf(specimen.global_position.y - low_y) < 0.01, "en la barra baja")
+	match_node.queue_free()
+	await r._frames(2)
+	return true
+
+
+## Borrar el programa pide confirmación; la práctica se puede detener antes de los 30 s y una
+## práctica detenida no se guarda como medida para la junta.
+func test_confirm_and_stop_practice() -> bool:
+	var state := r.root.get_node("GameState")
+	var saved: SeasonProgress = state.season
+	state.season = SeasonProgress.new()
+	state.season.garage.installed = PartsCatalog.COMPETITIVE_BUILD.duplicate()
+	state.season.program = AutoProgram.EXAMPLE.duplicate(true)
+	var screen: Control = (load("res://scenes/workshop/programming_workshop.tscn") as PackedScene).instantiate()
+	r.root.add_child(screen)
+	await r._frames(3)
+	var blocks: int = screen.program.size()
+	var dialog := Confirm.ask(screen, "x %d" % blocks, "ok", func() -> void: screen.program.clear())
+	r.check_eq(screen.program.size(), blocks, "mientras no confirmas, el programa sigue")
+	dialog.canceled.emit()
+	r.check_eq(screen.program.size(), blocks, "Cancelar no borra nada")
+	screen._run_test()
+	r.check(screen.stop_button.visible, "con la práctica corriendo se ve Detener")
+	await r._frames(30)
+	screen.stop_test()
+	r.check(screen._auto_over and not screen.stop_button.visible, "Detener termina la práctica")
+	r.check(state.season.practice_result.is_empty(), "y no se guarda como medida")
+	screen.queue_free()
+	state.season = saved
+	await r._frames(2)
+	return true

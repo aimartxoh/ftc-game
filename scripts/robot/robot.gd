@@ -21,8 +21,13 @@ const RELEASE_COLLISION_GRACE := 0.5
 const HANG_REACH := FieldSpec.SAMPLE_SIZE.z * 0.5 + FieldSpec.CHAMBER_PIPE * 0.5 + 0.01
 ## Para tomar un espécimen de la pared, la garra debe tocar su clip: distancia horizontal y
 ## diferencia de altura máximas.
-const WALL_GRAB_REACH := 0.09
-const WALL_GRAB_HEIGHT := 0.07
+## Espécimen de la pared: la garra tiene que estar casi encima del clip (pedido del usuario,
+## 2026-12-18: antes lo tomaba a 9 cm, "a distancia").
+const WALL_GRAB_REACH := 0.06
+const WALL_GRAB_HEIGHT := 0.035
+## Del piso: la muestra tiene que quedar entre las mandíbulas (hasta 6 cm menos que el ancho de
+## la garra a cada lado y 6 cm menos que su fondo), no en cualquier parte de la caja de la garra.
+const JAW_MARGIN := 0.06
 ## Distancia mínima entre la garra y la cara interior del muro.
 const CLAW_WALL_GAP := 0.012
 ## A qué distancia de la barra se detiene el clip (queda tocándola).
@@ -68,6 +73,8 @@ var hook := RobotHook.new(self)
 var lift_tip: Area3D
 var _intake_area: Area3D
 ## Altura de la garra en el frame anterior: para saber si bajó y cruzó una barra.
+## true mientras el elevador sube (subiendo, el espécimen sí choca con la barra de arriba).
+var _raising := false
 var _last_claw_y := 0.0
 
 
@@ -245,10 +252,15 @@ func _mechanism_probes(xform: Transform3D, lift: float, ext: float, hook_ext: fl
 	var claw_y := CLAW_BASE_HEIGHT + lift
 	if stats.has_claw or stats.extension_max > 0.0 or stats.lift_stages > 0:
 		var claw_skip := ["wall"]
-		if held_sample != null and held_sample.is_specimen:
-			claw_skip.append("chamber")
 		var claw_at := xform * Vector3(0, 0, side * (reach + ext))
-		probes.append([claw_at, claw_y - 0.035, claw_y + 0.06, CLAW_HALF_WIDTH, claw_skip])
+		var claw_half := CLAW_HALF_WIDTH
+		if held_sample != null and held_sample.is_specimen:
+			# Con un espécimen la garra choca con las barras como el espécimen (su grosor: 1.5 in).
+			# Solo pasa por la barra al bajar justo encima de ella: así se engancha el clip.
+			claw_half = FieldSpec.SAMPLE_SIZE.z * 0.5 + 0.005
+			if not _raising and _over_chamber(claw_at):
+				claw_skip.append("chamber")
+		probes.append([claw_at, claw_y - 0.035, claw_y + 0.06, claw_half, claw_skip])
 		if ext > 0.12:
 			probes.append([xform * Vector3(0, 0, side * (reach + ext * 0.5)), claw_y + 0.0, claw_y + 0.05, 0.03, claw_skip])
 	if stats.lift_stages > 0:
@@ -328,6 +340,7 @@ func _physics_process(delta: float) -> void:
 			or arm_hits_basket(global_transform, lift_height, extension):
 		extension = next_extension
 	var next_lift := clampf(lift_height + lift_input * stats.lift_speed * delta, 0.0, stats.lift_max_height)
+	_raising = next_lift > lift_height
 	# El elevador tampoco mete la garra en una canasta desde abajo o desde arriba.
 	if not arm_hits_basket(global_transform, next_lift, extension) \
 			or arm_hits_basket(global_transform, lift_height, extension):
@@ -419,6 +432,8 @@ func try_intake() -> bool:
 		# G411: no se controla una muestra de la alianza rival.
 		if not sample.can_score_for(alliance):
 			continue
+		if not between_jaws(sample.global_position):
+			continue
 		var d := sample.global_position.distance_to(claw_position())
 		if d < best_distance:
 			best = sample
@@ -427,6 +442,15 @@ func try_intake() -> bool:
 		return false
 	_grab(best)
 	return true
+
+
+## Si un punto del piso queda entre las mandíbulas de la garra (en el marco del robot).
+func between_jaws(point: Vector3) -> bool:
+	var local := global_transform.affine_inverse() * point
+	var claw := to_local(claw_position())
+	var half_side := maxf(stats.intake_size.x * 0.5 - JAW_MARGIN, 0.03)
+	var half_depth := maxf(stats.intake_size.z * 0.5 - JAW_MARGIN, 0.025)
+	return absf(local.x - claw.x) <= half_side and absf(local.z - claw.z) <= half_depth
 
 
 func _grab(sample: GameSample) -> void:
@@ -447,6 +471,12 @@ func _wall_specimen_at_claw() -> GameSample:
 			if Vector2(offset.x, offset.z).length() < WALL_GRAB_REACH and absf(offset.y) < WALL_GRAB_HEIGHT:
 				return sample
 	return null
+
+
+## La garra está sobre la línea del chamber de su alianza, a distancia de enganchar el clip.
+func _over_chamber(claw_at: Vector3) -> bool:
+	return absf(claw_at.x) < FieldSpec.CHAMBER_WIDTH * 0.5 - 0.03 \
+		and absf(claw_at.z - FieldSpec.chamber_z(alliance)) <= HANG_REACH
 
 
 ## Ayuda para el HUD: qué falta para colgar o tomar un espécimen ("" si nada que decir).

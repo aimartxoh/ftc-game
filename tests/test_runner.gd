@@ -62,6 +62,8 @@ func _initialize() -> void:
 		"test_strafe_needs_mecanum", "test_blocks_follow_parts", "test_practice_stops_at_30_seconds",
 		"test_workshop_moves_and_tips", "test_foul_flag_and_damage_in_match",
 		"test_pause_menu", "test_damage_alert_in_hub", "test_fallen_specimen_does_not_count",
+		"test_claw_needs_sample_between_jaws", "test_ai_loses_auto_when_bumped",
+		"test_specimen_cannot_pass_through_bar", "test_confirm_and_stop_practice",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
@@ -228,10 +230,14 @@ func test_autonomous_parks() -> bool:
 	check_eq(match_node.clock.phase, MatchClock.Phase.TRANSITION, "el autónomo terminó")
 	# Cada equipo de la IA cuya rutina incluye estacionarse lo logra (3 puntos cada uno).
 	var expected := [0, 0]
+	var planned := 0
 	for ai: RobotAI in match_node.ais:
-		if ai.auto_park:
+		planned += 1 if ai.auto_park else 0
+		# Un autónomo chocado pierde su camino (y ya no se estaciona).
+		if ai.auto_park and not ai.auto_lost:
 			expected[ai.robot.alliance] += 1
-	check(expected[0] + expected[1] >= 1, "algún autónomo de la IA incluye estacionarse")
+	print("  autónomos chocados: %d" % match_node.ais.filter(func(ai: RobotAI) -> bool: return ai.auto_lost).size())
+	check(planned >= 1, "algún autónomo de la IA incluye estacionarse")
 	for a: int in [0, 1]:
 		var score: AllianceScore = match_node.scores[a]
 		check(score.counts.get("park", 0) >= expected[a], "los que planean estacionarse lo logran")
@@ -372,8 +378,12 @@ func test_human_player_clips() -> bool:
 	sample.global_position = Vector3(center.x + 0.3, FieldSpec.SAMPLE_SIZE.y * 0.5 + 0.002, center.z)
 	sample.linear_velocity = Vector3.ZERO
 	match_node.clock.start()
-	await _frames(int(60 * (FieldSpec.SPECIMEN_CLIP_SECONDS + 0.5)))
+	await _frames(int(60 * (FieldSpec.SPECIMEN_CLIP_SECONDS + 0.2)))
+	var person: Person = match_node._venue.human_players[RED]
+	check(person.busy and sample.held, "se ve al human player recoger la muestra")
+	await _frames(int(60 * (HumanPlayer.PLACE_TO + 0.3)))
 	check(sample.is_specimen and sample.on_wall, "el human player hace espécimen la muestra roja y la cuelga en la pared")
+	check(not person.busy, "y vuelve a su lugar")
 	# Tomarlo: robot mirando a la pared (+Z), garra quieta tocando el clip, y recoger.
 	var robot: Robot = match_node.robot
 	robot.release()
@@ -743,8 +753,8 @@ func test_clip_after_two_seconds_in_zone() -> bool:
 	check(match_node.clock.phase == MatchClock.Phase.AUTO, "en el autónomo")
 	await _frames(int(60 * 1.6))
 	check(not inside.is_specimen, "a los 1.6 s todavía no es clip")
-	await _frames(int(60 * 0.6))
-	check(inside.is_specimen and inside.on_wall, "a los 2 s ya es clip y está en la pared")
+	await _frames(int(60 * (0.6 + HumanPlayer.PLACE_TO)))
+	check(inside.is_specimen and inside.on_wall, "a los 2 s el human player lo toma y lo cuelga en la pared")
 	check(not outside.is_specimen, "fuera del cuadrado no se vuelve clip")
 	match_node.queue_free()
 	await _frames(2)
@@ -806,7 +816,7 @@ func test_sample_touching_observation_wall_becomes_clip() -> bool:
 		sample.global_position = spots[key]
 		sample.freeze = false
 	match_node.clock.start()  # autónomo
-	await _frames(20)
+	await _frames(20 + int(60 * HumanPlayer.PLACE_TO))
 	var red_in: GameSample = picks["red_in"]
 	check(red_in.on_wall and red_in.is_specimen, "la roja que toca el muro del cuadrado se vuelve clip en la pared")
 	check(not (picks["blue_in"] as GameSample).on_wall, "una azul en el cuadrado rojo no")
