@@ -1,12 +1,15 @@
 extends SceneTree
 ## Captura de la pantalla del evento en una fase. Uso:
 ##   xvfb-run godot --rendering-driver vulkan --resolution 1600x900 --path . \
-##     --script res://tests/tools/hub_shot.gd -- <salida.png> [quals|selection|playoffs|done|damaged|worlds]
+##     --script res://tests/tools/hub_shot.gd -- <salida.png> [quals|selection|playoffs|done|damaged|worlds] [es|en]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var phase := args[1] if args.size() > 1 else "quals"
 	var state := root.get_node("GameState")
+	if args.size() > 2:
+		root.get_node("I18n").ready.connect(TranslationServer.set_locale.bind(args[2]), CONNECT_ONE_SHOT)
+		TranslationServer.set_locale.call_deferred(args[2])
 	state.set("persist", false)
 	var season := SeasonProgress.new()
 	state.set("season", season)
