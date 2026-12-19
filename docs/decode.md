@@ -101,22 +101,40 @@ Las garras, las correderas y el gancho de la temporada 1 no sirven. Cada tempora
    - Al acabar una temporada: seguir con la siguiente o repetirla. El programa del autónomo se guarda por temporada.
    - `DecodeSpec` (medidas), `DecodeRules` (puntos, rampa, patrón, base, RP) con pruebas.
    - `DecodeFieldBuilder` (campo 3D) y captura `tests/tools/decode_field_shot.gd`.
-2. **Partido jugable:**
+2. **Física de las pelotas (hecho, 2026-12-18, pedido del usuario):**
+   - `GameArtifact`: pelota con física de verdad y CCD.
+   - Rebotes medidos en las pruebas:
+     - Contra el foami: e ≈ 0.5, rebota 15-40 % de la altura.
+     - Pelota contra pelota: la quieta sale a ~0.9 m/s cuando le pega una a 1.5.
+     - Contra el muro y los paneles de la portería: e ≈ 0.6.
+     - Un robot que no se la traga la golpea y la manda rodando.
+   - Godot suma el rebote de los dos cuerpos que chocan, así que cada superficie tiene el suyo.
+   - Portería física: paneles, embudo inclinado adentro y arco abajo junto a la rampa.
+   - Rampa como en las fotos del campo real: canal de aluminio que cae fuerte (13 in, APROX) hasta la compuerta, con faldón del color de la alianza.
+   - `DecodeClassifier`:
+     - Cuenta lo que pasa por el SQUARE: CLASSIFIED si hay menos de 9 en la rampa, OVERFLOW si está llena (rueda sobre la fila, pasa sobre la compuerta y cae).
+     - Lee el orden de colores para el patrón.
+     - La compuerta se abre y la rampa se vacía.
+   - `GameArtifact.launch_velocity` calcula el tiro con el frenado del aire. 12 de 12 tiros desde la zona de lanzamiento entraron.
+3. **Partido jugable:**
    - Pelotas con física (`GameArtifact`).
    - Robot con intake, indexador de 3 y lanzador (apuntar, potencia, solo en zona de lanzamiento).
    - La portería clasifica a la rampa y la compuerta se abre al empujarla.
    - Overflow, depot, leave, base.
    - El obelisco muestra el MOTIF.
-   - HUD con rampa y patrón, y revisión de fin de periodo.
-3. **Taller y bloques:** piezas de DECODE en `PartsCatalog`, según la temporada. Bloques nuevos del autónomo:
+   - Marcador como el de la transmisión real (fotos del usuario):
+     - MOTIF del partido (3 pelotas de color) bajo el reloj.
+     - Pelotas por el SQUARE "n/36" (el umbral del RP de GOAL), LEAVE/BASE con ✓/✕ por robot y puntos de patrón.
+   - Revisión de fin de periodo.
+4. **Taller y bloques:** piezas de DECODE en `PartsCatalog`, según la temporada. Bloques nuevos del autónomo:
    - «Leer obelisco», «Encender intake», «Lanzar», «Apuntar a la portería», «Abrir compuerta», «Ir a la base».
    - Programa de ejemplo de la temporada 2.
-4. **IA y torneo:**
+5. **IA y torneo:**
    - `RobotAI` para DECODE: tomar pelotas → zona de lanzamiento → lanzar → abrir compuerta cuando la rampa está llena → base al final.
    - Perfiles de `TeamProfile` calibrados con resultados reales de DECODE (ftc-events: regionales 50-200, élite 300+).
    - RP de DECODE en `Tournament`.
-5. **Human player, faltas y daños:**
+6. **Human player, faltas y daños:**
    - Human player que mete pelotas por la zona de carga.
    - Faltas G408 (más de 3), G416 (lanzar fuera de zona), G417 (compuerta rival), G418, G427 (base en los últimos 20 s) y G425/G426 (túnel y zona de carga).
    - Daños por choque.
-6. **Cerrar:** `SEASONS[1].playable = true`, menú de fondo con el campo de la temporada 2, pruebas de partido completo, build web.
+7. **Cerrar:** `SEASONS[1].playable = true`, menú de fondo con el campo de la temporada 2, pruebas de partido completo, build web.

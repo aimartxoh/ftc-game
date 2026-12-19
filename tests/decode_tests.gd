@@ -65,3 +65,141 @@ func test_decode_field_layout() -> bool:
 	r.check_eq(DecodeSpec.spike_centers(red).size(), 3, "3 marcas por lado")
 	r.check_eq(DecodeSpec.PURPLE_ARTIFACTS + DecodeSpec.GREEN_ARTIFACTS, 36, "36 pelotas")
 	return true
+
+
+## Arma el campo de CIFRA en un nodo nuevo (con el clasificador de cada alianza).
+func _decode_world() -> Dictionary:
+	var world := Node3D.new()
+	r.root.add_child(world)
+	var builder := DecodeFieldBuilder.new()
+	var zones := builder.build(world)
+	var classifiers := {}
+	for alliance: FieldSpec.Alliance in [FieldSpec.Alliance.RED, FieldSpec.Alliance.BLUE]:
+		var classifier := DecodeClassifier.new()
+		world.add_child(classifier)
+		classifier.setup(builder, alliance, zones["squares"][alliance])
+		classifiers[alliance] = classifier
+	await r._frames(2)
+	return {"world": world, "builder": builder, "classifiers": classifiers}
+
+
+## Pone a rodar una pelota (con el giro que corresponde, sin patinar).
+func _roll(ball: GameArtifact, velocity: Vector3) -> void:
+	ball.linear_velocity = velocity
+	ball.angular_velocity = Vector3.UP.cross(velocity) / DecodeSpec.ARTIFACT_RADIUS
+
+
+func _ball(world: Node3D, color: String, pos: Vector3) -> GameArtifact:
+	var ball := GameArtifact.create(color)
+	world.add_child(ball)
+	ball.global_position = pos
+	return ball
+
+
+## Rebotes (pedido del usuario, 2026-12-18): contra el foami rebota poco (hueca y con agujeros),
+## contra otra pelota le pasa casi todo el impulso y contra el muro rebota más que en el piso.
+func test_artifact_bounces() -> bool:
+	var setup: Dictionary = await _decode_world()
+	var world: Node3D = setup["world"]
+	var drop := _ball(world, "P", Vector3(0.6, 1.0, 0.6))
+	var peak := 0.0
+	var bounced := false
+	for i in 150:
+		await r.physics_frame
+		if drop.linear_velocity.y > 0.05:
+			bounced = true
+		if bounced:
+			peak = maxf(peak, drop.global_position.y - DecodeSpec.ARTIFACT_RADIUS)
+		if bounced and drop.linear_velocity.y < -0.05:
+			break
+	var drop_height := 1.0 - DecodeSpec.ARTIFACT_RADIUS
+	r.check(peak > drop_height * 0.15 and peak < drop_height * 0.4, "rebote en el foami de 15-40 %% (salió %.2f m)" % peak)
+	# Una pelota rodando choca de frente con otra quieta.
+	var mover := _ball(world, "G", Vector3(0.2, DecodeSpec.ARTIFACT_RADIUS, -0.6))
+	var still := _ball(world, "P", Vector3(0.6, DecodeSpec.ARTIFACT_RADIUS, -0.6))
+	await r._frames(10)
+	_roll(mover, Vector3(1.5, 0, 0))
+	var kicked := 0.0
+	var mover_after := 9.0
+	for i in 40:
+		await r.physics_frame
+		kicked = maxf(kicked, still.linear_velocity.x)
+		if kicked > 0.1:
+			mover_after = minf(mover_after, mover.linear_velocity.x)
+	print("  pelota contra pelota: la quieta sale a %.2f m/s, la otra queda en %.2f" % [kicked, mover_after])
+	r.check(kicked > 0.6, "la quieta sale disparada (%.2f m/s)" % kicked)
+	r.check(mover_after < kicked, "y la que pegó se frena")
+	# Contra el muro del público.
+	var wall_ball := _ball(world, "P", Vector3(DecodeSpec.HALF - 0.4, DecodeSpec.ARTIFACT_RADIUS, 0.9))
+	await r._frames(10)
+	_roll(wall_ball, Vector3(2.0, 0, 0))
+	var back := 0.0
+	var before := 0.0
+	for i in 40:
+		await r.physics_frame
+		if wall_ball.linear_velocity.x > 0:
+			before = wall_ball.linear_velocity.x
+		back = minf(back, wall_ball.linear_velocity.x)
+	print("  contra el muro: llega a %.2f m/s y regresa a %.2f" % [before, -back])
+	r.check(back < -0.4, "rebota en el muro (%.2f m/s)" % back)
+	world.queue_free()
+	await r._frames(2)
+	return true
+
+
+## Un tiro desde la zona de lanzamiento entra por arriba, rebota adentro, rueda por el arco a la
+## rampa y queda CLASSIFIED; con la rampa llena la siguiente es OVERFLOW y pasa sobre la compuerta;
+## al abrir la compuerta la rampa se vacía.
+func test_shot_reaches_goal() -> bool:
+	var setup: Dictionary = await _decode_world()
+	var world: Node3D = setup["world"]
+	var red := FieldSpec.Alliance.RED
+	var classifier: DecodeClassifier = setup["classifiers"][red]
+	var aim := DecodeSpec.goal_aim(red)
+	var shots := [Vector3(-0.2, 0.35, -0.1), Vector3(-0.6, 0.35, 0.5), Vector3(-1.2, 0.35, 0.3)]
+	var balls: Array[GameArtifact] = []
+	for n in 10:
+		var from: Vector3 = shots[n % shots.size()]
+		r.check(DecodeSpec.in_launch_zone(from), "se tira desde la zona de lanzamiento")
+		var ball := _ball(world, "PG"[n % 2], from)
+		balls.append(ball)
+		ball.launch(from, GameArtifact.launch_velocity(from, aim, 0.35))
+		await r._frames(150)
+	await r._frames(120)
+	var classified := balls.filter(func(b: GameArtifact) -> bool: return b.classified == "classified").size()
+	r.check_eq(classified, 9, "9 clasificadas")
+	r.check_eq(balls[9].classified, "overflow", "la décima es overflow")
+	r.check_eq(classifier.ramp_colors().length(), 9, "9 en la rampa")
+	r.check_eq(classifier.ramp_colors(), "PGPGPGPGP", "en el orden en que entraron")
+	var over_at := balls[9].global_position
+	r.check(over_at.x > DecodeSpec.gate_x(), "la de overflow pasó sobre la compuerta (%s)" % over_at)
+	r.check_eq(classifier.through_square, 10, "10 pasaron por el SQUARE")
+	classifier.set_gate_open(true)
+	await r._frames(300)
+	r.check(classifier.ramp_colors().length() <= 1, "al abrir la compuerta se vacía la rampa")
+	world.queue_free()
+	await r._frames(2)
+	return true
+
+
+## Un robot que pasa por encima de una pelota sin tragársela la golpea y la manda rodando.
+func test_robot_knocks_artifact() -> bool:
+	var setup: Dictionary = await _decode_world()
+	var world: Node3D = setup["world"]
+	var ball := _ball(world, "G", Vector3(0.9, DecodeSpec.ARTIFACT_RADIUS, 1.1))
+	var robot := Robot.new()
+	robot.position = Vector3(1.5, 0.07, 1.1)
+	world.add_child(robot)
+	robot.driver_forward = Vector3(-1, 0, 0)
+	robot.driver_right = Vector3(0, 0, -1)
+	await r._frames(10)
+	robot.drive_input = Vector2(0, 1)
+	var fastest := 0.0
+	for i in 60:
+		await r.physics_frame
+		fastest = maxf(fastest, ball.linear_velocity.length())
+	r.check(fastest > 0.8, "el golpe la lanza (%.2f m/s)" % fastest)
+	r.check(ball.global_position.x < 0.7, "y rueda hacia donde iba el robot")
+	world.queue_free()
+	await r._frames(2)
+	return true

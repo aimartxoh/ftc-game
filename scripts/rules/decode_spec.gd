@@ -36,7 +36,7 @@ const DEPOT_LENGTH := 30.0 * INCH
 ## Rampa del clasificador: 9 pelotas; la compuerta (GATE) la cierra y empuja ~2 in para abrir.
 const RAMP_CAPACITY := 9
 const RAMP_LENGTH := 46.5 * INCH  # APROX: el largo del túnel que corre a su lado
-const RAMP_DROP := 4.0 * INCH  # APROX: desnivel de la rampa
+const RAMP_DROP := 13.0 * INCH  # APROX (fotos del campo real del usuario): la rampa cae fuerte hacia la compuerta
 const GATE_HEIGHT := 3.0 * INCH  # borde de abajo de la palanca sobre la loseta
 const GATE_TRAVEL := 2.0 * INCH
 const GATE_ZONE := Vector2(10.0 * INCH, 2.75 * INCH)
