@@ -17,6 +17,10 @@ const PICK_AT := 0.45
 const CLIP_AT := 0.95
 const PLACE_FROM := 1.2
 const PLACE_TO := 1.55
+## Un espécimen que se cayó de la pared ya trae su clip: el human player lo levanta y lo vuelve a
+## colgar casi de inmediato (pedido del usuario, 2026-12-18), en cuanto queda quieto en su zona.
+const REHANG_REST := 0.25
+const REHANG_SPEED := 1.8
 
 var samples: Array[GameSample] = []
 var robots: Array[Robot] = []
@@ -41,8 +45,13 @@ func update(delta: float) -> void:
 				_time_in_zone.erase(sample)
 				continue
 			var pos := sample.global_position
-			# Un espécimen que la garra tiró de la pared no vuelve al instante (sí tras 2 s en la zona).
-			if not sample.is_specimen and FieldSpec.touches_observation_wall(pos, alliance):
+			if sample.is_specimen and FieldSpec.in_observation_zone(pos, alliance):
+				# Se cayó de la pared: en cuanto queda quieto, el human player lo vuelve a colgar.
+				var resting := sample.linear_velocity.length() < 0.05
+				_time_in_zone[sample] = (_time_in_zone.get(sample, 0.0) + delta) if resting else 0.0
+				if _time_in_zone[sample] >= REHANG_REST:
+					ready.append(sample)
+			elif not sample.is_specimen and FieldSpec.touches_observation_wall(pos, alliance):
 				ready.append(sample)
 			elif FieldSpec.in_observation_zone(pos, alliance):
 				_time_in_zone[sample] = _time_in_zone.get(sample, 0.0) + delta
@@ -68,10 +77,11 @@ func _start_job(sample: GameSample, alliance: FieldSpec.Alliance, slot: int) -> 
 	sample.set_carried(true)
 	sample.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	sample.freeze = true
-	jobs[alliance] = {"sample": sample, "slot": slot, "t": 0.0, "from": sample.global_position}
+	jobs[alliance] = {"sample": sample, "slot": slot, "t": 0.0, "from": sample.global_position,
+		"speed": REHANG_SPEED if sample.is_specimen else 1.0}
 	var person: Person = people.get(alliance)
 	if person and is_instance_valid(person):
-		person.start_work()
+		person.start_work(1.5 * float(jobs[alliance]["speed"]))
 
 
 func _work(alliance: FieldSpec.Alliance, delta: float) -> void:
@@ -82,7 +92,7 @@ func _work(alliance: FieldSpec.Alliance, delta: float) -> void:
 	if not is_instance_valid(sample):
 		jobs.erase(alliance)
 		return
-	job["t"] = float(job["t"]) + delta
+	job["t"] = float(job["t"]) + delta * float(job.get("speed", 1.0))
 	var t: float = job["t"]
 	var wall := FieldSpec.wall_specimen_slot(alliance, int(job["slot"]))
 	var hands := _hands(alliance, wall)

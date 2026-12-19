@@ -306,3 +306,31 @@ func test_confirm_and_stop_practice() -> bool:
 	state.season = saved
 	await r._frames(2)
 	return true
+
+
+## Un espécimen que la garra tira de la pared cae a la zona y el human player lo vuelve a colgar
+## casi de inmediato (ya trae su clip).
+func test_human_rehangs_knocked_specimen() -> bool:
+	var match_node: Node3D = (load(MATCH_SCENE) as PackedScene).instantiate()
+	r.root.add_child(match_node)
+	await r._frames(3)
+	match_node._audio.muted = true
+	var sample: GameSample = null
+	for each: GameSample in match_node.samples:
+		if each.color == FieldSpec.SampleColor.RED and not each.is_specimen:
+			sample = each
+			break
+	sample.make_specimen()
+	var hp: HumanPlayer = match_node.human_players
+	hp.hang_on_wall(sample, FieldSpec.Alliance.RED, 0)
+	match_node.clock.start()
+	await r._frames(5)
+	sample.on_wall = false  # como en _knock_wall_specimens
+	sample.freeze = false
+	await r._frames(int(60 * 0.6))
+	r.check(not sample.on_wall, "se cayó de la pared")
+	await r._frames(int(60 * 2.0))
+	r.check(sample.on_wall and sample.is_specimen, "y a los ~2 s el human player ya lo volvió a colgar")
+	match_node.queue_free()
+	await r._frames(2)
+	return true

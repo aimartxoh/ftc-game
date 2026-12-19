@@ -135,9 +135,9 @@ func _update_pickup() -> void:
 
 
 ## Human player: se agacha a recoger (clip "pickup", 1.5 veces más rápido).
-func start_work() -> void:
+func start_work(speed := 1.5) -> void:
 	busy = true
-	player.speed_scale = 1.5
+	player.speed_scale = speed
 	player.play("pickup", 0.15)
 
 
