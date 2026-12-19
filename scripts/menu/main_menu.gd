@@ -13,6 +13,8 @@ const ENGINEERING_SCENE := "res://scenes/workshop/engineering_workshop.tscn"
 const TEAM_SCENE := "res://scenes/menu/team_setup.tscn"
 
 var start_button: Button
+## Botones para elegir la temporada (uno por temporada; el de la actual va marcado).
+var season_buttons: Array[Button] = []
 
 
 func _ready() -> void:
@@ -90,6 +92,7 @@ func _build_ui() -> void:
 	top_gap.custom_minimum_size = Vector2(0, 40)
 	column.add_child(top_gap)
 	column.add_child(buttons)
+	buttons.add_child(_season_picker())
 	start_button = Button.new()
 	start_button.text = "MENU_CONTINUE" if not GameState.season.results.is_empty() else "MENU_START"
 	start_button.theme_type_variation = "PrimaryButton"
@@ -116,6 +119,48 @@ func _build_ui() -> void:
 	steps.add_child(_step_card("02", "STEP_1_TITLE", "STEP_1_DESC"))
 	steps.add_child(_step_card("03", "STEP_2_TITLE", "STEP_2_DESC"))
 	column.add_child(_label("MENU_FOOTER", 15, Color(1, 1, 1, 0.55), 0, HORIZONTAL_ALIGNMENT_LEFT))
+
+
+## Elegir temporada desde el inicio (pedido del usuario, 2026-12-18). Cambiar a otra empieza esa
+## temporada desde el principio; si la actual ya tiene avance, se pide confirmación.
+func _season_picker() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var heading := _label("MENU_SEASON", 20, GameTheme.CYAN, 0, HORIZONTAL_ALIGNMENT_LEFT)
+	heading.add_theme_font_override("font", GameTheme.FONT_HEAD)
+	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(heading)
+	season_buttons.clear()
+	for index in SeasonProgress.SEASONS.size():
+		var info: Dictionary = SeasonProgress.SEASONS[index]
+		var button := Button.new()
+		button.toggle_mode = true
+		button.button_pressed = index == GameState.season.season
+		button.text = tr("MENU_SEASON_PICK") % [index + 1, info["game"]]
+		if not bool(info["playable"]):
+			button.text += " · " + tr("MENU_SEASON_BUILDING")
+		button.custom_minimum_size = Vector2(200, 48)
+		button.add_theme_font_size_override("font_size", 20)
+		button.pressed.connect(pick_season.bind(index))
+		season_buttons.append(button)
+		row.add_child(button)
+	return row
+
+
+## Cambia a la temporada `index` (pide confirmación si se pierde avance).
+func pick_season(index: int) -> void:
+	var season := GameState.season
+	if index == season.season:
+		season_buttons[index].button_pressed = true
+		return
+	season_buttons[index].button_pressed = false
+	var change := func() -> void:
+		GameState.reset_season(index)
+		get_tree().reload_current_scene()
+	if season.has_progress():
+		Confirm.ask(self, tr("CONFIRM_SWITCH_SEASON") % (season.season + 1), tr("CONFIRM_YES_SWITCH"), change)
+	else:
+		change.call()
 
 
 func _menu_button(key: String, scene: String) -> Button:

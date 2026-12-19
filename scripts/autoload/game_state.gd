@@ -208,16 +208,25 @@ func close_event() -> void:
 
 
 func start_next_season() -> void:
+	season.saved_programs[str(season.season)] = season.program
 	season.next_season()
+	season.program = season.saved_programs.get(str(season.season), [])
 	last_result = {}
 	save()
 
 
-func reset_season() -> void:
-	var kept := season.program
+## Empieza de cero la temporada `index` (-1 = la misma). El equipo, la dificultad y el sonido se
+## quedan; el programa del autónomo se guarda por temporada (cada juego tiene sus propios bloques).
+func reset_season(index := -1) -> void:
 	var old := season
+	var programs := old.saved_programs.duplicate(true)
+	programs[str(old.season)] = old.program
 	season = SeasonProgress.new()
-	season.program = kept
+	season.start_season(old.season if index < 0 else index)
+	season.garage = RobotGarage.new()
+	season.saved_programs = programs
+	season.program = programs.get(str(season.season), [])
+	season.team_country = old.team_country
 	season.team_number = old.team_number
 	season.team_name = old.team_name
 	season.team_registered = old.team_registered

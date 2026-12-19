@@ -59,6 +59,8 @@ var difficulty := 1
 var practice_result := {}
 ## Eventos cuyo letrero de campeones ya se mostró (clave de evento), para no repetirlo.
 var celebrated_events: Array = []
+## Programa del autónomo de cada temporada que no se está jugando ({"0": [...], "1": [...]}).
+var saved_programs := {}
 var sound_on := true
 var volume := 0.8
 ## Dinero, piezas e inventario del robot (taller de ingeniería).
@@ -173,7 +175,13 @@ func _go_to(next: Stage) -> void:
 
 
 func next_season() -> void:
-	season += 1
+	start_season(season + 1)
+
+
+## Empieza desde cero la temporada `index` (pedido del usuario, 2026-12-18: al acabar la 1 se
+## sigue con la 2 o se repite la 1, y desde el menú se elige cuál jugar). El equipo se queda.
+func start_season(index: int) -> void:
+	season = clampi(index, 0, SEASONS.size() - 1)
 	stage = Stage.REGIONAL
 	regional = 0
 	qualified = false
@@ -183,7 +191,13 @@ func next_season() -> void:
 	results = []
 	finished_worlds = false
 	world_champion = false
+	practice_result = {}
 	garage.start_season()
+
+
+## Ya hay avance en la temporada (para pedir confirmación antes de cambiarla o reiniciarla).
+func has_progress() -> bool:
+	return not results.is_empty() or tournament != null or stage != Stage.REGIONAL or regional > 0
 
 
 ## Firma de un programa con un robot: si cambia cualquiera, la práctica guardada ya no vale.
@@ -205,7 +219,7 @@ func save(path := SAVE_PATH) -> Error:
 	for key: String in [
 		"season", "stage", "regional", "qualified", "practice", "choice_pending", "results",
 		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered", "team_country",
-		"difficulty", "sound_on", "volume", "practice_result", "celebrated_events",
+		"difficulty", "sound_on", "volume", "practice_result", "celebrated_events", "saved_programs",
 	]:
 		config.set_value("season", key, get(key))
 	config.set_value("season", "tournament", tournament.to_dict() if tournament else {})
@@ -221,7 +235,7 @@ static func load_or_new(path := SAVE_PATH) -> SeasonProgress:
 	for key: String in [
 		"season", "stage", "regional", "qualified", "practice", "choice_pending", "results",
 		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered", "team_country",
-		"difficulty", "sound_on", "volume", "practice_result", "celebrated_events",
+		"difficulty", "sound_on", "volume", "practice_result", "celebrated_events", "saved_programs",
 	]:
 		if config.has_section_key("season", key):
 			progress.set(key, config.get_value("season", key))

@@ -367,6 +367,21 @@ const MESSAGES := {
 	"ZONE_OWN_COLOR": ["las de su color", "its alliance-color marks"],
 	"ZONE_SUBMERSIBLE": ["el sumergible", "the submersible"],
 	"MENU_CONTINUE": ["Continuar temporada", "Continue season"],
+	"MENU_SEASON": ["TEMPORADA", "SEASON"],
+	"MENU_SEASON_PICK": ["%d · %s", "%d · %s"],
+	"MENU_SEASON_BUILDING": ["en construcción", "under construction"],
+	"CONFIRM_SWITCH_SEASON": [
+		"Cambiar de temporada empieza la nueva desde el principio y borra el avance de la Temporada %d"
+		+ " (el equipo y el programa de cada temporada se guardan).",
+		"Switching seasons starts the new one from the beginning and erases your Season %d progress"
+		+ " (your team and each season's program are kept).",
+	],
+	"CONFIRM_YES_SWITCH": ["Sí, cambiar de temporada", "Yes, switch season"],
+	"BTN_RESTART_SEASON_N": ["Volver a jugar la Temporada %d", "Play Season %d again"],
+	"CONFIRM_RESTART_DONE": [
+		"Se borran los resultados de esta temporada y empieza de nuevo desde el Regional 1.",
+		"This season's results are erased and it starts again from Regional 1.",
+	],
 	"SEASON_1_TITLE": ["Temporada 1 · %s", "Season 1 · %s"],
 	"SEASON_2_TITLE": ["Temporada 2 · %s", "Season 2 · %s"],
 	"SEASON_RULES": [

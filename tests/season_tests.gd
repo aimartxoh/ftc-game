@@ -387,3 +387,36 @@ func test_champion_banner() -> bool:
 	state.season = saved
 	await r._frames(2)
 	return true
+
+
+## Elegir temporada y repetirla (pedido del usuario, 2026-12-18): el equipo se queda, el programa
+## de cada temporada se guarda aparte y al acabar la 1 se puede seguir con la 2 o repetir la 1.
+func test_choose_and_restart_season() -> bool:
+	var state := r.root.get_node("GameState")
+	var saved: SeasonProgress = state.season
+	state.season = SeasonProgress.new()
+	state.season.team_name = "Prueba"
+	state.season.program = [{"type": "drive"}]
+	state.season.results = [{"event": "EVENT_REGIONAL"}]
+	r.check(state.season.has_progress(), "con resultados hay avance")
+	state.reset_season(1)
+	r.check_eq(state.season.season, 1, "ahora es la temporada 2")
+	r.check_eq(state.season.team_name, "Prueba", "el equipo se queda")
+	r.check(state.season.results.is_empty() and not state.season.has_progress(), "empieza de cero")
+	r.check(state.season.program.is_empty(), "la temporada 2 tiene su propio programa")
+	r.check_eq(state.season.garage.money, PartsCatalog.START_MONEY, "presupuesto inicial")
+	state.reset_season(0)
+	r.check_eq(state.season.program, [{"type": "drive"}], "al volver, el programa de la 1 sigue ahí")
+	state.season.stage = SeasonProgress.Stage.DONE
+	state.reset_season()
+	r.check(state.season.season == 0 and state.season.stage == SeasonProgress.Stage.REGIONAL, "repetir la 1")
+	state.season.stage = SeasonProgress.Stage.DONE
+	state.start_next_season()
+	r.check_eq(state.season.season, 1, "o seguir con la 2")
+	var path := "user://test_season_pick.cfg"
+	state.season.save(path)
+	var loaded := SeasonProgress.load_or_new(path)
+	r.check(loaded.season == 1 and loaded.saved_programs.has("0"), "se guarda la temporada y los programas")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	state.season = saved
+	return true

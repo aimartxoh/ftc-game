@@ -21,6 +21,8 @@ const BLUE_TEXT := Color(0.55, 0.72, 1.0)
 var next_button: Button
 var workshop_button: Button
 var simulate_button: Button
+## "Volver a jugar la temporada" (solo al terminarla).
+var restart_button: Button
 var _column: VBoxContainer
 ## Último aviso de la selección (por ejemplo, un equipo que rechazó tu invitación).
 var _notice := ""
@@ -357,6 +359,14 @@ func _season_panel(season: SeasonProgress, parent: VBoxContainer) -> void:
 		elif season.finished_worlds:
 			key = "SEASON_OVER_WORLDS"
 		parent.add_child(_label(tr(key), 22, GOLD))
+		# Al acabar (ganando o no): seguir con la siguiente temporada (botón principal) o repetir esta.
+		restart_button = _button("BTN_RESTART_SEASON_N", func() -> void:
+			Confirm.ask(self, tr("CONFIRM_RESTART_DONE"), tr("CONFIRM_YES_RESET"), func() -> void:
+				GameState.reset_season()
+				_build()))
+		restart_button.text = tr("BTN_RESTART_SEASON_N") % (season.season + 1)
+		restart_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		parent.add_child(restart_button)
 	elif not season.is_playable():
 		parent.add_child(_label(tr("SEASON_NOT_BUILT") % season.season_info()["game"], 22, GOLD))
 

@@ -28,6 +28,7 @@ func _initialize() -> void:
 		"test_online_setup", "test_clock_follows_host", "test_scores_travel",
 		"test_player_profile_from_robot", "test_simulate_player_match", "test_backup_roundtrip", "test_sound_setting",
 		"test_auto_estimate_follows_claw_height", "test_practice_result_beats_estimate", "test_worlds_flags",
+		"test_decode_points", "test_decode_ramp_and_pattern", "test_decode_base_and_rp", "test_decode_field_layout",
 	]
 	var extra: Object = load("res://tests/tournament_tests.gd").new(self)
 	var engineering: Object = load("res://tests/engineering_tests.gd").new(self)
@@ -36,7 +37,8 @@ func _initialize() -> void:
 	var damage: Object = load("res://tests/damage_tests.gd").new(self)
 	var online: Object = load("res://tests/online_tests.gd").new(self)
 	var season_suite: Object = load("res://tests/season_tests.gd").new(self)
-	var suites: Array[Object] = [self, extra, engineering, strategy, build, damage, online, season_suite]
+	var decode: Object = load("res://tests/decode_tests.gd").new(self)
+	var suites: Array[Object] = [self, extra, engineering, strategy, build, damage, online, season_suite, decode]
 	for test_name: String in pure_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
 		if target.call(test_name) != true:
@@ -64,7 +66,7 @@ func _initialize() -> void:
 		"test_pause_menu", "test_damage_alert_in_hub", "test_fallen_specimen_does_not_count",
 		"test_claw_needs_sample_between_jaws", "test_ai_loses_auto_when_bumped",
 		"test_specimen_cannot_pass_through_bar", "test_confirm_and_stop_practice",
-		"test_human_rehangs_knocked_specimen", "test_champion_banner",
+		"test_human_rehangs_knocked_specimen", "test_champion_banner", "test_choose_and_restart_season",
 	]
 	for test_name: String in physics_tests:
 		var target: Object = suites.filter(func(suite: Object) -> bool: return suite.has_method(test_name))[0]
