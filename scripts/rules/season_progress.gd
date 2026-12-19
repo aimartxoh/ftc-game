@@ -57,6 +57,8 @@ var difficulty := 1
 ## especímenes, muestras, si se estacionó y su recorrido. La junta de estrategia lo usa en vez de
 ## la estimación cuando el programa y el robot son los mismos (ver `measured_plan`).
 var practice_result := {}
+## Eventos cuyo letrero de campeones ya se mostró (clave de evento), para no repetirlo.
+var celebrated_events: Array = []
 var sound_on := true
 var volume := 0.8
 ## Dinero, piezas e inventario del robot (taller de ingeniería).
@@ -203,7 +205,7 @@ func save(path := SAVE_PATH) -> Error:
 	for key: String in [
 		"season", "stage", "regional", "qualified", "practice", "choice_pending", "results",
 		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered", "team_country",
-		"difficulty", "sound_on", "volume", "practice_result",
+		"difficulty", "sound_on", "volume", "practice_result", "celebrated_events",
 	]:
 		config.set_value("season", key, get(key))
 	config.set_value("season", "tournament", tournament.to_dict() if tournament else {})
@@ -219,7 +221,7 @@ static func load_or_new(path := SAVE_PATH) -> SeasonProgress:
 	for key: String in [
 		"season", "stage", "regional", "qualified", "practice", "choice_pending", "results",
 		"finished_worlds", "world_champion", "program", "team_number", "team_name", "team_registered", "team_country",
-		"difficulty", "sound_on", "volume", "practice_result",
+		"difficulty", "sound_on", "volume", "practice_result", "celebrated_events",
 	]:
 		if config.has_section_key("season", key):
 			progress.set(key, config.get_value("season", key))

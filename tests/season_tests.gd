@@ -334,3 +334,56 @@ func test_human_rehangs_knocked_specimen() -> bool:
 	match_node.queue_free()
 	await r._frames(2)
 	return true
+
+
+## Ganar un evento muestra el letrero de campeones (una sola vez); la subcampeona, el de
+## subcampeones; quien no llega a la final, ninguno.
+func test_champion_banner() -> bool:
+	var state := r.root.get_node("GameState")
+	var saved: SeasonProgress = state.season
+	state.season = SeasonProgress.new()
+	state.season.garage.installed = PartsCatalog.COMPETITIVE_BUILD.duplicate()
+	var t: Tournament = state.tournament()
+	while t.phase == Tournament.Phase.QUALS:
+		t.record_qual(t.simulate_match(t.player_match["red"], t.player_match["blue"]))
+	var guard := 0
+	while t.phase == Tournament.Phase.SELECTION and guard < 40:
+		guard += 1
+		var step := t.advance_selection()
+		if step == "invited":
+			t.player_answer(true)
+		elif step == "pick":
+			for idx: int in t.rankings():
+				if idx != t.player and t.can_be_invited(idx) and t.player_pick(idx):
+					break
+	guard = 0
+	while t.phase != Tournament.Phase.DONE and guard < 30:
+		guard += 1
+		var next := t.next_playoff()
+		if next.is_empty():
+			break
+		t.record_playoff(next["id"], 150, 60)
+	r.check_eq(t.player_finish(), "FINISH_WINNER", "ganamos el regional")
+	var hub: Control = (load(HUB_SCENE) as PackedScene).instantiate()
+	r.root.add_child(hub)
+	await r._frames(4)
+	var banners := hub.find_children("*", "ChampionScreen", true, false)
+	r.check_eq(banners.size(), 1, "sale el letrero de campeones")
+	if banners.size() == 1:
+		var banner: ChampionScreen = banners[0]
+		r.check_eq(banner.title_text, tr("CHAMPION_REGIONAL"), "dice CAMPEONES")
+		r.check_eq(banner.teams.size(), 2, "con los dos equipos de la alianza")
+		banner.close()
+	hub._build()
+	await r._frames(4)
+	r.check(hub.find_children("*", "ChampionScreen", true, false).is_empty(), "y no se repite")
+	t.champion = -99
+	t.finalist = t.player_alliance()
+	var silver: ChampionScreen = hub.champion_screen(t, "Regional 1")
+	r.check(silver != null and silver.kind == "finalist", "subcampeones también tienen su letrero")
+	if silver:
+		silver.free()
+	hub.queue_free()
+	state.season = saved
+	await r._frames(2)
+	return true

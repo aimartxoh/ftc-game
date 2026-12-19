@@ -94,6 +94,7 @@ func _build() -> void:
 	body.add_child(_scroll(left))
 	var t := GameState.tournament()
 	_damage_alert(left)
+	_maybe_celebrate.call_deferred(t)
 	if t != null:
 		_event_panel(t, left)
 		body.add_child(_rankings_panel(t))
@@ -142,6 +143,55 @@ func simulate_match() -> void:
 
 
 ## Robot dañado en el último partido: aviso grande con las piezas rotas y botón al taller.
+## Letrero de campeones al terminar un evento ganado (una vez por evento; se guarda).
+func _maybe_celebrate(t: Tournament) -> void:
+	if t == null or t.phase != Tournament.Phase.DONE:
+		return
+	var season := GameState.season
+	var key := "%d:%s:%d" % [season.season, season.event_key(), t.seed_value]
+	if season.celebrated_events.has(key):
+		return
+	var screen := champion_screen(t, season.event_label(tr))
+	if screen == null:
+		return
+	season.celebrated_events.append(key)
+	GameState.save()
+	add_child(screen)
+
+
+## Pantalla de campeones para el resultado del jugador (null si no ganó nada que festejar).
+func champion_screen(t: Tournament, event_name: String) -> ChampionScreen:
+	var screen := ChampionScreen.new()
+	match t.player_finish():
+		"FINISH_WORLD_CHAMPION":
+			screen.kind = "world"
+			screen.title_text = tr("CHAMPION_WORLD")
+		"FINISH_DIVISION_CHAMPION":
+			screen.kind = "division"
+			screen.title_text = tr("CHAMPION_DIVISION")
+		"FINISH_WINNER":
+			screen.kind = "champion"
+			screen.title_text = tr("CHAMPION_NATIONAL") if t.level == Tournament.Level.NATIONAL \
+				else tr("CHAMPION_REGIONAL")
+		"FINISH_FINALIST":
+			screen.kind = "finalist"
+			screen.title_text = tr("CHAMPION_FINALIST")
+		_:
+			screen.free()
+			return null
+	screen.subtitle = event_name.to_upper()
+	if t.level != Tournament.Level.WORLDS and t.player_advanced():
+		screen.detail = tr("CHAMPION_TO_WORLDS") if t.level == Tournament.Level.NATIONAL \
+			else tr("CHAMPION_TO_NATIONAL")
+	var ours := t.player_alliance()
+	var members: Array = t.alliances[ours - 1] if ours > 0 else [t.player]
+	for idx: int in members:
+		var team: TeamProfile = t.teams[idx]
+		var team_name := GameState.team_name if idx == t.player else team.name
+		screen.teams.append({"number": team.number, "name": team_name, "country": team.country})
+	return screen
+
+
 func _damage_alert(parent: VBoxContainer) -> void:
 	var garage := GameState.season.garage
 	if garage.damaged.is_empty():
