@@ -81,6 +81,17 @@ En la temporada 1 el robot era elevador + corredera + garra + gancho. En DECODE 
 | Empujador de compuerta | abrir la GATE sin soltar pelotas al rival | brazo corto o el propio chasis |
 | Elevador de final | que los dos robots quepan completos en la base (uno sube al otro) | rampa o elevador de 38 in |
 
+Referencias que mandó el usuario (2026-12-18). Son fotos y renders de robots reales y no se copian: solo sirven para sacar los tipos de robot que la IA y el taller deben poder armar.
+
+| Tipo | Cómo es | Uso en el juego |
+| --- | --- | --- |
+| Flywheel con capucha | Una rueda arriba de la pelota con capucha curva (hood) ajustable. Intake de rodillos al frente, chasis mecanum de marco abierto. | Lanzador "bueno/élite": tiro con arco, distancia ajustable. |
+| Doble rueda horizontal | Dos ruedas naranjas lado a lado; canasta de malla arriba para 3 pelotas. Omni + ruedas de tracción. | Robot "débil/medio", tipo robot de inicio; tiro casi fijo. |
+| Rampa con rodillos de liga | Rodillos de tubo de goma suben las pelotas por una rampa con cadena y un brazo largo. | Intake de banda (rápido, toma del piso en movimiento). |
+| Catapulta / brazo | Brazo que golpea la pelota hacia arriba. | Lanzador barato y poco preciso. |
+| Caja compacta con indexador | Todo encerrado, con torreta o rueda lateral. | Robot élite: carrusel con sensor de color para el MOTIF. |
+| Orugas / tanque con canasta | Guarda 3 pelotas arriba; lanzador al fondo. | Variante de tracción (no se desplaza de lado). |
+
 Las garras, las correderas y el gancho de la temporada 1 no sirven. Cada temporada empieza con el chasis base y lo ahorrado, como ya pasa.
 
 ## 6. Plan de construcción (mismo esquema que la temporada 1)
