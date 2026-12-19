@@ -128,6 +128,8 @@ pip install "gdtoolkit==4.*" && gdlint scripts tests
 
 - Letrero de campeones (pedido del usuario, 2026-12-18: "que se le dé valor a la victoria"): al terminar un evento, si nuestra alianza ganó sale `ChampionScreen` a pantalla completa (rayos dorados que giran, copa dibujada, confeti, el evento, "¡CAMPEONES!" / "¡CAMPEONES NACIONALES!" / "¡CAMPEONES DE DIVISIÓN!" / "¡CAMPEONES DEL MUNDO!", los dos equipos con sus banderas en el Mundial y "¡Clasificados al Nacional/Mundial!"); la subcampeona tiene su versión plateada "¡SUBCAMPEONES!". Una vez por evento (`SeasonProgress.celebrated_events`, se guarda). La ovación del público ya sonaba al cerrar el evento.
 
+- Modo en línea retirado del menú (decisión del usuario, 2026-12-18: es muy difícil coincidir en alianzas; el juego queda de un solo jugador). El código (`Online`, `MatchNet`, `online_lobby`, `server/`) sigue en el repo sin entrada desde el menú; sus pruebas siguen corriendo.
+
 ## Pendiente conocido
 
 - El país del jugador está fijo en México (no hay opción para cambiarlo todavía). En el partido del Mundial las banderas solo salen en las pantallas del evento, no en el campo.

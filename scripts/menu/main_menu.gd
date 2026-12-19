@@ -4,12 +4,13 @@ extends Node
 ## de cada competencia (mejorar el robot, programar el autónomo, competir como driver).
 ## Los textos usan claves que Godot traduce solo.
 
+## Solo para la prueba automática de dos procesos: el menú ya no ofrece el modo en línea.
+const ONLINE_SCENE := "res://scenes/menu/online_lobby.tscn"
 const MATCH_SCENE := "res://scenes/match/match.tscn"
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
 const SETTINGS_SCENE := "res://scenes/menu/controls_settings.tscn"
 const ENGINEERING_SCENE := "res://scenes/workshop/engineering_workshop.tscn"
 const TEAM_SCENE := "res://scenes/menu/team_setup.tscn"
-const ONLINE_SCENE := "res://scenes/menu/online_lobby.tscn"
 
 var start_button: Button
 
@@ -100,9 +101,6 @@ func _build_ui() -> void:
 	var workshop := _menu_button("BTN_ENGINEERING", ENGINEERING_SCENE)
 	workshop.disabled = not GameState.season.is_playable()
 	buttons.add_child(workshop)
-	var online := _menu_button("MENU_ONLINE", ONLINE_SCENE)
-	online.disabled = not GameState.season.team_registered
-	buttons.add_child(online)
 	if GameState.season.team_registered:
 		buttons.add_child(_menu_button("MENU_TEAM", TEAM_SCENE))
 	buttons.add_child(_menu_button("MENU_SETTINGS", SETTINGS_SCENE))
