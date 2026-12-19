@@ -6,6 +6,11 @@ extends Control
 
 const SEASON_SCENE := "res://scenes/season/season_hub.tscn"
 const MENU_SCENE := "res://scenes/menu/main_menu.tscn"
+## Nombres ficticios para «Nombre al azar» (por si en el celular no aparece el teclado).
+const RANDOM_NAMES := [
+	"Engranes del Valle", "Tornillos Locos", "Chispa Robótica", "Los Ingeniosos", "Circuito Jaguar",
+	"Robo Halcones", "Piñones de Fuego", "Código Volcán", "Mecha Colibrí", "Rueda Libre",
+]
 
 var name_edit: LineEdit
 var number_edit: LineEdit
@@ -41,7 +46,16 @@ func _ready() -> void:
 	name_edit.add_theme_font_size_override("font_size", 30)
 	name_edit.add_theme_font_override("font", GameTheme.FONT_HEAD)
 	name_edit.text_changed.connect(func(_t: String) -> void: _validate())
-	box.add_child(name_edit)
+	name_edit.gui_input.connect(_touch_prompt.bind(name_edit, "TEAM_NAME"))
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 12)
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(name_edit)
+	var random_name := Button.new()
+	random_name.text = tr("TEAM_NAME_RANDOM")
+	random_name.pressed.connect(roll_name)
+	name_row.add_child(random_name)
+	box.add_child(name_row)
 	box.add_child(_label(tr("TEAM_NUMBER"), 20, GameTheme.GOLD))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -52,6 +66,7 @@ func _ready() -> void:
 	number_edit.add_theme_font_size_override("font_size", 40)
 	number_edit.add_theme_font_override("font", GameTheme.FONT_TITLE)
 	number_edit.text_changed.connect(func(_t: String) -> void: _validate())
+	number_edit.gui_input.connect(_touch_prompt.bind(number_edit, "TEAM_NUMBER"))
 	row.add_child(number_edit)
 	var dice := Button.new()
 	dice.text = tr("TEAM_NUMBER_RANDOM")
@@ -82,6 +97,30 @@ func _ready() -> void:
 		roll_number()
 	_validate()
 	name_edit.call_deferred("grab_focus")
+
+
+func roll_name() -> void:
+	name_edit.text = RANDOM_NAMES[_rng.randi() % RANDOM_NAMES.size()]
+	_validate()
+
+
+## En el navegador del celular (pedido del usuario, 2026-12-18: "no me registra nada") el teclado
+## del teléfono no sale para los campos de Godot. Al tocarlos se abre el cuadro de texto del propio
+## navegador (window.prompt) y lo escrito pasa al campo. Si el navegador no deja abrirlo (algunos
+## marcos lo bloquean), queda «Nombre al azar».
+func _touch_prompt(event: InputEvent, edit: LineEdit, title_key: String) -> void:
+	if not OS.has_feature("web") or not DisplayServer.is_touchscreen_available():
+		return
+	var tapped := event is InputEventScreenTouch and not (event as InputEventScreenTouch).pressed
+	var clicked := event is InputEventMouseButton and not (event as InputEventMouseButton).pressed
+	if not (tapped or clicked):
+		return
+	var script := "prompt(%s, %s)" % [JSON.stringify(tr(title_key)), JSON.stringify(edit.text)]
+	var asked: Variant = JavaScriptBridge.eval(script, true)
+	if asked is String:
+		edit.text = String(asked).strip_edges().left(edit.max_length)
+		_validate()
+	edit.release_focus()
 
 
 func roll_number() -> void:

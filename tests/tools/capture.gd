@@ -2,7 +2,7 @@ extends SceneTree
 ## Captura de pantalla para revisar el aspecto.
 ## xvfb-run godot --rendering-driver vulkan --fixed-fps 60 --resolution 1600x900 --path . \
 ##   --script res://tests/tools/capture.gd -- <salida.png>
-##   [broadcast|chase|driver|robot|overhead|auto|wall|menu|programming|season]
+##   [broadcast|chase|driver|robot|overhead|auto|wall|menu|menu2|programming|season]
 ##   [segundos_de_juego]
 
 func _initialize() -> void:
@@ -12,11 +12,14 @@ func _initialize() -> void:
 	var seconds := float(args[2]) if args.size() > 2 else 0.0
 	var scenes := {
 		"menu": "res://scenes/menu/main_menu.tscn",
+		"menu2": "res://scenes/menu/main_menu.tscn",
 		"programming": "res://scenes/workshop/programming_workshop.tscn",
 		"season": "res://scenes/season/season_hub.tscn",
 	}
 	var state := root.get_node("GameState")
 	state.set("persist", false)
+	if mode == "menu2":
+		state.reset_season(1)  # menú con la temporada 2 elegida: fondo del campo de CIFRA
 	if mode == "season":
 		state.reset_season()
 		state.finish_event(118, 13)
@@ -31,7 +34,7 @@ func _initialize() -> void:
 	if mode == "programming":
 		node.program = AutoProgram.EXAMPLE.duplicate(true)
 		node._run_test()
-	elif mode != "menu" and mode != "season":
+	elif mode not in ["menu", "menu2", "season"]:
 		if mode == "auto" or mode == "wall":
 			# Para ver la pared de la zona de observación: dos especímenes rojos ya colgados.
 			var hung := 0

@@ -23,7 +23,10 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred(ONLINE_SCENE)
 		return
 	GameState.attract_mode = true
-	var background := (load(MATCH_SCENE) as PackedScene).instantiate()
+	# Fondo: el partido de demostración de la temporada 1, o el campo de CIFRA si está elegida la 2
+	# (pedido del usuario, 2026-12-18: que se vea la cancha de cada temporada).
+	var background: Node = DecodePreview.new() if GameState.season.season == 1 \
+		else (load(MATCH_SCENE) as PackedScene).instantiate()
 	add_child(background)
 	_build_ui()
 

@@ -368,6 +368,7 @@ const MESSAGES := {
 	"ZONE_SUBMERSIBLE": ["el sumergible", "the submersible"],
 	"MENU_CONTINUE": ["Continuar temporada", "Continue season"],
 	"MENU_SEASON": ["TEMPORADA", "SEASON"],
+	"TEAM_NAME_RANDOM": ["Nombre al azar", "Random name"],
 	"PROG_TOGETHER": ["a la vez", "together"],
 	"PROG_TOGETHER_LINK": ["▼ AL MISMO TIEMPO QUE EL DE ABAJO ▼", "▼ AT THE SAME TIME AS THE ONE BELOW ▼"],
 	"PROG_TOGETHER_TIP": [
